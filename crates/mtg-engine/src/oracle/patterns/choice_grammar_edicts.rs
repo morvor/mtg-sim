@@ -4,8 +4,8 @@
 //!
 //! - several kinds at once: "Target player sacrifices an artifact and a land of their
 //!   choice.", "Each player sacrifices an artifact, a creature, an enchantment, a land, and
-//!   a planeswalker of their choice." (each permanent chosen fills one of the kinds; all
-//!   are sacrificed together);
+//!   a planeswalker of their choice.", "Sacrifice a creature, an artifact, and a land."
+//!   (each permanent chosen fills one of the kinds; all are sacrificed together);
 //! - a qualifier after "of their choice": "Target opponent sacrifices a creature of their
 //!   choice that attacked or blocked this turn.", "defending player sacrifices a creature
 //!   of their choice that's blocking it", "each opponent sacrifices a creature of their
@@ -260,6 +260,18 @@ fn edict_of_their_choice(l: &str, b: &mut Builder) -> Option<Effect> {
 }
 
 inventory::submit! { EffectPattern { name: "choice grammar: edict of their choice (kinds, qualifiers, optional)", priority: 900, parse: edict_of_their_choice } }
+
+/// "sacrifice a creature, an artifact, and a land" (Oubliette, a room of Tomb of
+/// Annihilation): you choose a permanent for each kind, then sacrifice them together.
+fn sacrifice_one_of_each(l: &str, _b: &mut Builder) -> Option<Effect> {
+    let (items, _, tail) = object_list(end(l).strip_prefix("sacrifice ")?)?;
+    if items.len() < 2 || !end(tail).is_empty() {
+        return None;
+    }
+    edict_effect(PlayerRef::You, items, false)
+}
+
+inventory::submit! { EffectPattern { name: "choice grammar: sacrifice a permanent of each of several kinds", priority: 900, parse: sacrifice_one_of_each } }
 
 /// Whether the effect is an optional edict for several players (see [`edict_effect`]).
 fn is_optional_edict(e: &Effect) -> bool {

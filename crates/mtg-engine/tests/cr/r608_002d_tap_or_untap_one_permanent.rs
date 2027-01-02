@@ -224,3 +224,60 @@ fn an_untapping_that_does_nothing_doesnt_stop_the_rest_of_what_is_offered() {
         }
     }
 }
+
+/// "That player untaps a land they control" (Hokori, Dust Drinker; Rising Waters), "untap a
+/// creature you control" (White Plume Adventurer): the permanent the player chooses is one
+/// that can become untapped. Found by the review of item card-votes-1.
+#[test]
+fn the_permanent_a_player_chooses_to_untap_is_one_that_can_be() {
+    cr!("608.2d", "701.26b", "614.17");
+    for card in ["Hokori, Dust Drinker", "Rising Waters"] {
+        supported(card);
+        let mut t = TestGame::new(2);
+        t.battlefield(P1, card);
+        let lands: Vec<ObjectId> = ["Forest", "Island", "Swamp", "Mountain"]
+            .map(|name| t.battlefield(P0, name))
+            .to_vec();
+        t.advance_to(P1, Step::Upkeep);
+        t.settle();
+        t.resolve_all();
+        let offered = [How::Tapped, How::Stunned];
+        for (i, how) in [(1, How::Tapped), (2, How::Stunned)] {
+            make(&mut t, lands[i], how);
+        }
+        t.advance_to(P0, Step::Upkeep);
+        t.settle();
+        let from = t.asked().len();
+        // The untapped Forest isn't one of them.
+        t.answer(
+            P0,
+            DecisionKind::Entities,
+            Answer::Entities(vec![e(lands[0])]),
+        );
+        t.resolve_all();
+        let of: Vec<Vec<Entity>> = (t.asked()[from..].iter())
+            .filter_map(|(p, d)| match d {
+                Decision::ChooseEntities { candidates, .. } if *p == P0 => Some(candidates.clone()),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(of, [vec![e(lands[1]), e(lands[2])]], "{card}");
+        let untapped = (1..3).filter(|&i| is_untapped(&t, lands[i], offered[i - 1]));
+        assert_eq!(untapped.count(), 1, "{card}");
+    }
+    supported("White Plume Adventurer");
+    for how in ALL {
+        let mut t = TestGame::new(2);
+        // (First of the two, so the one a player who doesn't say would get.)
+        let adventurer = t.battlefield(P0, "White Plume Adventurer");
+        let bears = t.battlefield(P0, "Grizzly Bears");
+        t.advance_to(P1, Step::Upkeep);
+        make(&mut t, bears, how);
+        t.settle();
+        t.resolve_all();
+        let left_tapped = matches!(how, How::Frozen | How::Stunned);
+        assert_eq!(tapped(&t, bears), left_tapped, "{how:?}");
+        assert_eq!(t.counters(bears, counters::STUN), 0, "{how:?}");
+        assert!(!tapped(&t, adventurer));
+    }
+}

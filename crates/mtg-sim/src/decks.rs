@@ -131,6 +131,17 @@ pub fn random_deck(rng: &mut StdRng, bar: Option<(&TierTable, Tier)>) -> DeckLis
     random_deck_from(rng, bar, None)
 }
 
+/// The cards the file `path` names (`--random-pool FILE`), one per line; empty lines and those
+/// that begin with "#" are skipped.
+pub fn read_pool(path: &str) -> std::collections::HashSet<String> {
+    let text = std::fs::read_to_string(path).unwrap_or_else(|e| panic!("can't read {path}: {e}"));
+    text.lines()
+        .map(str::trim)
+        .filter(|l| !l.is_empty() && !l.starts_with('#'))
+        .map(String::from)
+        .collect()
+}
+
 /// [`random_deck`] with its spells drawn only from the cards named in `only` (a pool:
 /// `--random-pool FILE`, one name per line), e.g. the cards with replacement or prevention
 /// effects (`mtg-replace-compare pool`), so that random games put such cards together.

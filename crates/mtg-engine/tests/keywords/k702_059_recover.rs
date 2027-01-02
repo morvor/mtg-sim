@@ -132,20 +132,28 @@ fn a_recover_cost_can_be_paying_half_your_life() {
 
 #[test]
 fn recover_does_nothing_once_the_card_has_left_the_graveyard() {
-    cr!("702.59a");
-    let mut t = TestGame::new(2);
-    t.graveyard(P0, "Sun's Bounty");
-    t.lands(P0, "Plains", 4);
-    // Two creatures die at once: recover triggers twice.
-    t.battlefield(P0, "Grizzly Bears");
-    t.battlefield(P0, "Grizzly Bears");
-    wrath(&mut t);
-    t.settle();
-    assert_eq!(stack_triggers(&t, RECOVER).len(), 2);
-    // The first returns it; the second can't find it (neither pays nor exiles it).
-    t.answer_yes(P0, true);
-    t.resolve_all();
-    assert!(t.in_hand(P0, "Sun's Bounty"));
-    assert!(!t.in_exile("Sun's Bounty"));
-    assert_eq!(pay_questions(&t, P0), 1);
+    cr!("702.59a", "118.12");
+    // (That the player is asked though paying changes nothing else.)
+    interp!("questions-only-for-a-choice");
+    for again in [false, true] {
+        let mut t = TestGame::new(2);
+        t.graveyard(P0, "Sun's Bounty");
+        let lands = t.lands(P0, "Plains", 4);
+        // Two creatures die at once: recover triggers twice.
+        t.battlefield(P0, "Grizzly Bears");
+        t.battlefield(P0, "Grizzly Bears");
+        wrath(&mut t);
+        t.settle();
+        assert_eq!(stack_triggers(&t, RECOVER).len(), 2);
+        // The first returns it. The second can't find it, so it neither returns nor exiles
+        // it, but its controller may pay all the same ({1}{W} each time), as a ruling of
+        // Punishing Fire says of the same words.
+        t.answer_yes(P0, true).answer_yes(P0, again);
+        t.resolve_all();
+        assert!(t.in_hand(P0, "Sun's Bounty"));
+        assert!(!t.in_exile("Sun's Bounty"));
+        assert_eq!(pay_questions(&t, P0), 2);
+        let tapped = lands.iter().filter(|l| t.obj_now(**l).tapped).count();
+        assert_eq!(tapped, if again { 4 } else { 2 });
+    }
 }

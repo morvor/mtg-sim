@@ -1,8 +1,9 @@
 //! "At the beginning of your upkeep, you may look at the top card of your library. You may
 //! cast it without paying its mana cost if it's an instant or sorcery spell." (Galvanoth):
 //! the sentence continues the "look at the top card of your library" instruction; "it" is
-//! the card looked at, still on top of the library. It's cast while the ability resolves
-//! (CR 608.2g), without paying its mana cost (CR 118.9).
+//! the card looked at, still on top of the library (also if its controller didn't look). It's
+//! cast while the ability resolves (CR 608.2g), without paying its mana cost (CR 118.9), as a
+//! spell with the quality: an Adventure that's an instant, not the creature (CR 601.3e).
 
 use super::FollowupPattern;
 use crate::ability::*;
@@ -45,15 +46,15 @@ fn cast_it_if(l: &str, prev: &mut Effect, _b: &mut Builder) -> bool {
     let top = Sel::TopOfLibrary(PlayerRef::You, Value::c(1));
     *prev = Effect::seq(vec![
         prev.clone(),
-        Effect::If {
-            cond: Condition::SelMatches(top.clone(), quality),
-            then: Box::new(Effect::CastCard {
-                who: PlayerRef::You,
-                what: top,
-                free: true,
-                optional: true,
-            }),
-            otherwise: Box::new(Effect::Noop),
+        Effect::CastCard {
+            who: PlayerRef::You,
+            what: Sel::All(Filter::and(vec![
+                Filter::In(Box::new(top)),
+                Filter::InZone(ZoneKind::Library),
+                quality,
+            ])),
+            free: true,
+            optional: true,
         },
     ]);
     true

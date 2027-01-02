@@ -123,3 +123,18 @@ fn an_aura_moved_in_response_stays_there_if_the_creature_that_dealt_damage_is_go
         assert_eq!(if_you_do(&f), !gone, "gone: {gone}");
     }
 }
+
+/// A creature exiled instead of going to the graveyard was sacrificed all the same. Rest in Peace:
+/// "If a card or token would be put into a graveyard from anywhere, exile it instead."
+#[test]
+fn an_aura_is_moved_though_its_creature_is_exiled_as_its_sacrificed() {
+    cr!("118.12", "614.6");
+    interp!("if-you-do-holds-though-the-action-was-replaced");
+    let mut f = fury_triggers(false);
+    f.t.battlefield(P1, "Rest in Peace");
+    f.t.answer_choose(P0, &[Entity::Object(f.giant)]);
+    f.t.resolve_all();
+    assert!(f.t.in_exile("Grizzly Bears"));
+    assert_eq!(attached(&f), Some(Entity::Object(f.giant)));
+    assert!(if_you_do(&f));
+}

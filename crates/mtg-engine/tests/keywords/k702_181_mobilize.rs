@@ -220,3 +220,44 @@ fn a_granted_mobilize_x_uses_the_creature_as_its_ability_resolves() {
     t.resolve_all();
     assert_eq!(warriors(&t).len(), 5);
 }
+
+/// Mobilize 3 creates its three tokens in one event, whatever each attacks: Peregrin Took ("If
+/// one or more tokens would be created under your control, those tokens plus an additional Food
+/// token are created instead.") adds one Food token, not one for each player attacked. And each
+/// token Anointed Procession adds is sent where its controller chooses.
+#[test]
+fn the_tokens_are_created_in_one_event_whatever_they_attack() {
+    cr!("702.181a", "508.4", "614.1");
+    ruling!(
+        "Dalkovan Packbeasts",
+        "You choose the player, planeswalker, or battle each Warrior token is attacking."
+    );
+    assert_supported(&["Peregrin Took", "Anointed Procession"]);
+    for (enchantment, attacked) in [
+        ("Peregrin Took", vec![P1, P2, P2]),
+        ("Anointed Procession", vec![P1, P2, P2, P1, P2, P2]),
+    ] {
+        let mut t = TestGame::new(3);
+        t.battlefield(P0, enchantment);
+        let ox = t.battlefield(P0, "Dalkovan Packbeasts");
+        t.set_step(P0, Step::BeginningOfCombat);
+        let attack = Answer::Attackers(vec![(ox, Entity::Player(P1))]);
+        t.answer(P0, DecisionKind::Attackers, attack);
+        for p in &attacked {
+            t.answer_choose(P0, &[Entity::Player(*p)]);
+        }
+        t.advance_to(P0, Step::DeclareBlockers);
+        let combat = t.g.combat.as_ref().unwrap();
+        let targets: Vec<Option<Entity>> = (warriors(&t).iter())
+            .map(|w| combat.attack_target(*w))
+            .collect();
+        let chosen: Vec<_> = (attacked.iter())
+            .map(|p| Some(Entity::Player(*p)))
+            .collect();
+        assert_eq!(targets, chosen, "{enchantment}");
+        let foods = (t.g.permanents())
+            .filter(|o| o.chars.has_subtype("Food"))
+            .count();
+        assert_eq!(foods, usize::from(enchantment == "Peregrin Took"));
+    }
+}

@@ -15,3 +15,15 @@ Format and kinds: `docs/agents/items/interpretation-register.md`; index:
 - Affects: Shadow of the Second Sun, Sphinx of the Second Sun, Temple of Atropos, Untap, Upkeep, Draw; any draw step added to the starting player's first turn of a two-player or Two-Headed Giant game.
 - Code: `crates/mtg-engine/src/turn.rs` (`Game::first_turn_draw_skipped`, `should_skip_step`, `TurnState::first_draw_skipped`).
 - Tests: `tests/rulings/r_residue_enchant_equip_triggers.rs` (`shadow_of_the_second_sun_in_the_starting_players_first_turn`).
+
+## additional-phase-after-this-phase-is-after-any-phase: "After this phase, there is an additional combat phase" adds one after whatever phase it is, also outside combat
+- Kind: interpretation
+- Status: provisional
+- Rules: 500.8 "Some effects can add phases to a turn. They do this by adding the phases directly after the specified phase. ..." / Savage Beating: "Cast this spell only during combat on your turn. ... Untap all creatures you control. After this phase, there is an additional combat phase." / Ertai's Meddling: "... At the beginning of each of that player's upkeeps, ... If the card has no delay counters on it, the player puts it onto the stack as a copy of the original spell."
+- Question: Savage Beating, cast in combat, is delayed by Ertai's Meddling and resolves in its controller's next upkeep. Is there an additional combat phase?
+- Decision: Provisional (work item wizards-answers-1, Jan 1; about 75%). Yes, after the beginning phase: the draw step comes first, then the combat phase, then the precombat main phase.
+- Alternatives: Nothing but the untapping, as the card means its combat phase: Matt Tabak of Wizards, once the rules manager, Aug 14, 2025 (https://bsky.app/profile/wotcmatt.bsky.social/post/3lwdfnkck7k2q; https://bsky.app/profile/wotcmatt.bsky.social/post/3lwdg265t522q), who adds that the wording could be fixed for this.
+- Why: The text says "this phase", and 500.8 puts the new phase after the phase specified. Rulings deny the additional combat only to cards that say "after this main phase" (Response // Resurgence, 2018-10-05; Full Throttle, 2025-02-07; Relentless Assault, 2025-09-19). Tabak's answer is about what the card ought to do.
+- Affects: Savage Beating with Ertai's Meddling.
+- Code: `crates/mtg-engine/src/turn.rs` (phases added after the present one).
+- Tests: `tests/rulings/wizards_phases_combat_and_searches.rs` (`savage_beating_in_an_upkeep_adds_a_combat_phase_after_the_beginning_phase`).

@@ -11,6 +11,7 @@
 use crate::ability::*;
 use crate::eval::Ctx;
 use crate::game::*;
+use crate::keywords::Keyword;
 use crate::object::Characteristics;
 use crate::types::*;
 use serde::{Deserialize, Serialize};
@@ -97,15 +98,53 @@ pub fn change_text(c: &mut Characteristics, from: &str, to: &str) {
         }
     }
     // Rules text.
+    let name = c.name.clone();
     c.abilities = c
         .abilities
         .iter()
-        .map(|a| change_ability_text(a, from, to))
+        .map(|a| match ability_says(a, &name, from) {
+            true => change_ability_text(a, from, to),
+            false => a.clone(),
+        })
         .collect();
     let text = replace_words(&c.rules_text, from, to);
     if text != *c.rules_text {
         c.rules_text = Arc::from(text.as_str());
     }
+}
+
+/// Whether an effect of a permanent changes words in the text of spells (Swirl the Mists).
+pub(crate) fn reaches_spells(g: &Game) -> bool {
+    let changes = |a: &Ability| match &a.kind {
+        AbilityKind::Static(s) => matches!(&s.effect, StaticEffect::Continuous { mods, .. }
+            if mods.iter().any(|m| matches!(m, Modification::ColorWordsToChosen))),
+        _ => false,
+    };
+    let reaches = |id: &crate::types::ObjectId| g.obj(*id).chars.abilities.iter().any(changes);
+    g.battlefield.iter().any(reaches)
+}
+
+/// Whether an ability's text (of an object named `name`) says `word`, alone or in another word
+/// ("nonblack", "swampwalk", "Elves"). What it only means stays: "each color", "every basic land
+/// type" and "outlaw" are no color words, land types or creature types (CR 612.2), though the
+/// compiled ability lists them.
+fn ability_says(a: &Ability, name: &str, word: &str) -> bool {
+    let says = |text: &str| {
+        let text = text.to_lowercase();
+        [word.to_string(), plural(word)]
+            .iter()
+            .any(|w| text.contains(&w.to_lowercase()))
+    };
+    // A keyword ability of a token may have the keyword's name as its text ("Landwalk"), and
+    // its words in the keyword's ("mountainwalk").
+    let named = |k: &Keyword| a.text.eq_ignore_ascii_case(k.kind.name());
+    let keyword = a.keyword().is_some_and(|k| match &k.text {
+        Some(text) => says(text),
+        None => named(k),
+    });
+    // "~" is the object's name, or a creature type with that name ("each other attacking
+    // Aurochs").
+    a.text.is_empty() || keyword || says(&a.text) || (a.text.contains('~') && says(name))
 }
 
 /// An ability with one word replaced (the same ability if the word doesn't appear).
@@ -141,6 +180,25 @@ fn rewrite_ability(a: &Ability, from: &str, to: &str) -> Option<Ability> {
     let def: AbilityDef = serde_json::from_value(new).ok()?;
     Some(Arc::new(def))
 }
+
+/// Names of named behaviors that end in a creature type, color word or landwalk ability of the
+/// card's text: "twice the number of Goblins it devoured", "if an Assassin crewed it this turn",
+/// "the top three black cards of your graveyard", "creatures without flying or islandwalk".
+const ENDING_IN_A_WORD: [&str; 5] = [
+    crate::kw::devour::DEVOURED_OF_TYPE,
+    crate::kw::crew::CREWED_BY_TYPE,
+    crate::kw::graveyard_top_n::AMONG_TOP_OF_GRAVEYARD,
+    crate::kw::landwalk::HAS_LANDWALK,
+    crate::kw::landwalk::BLOCKABLE_AS_THOUGH_NO_LANDWALK,
+];
+
+/// Names of what was found as the spell was cast and is remembered under that name: "if you
+/// controlled a Mount as you cast this spell". They keep the words the spell had then (nothing
+/// remembers what other words would have found).
+const FOUND_AS_CAST: [&str; 2] = [
+    crate::kw::basic_effects::CONTROLLED_AS_CAST,
+    crate::kw::referents_values_4::AS_CAST_VALUE,
+];
 
 struct Rewriter<'a> {
     from: &'a str,
@@ -178,6 +236,8 @@ impl Rewriter<'_> {
         match v {
             J::Object(m) => {
                 let is_token_spec = m.contains_key("subtypes") && m.contains_key("card_types");
+                // (What a keyword action such as a vote offers is counted under its name.)
+                let named_options = m.contains_key("action");
                 let mut out = serde_json::Map::new();
                 for (k, v) in m {
                     let nv = match (k.as_str(), v) {
@@ -220,6 +280,8 @@ impl Rewriter<'_> {
                                 })
                                 .collect(),
                         ),
+                        // What each option does, in words, and its effect.
+                        ("options", v) if !named_options => self.walk(v, Some("text")),
                         (_, v) => self.walk(v, Some(k.as_str())),
                     };
                     out.insert(k, nv);
@@ -232,6 +294,16 @@ impl Rewriter<'_> {
                 if matches!(key, Some("text")) {
                     let r = replace_words(&s, self.from, self.to);
                     return J::String(r);
+                }
+                if let Some(r) = self.in_named_behavior(&s) {
+                    return J::String(r);
+                }
+                // "choose black or red", "choose white Citizen, blue Camarid, ...", but not
+                // "choose Khans or Dragons": those are anchor words (CR 614.12c).
+                if matches!(key, Some("OneOf"))
+                    && (s.contains(' ') || s.eq_ignore_ascii_case(self.from))
+                {
+                    return J::String(self.replace_in_name(&s));
                 }
                 if let (Some(f), Some(t)) = (self.from_color, self.to_color) {
                     if s == Self::color_name(f) {
@@ -248,6 +320,37 @@ impl Rewriter<'_> {
             }
             other => other,
         }
+    }
+
+    /// The name of a named behavior with the words its parameters say changed, if they say any:
+    /// parameters written in the ability language ("...:{"Subtype":"Zombie"}"), or a word that
+    /// ends the name ([`ENDING_IN_A_WORD`]).
+    fn in_named_behavior(&mut self, s: &str) -> Option<String> {
+        if FOUND_AS_CAST.iter().any(|p| s.starts_with(p)) {
+            return None;
+        }
+        if ENDING_IN_A_WORD.iter().any(|p| s.starts_with(p)) {
+            let words = s.strip_suffix("walk").unwrap_or(s);
+            let start = words.len().checked_sub(self.from.len())?;
+            let word = words.get(start..)?;
+            let own = s[..start].ends_with([':', ' ']) && word.eq_ignore_ascii_case(self.from);
+            return own.then(|| {
+                self.changed = true;
+                let lower = word.chars().all(|c| !c.is_uppercase());
+                let to = match lower {
+                    true => self.to.to_lowercase(),
+                    false => self.to.to_string(),
+                };
+                format!("{}{to}{}", &s[..start], &s[words.len()..])
+            });
+        }
+        let start = s.find(['{', '[', '"'])?;
+        let parameters: J = serde_json::from_str(&s[start..]).ok()?;
+        let outside = std::mem::take(&mut self.changed);
+        let new = self.walk(parameters, None);
+        let inside = std::mem::replace(&mut self.changed, outside);
+        self.changed |= inside;
+        inside.then(|| format!("{}{}", &s[..start], renumber(new, self.from, self.to)))
     }
 
     fn replace_in_name(&mut self, s: &str) -> String {
@@ -295,9 +398,24 @@ fn derived_uid(uid: u64, from: &str, to: &str) -> u64 {
         })
 }
 
-/// Replaces whole-word occurrences of `from` (case-insensitively, keeping the case of
-/// the first letter) in display text.
+/// The plural of a word a text-changing effect can change ("Elves"; for a color word, a word
+/// no text has).
+fn plural(word: &str) -> String {
+    crate::oracle::render::plural(word)
+}
+
+/// Replaces the word `from` with `to` in display text, in the plural too ("Elves") and where
+/// it's part of a word ("nonblack", "swampwalk", "islandcycling"), case-insensitively and
+/// keeping the case of the first letter.
 pub fn replace_words(text: &str, from: &str, to: &str) -> String {
+    let (many, new_many) = (plural(from), plural(to));
+    if many == from {
+        return replace_word(text, from, to);
+    }
+    replace_word(&replace_word(text, &many, &new_many), from, to)
+}
+
+fn replace_word(text: &str, from: &str, to: &str) -> String {
     if from.is_empty() || text.is_empty() {
         return text.to_string();
     }
@@ -306,25 +424,17 @@ pub fn replace_words(text: &str, from: &str, to: &str) -> String {
     if lower.len() != text.len() {
         return text.to_string();
     }
+    let ends_a_word = |s: &str| s.chars().next_back().is_none_or(|c| !c.is_alphanumeric());
     let mut out = String::with_capacity(text.len());
     let mut i = 0;
     while let Some(pos) = lower[i..].find(&lf) {
         let start = i + pos;
         let end = start + lf.len();
-        let before = lower[..start].chars().next_back();
-        let after = lower[end..].chars().next();
-        // A plural ("Mountains", "Islands") is the word followed by an "s" that ends it.
-        let plural = lower[end..].starts_with('s')
-            && lower[end + 1..]
-                .chars()
-                .next()
-                .is_none_or(|c| !c.is_alphabetic());
-        let boundary = before.is_none_or(|c| !c.is_alphanumeric())
-            && after
-                .is_none_or(|c| !c.is_alphabetic() || lower[end..].starts_with("walk") || plural);
-        // A replacement that already ends in "s" ("Plains") is its own plural: "Islands"
-        // becomes "Plains", not "Plainss".
-        let eat_s = boundary && plural && to.to_lowercase().ends_with('s');
+        let (before, after) = (&lower[..start], &lower[end..]);
+        let boundary = (ends_a_word(before) || before.strip_suffix("non").is_some_and(ends_a_word))
+            && (after.chars().next().is_none_or(|c| !c.is_alphabetic())
+                || after.starts_with("walk")
+                || after.starts_with("cycling"));
         out.push_str(&text[i..start]);
         if boundary {
             let upper = text[start..]
@@ -343,26 +453,47 @@ pub fn replace_words(text: &str, from: &str, to: &str) -> String {
         } else {
             out.push_str(&text[start..end]);
         }
-        i = if eat_s { end + 1 } else { end };
+        i = end;
     }
     out.push_str(&text[i..]);
     out
 }
 
+/// The names `card` has as a nonlegendary creature card, including those of the faces of a
+/// multi-faced card (CR 612.7); none for a token.
+fn nonlegendary_creature_faces(card: &mtg_data::scryfall::ScryfallCard) -> Vec<String> {
+    if !card.is_playable_card() {
+        return vec![];
+    }
+    let of_creature = |f: &mtg_data::scryfall::CardFace| {
+        let ty = f.type_line.as_deref().unwrap_or("");
+        let ty = ty.split('\u{2014}').next().unwrap_or("");
+        ty.split_whitespace().any(|w| w == "Creature")
+            && !ty.split_whitespace().any(|w| w == "Legendary")
+    };
+    let faces = card.faces().into_iter().filter(of_creature);
+    faces.map(|f| f.name.to_string()).collect()
+}
+
 /// True if `n` is the name of a nonlegendary creature card in the Oracle card reference,
 /// including faces of multi-faced cards but not tokens (CR 612.7).
 pub fn is_nonlegendary_creature_name(n: &str) -> bool {
-    let Some(c) = mtg_data::cards().by_name(n) else {
-        return false;
-    };
-    c.is_playable_card()
-        && c.faces().iter().any(|f| {
-            let ty = f.type_line.as_deref().unwrap_or("");
-            let ty = ty.split('\u{2014}').next().unwrap_or("");
-            f.name.eq_ignore_ascii_case(n)
-                && ty.split_whitespace().any(|w| w == "Creature")
-                && !ty.split_whitespace().any(|w| w == "Legendary")
-        })
+    let card = mtg_data::cards().by_name(n);
+    card.is_some_and(|c| {
+        nonlegendary_creature_faces(c)
+            .iter()
+            .any(|f| f.eq_ignore_ascii_case(n))
+    })
+}
+
+/// All names of nonlegendary creature cards (CR 612.7), in lower case.
+pub fn nonlegendary_creature_names() -> &'static std::collections::HashSet<String> {
+    static NAMES: OnceLock<std::collections::HashSet<String>> = OnceLock::new();
+    NAMES.get_or_init(|| {
+        let cards = mtg_data::cards().iter();
+        let names = cards.flat_map(nonlegendary_creature_faces);
+        names.map(|n| n.to_lowercase()).collect()
+    })
 }
 
 /// Gives an object the full text of a card (CR 612.6): the text representing its name,
@@ -370,7 +501,18 @@ pub fn is_nonlegendary_creature_name(n: &str) -> bool {
 /// follows its new mana cost and color indicator (CR 202.2). A card with no mana cost (Dryad
 /// Arbor) leaves the object none too, so its mana value is 0 and its colors are only the
 /// card's (register `full-text-undefined-mana-cost`).
-pub fn take_full_text(c: &mut Characteristics, of: &Characteristics) {
+///
+/// The abilities are those of that card, `from`: with the text of another card, even one of the
+/// same name, `target` has new instances of them (CR 602.5c, 607.5a; register
+/// `full-text-of-another-card-gives-new-abilities`; [`crate::ability_grants::in_text_of`]).
+pub fn take_full_text(
+    g: &Game,
+    c: &mut Characteristics,
+    target: ObjectId,
+    from: ObjectId,
+    granter: Option<ObjectId>,
+) {
+    let of = &g.obj(from).base;
     c.name = of.name.clone();
     c.all_creature_names = of.all_creature_names;
     c.mana_cost = of.mana_cost.clone();
@@ -379,7 +521,7 @@ pub fn take_full_text(c: &mut Characteristics, of: &Characteristics) {
     c.supertypes = of.supertypes;
     c.card_types = of.card_types;
     c.subtypes = of.subtypes.clone();
-    c.abilities = of.abilities.clone();
+    c.abilities = crate::ability_grants::in_text_of(g, target, from, granter, &of.abilities);
     c.rules_text = of.rules_text.clone();
     c.power = of.power;
     c.toughness = of.toughness;
@@ -388,35 +530,190 @@ pub fn take_full_text(c: &mut Characteristics, of: &Characteristics) {
     c.defense = of.defense;
 }
 
+thread_local! {
+    /// The objects whose rules texts [`rules_texts`] asks for, and what was found.
+    static RULES_TEXTS: std::cell::RefCell<Option<Vec<(ObjectId, Modification)>>> =
+        const { std::cell::RefCell::new(None) };
+}
+
+/// The rules text each of `objs` has now, as the modification that gives it to another
+/// object: with the text changes made to it (Magical Hack, a text box got in an earlier
+/// exchange), which apply in layer 3 (CR 613.1c), but without the abilities effects of later
+/// layers give or take away, which aren't part of the text (CR 612.3).
+fn rules_texts(g: &mut Game, objs: &[ObjectId]) -> Vec<Modification> {
+    let in_use = |o: &ObjectId| text_of(&crate::card_parts::values_in_use(g, *o));
+    let asked = objs.iter().map(|o| (*o, in_use(o))).collect();
+    RULES_TEXTS.with(|t| t.replace(Some(asked)));
+    g.compute_characteristics(false);
+    let found = RULES_TEXTS.with(|t| t.take()).unwrap_or_default();
+    found.into_iter().map(|(_, m)| m).collect()
+}
+
+/// Notes the rules texts [`rules_texts`] asks for, as they are once the effects of layer 3
+/// have been applied.
+pub(crate) fn note_rules_texts(g: &Game, live: &[ObjectId]) {
+    RULES_TEXTS.with(|t| {
+        for (o, text) in t.borrow_mut().iter_mut().flatten() {
+            if live.contains(o) {
+                *text = text_of(&g.obj(*o).chars);
+            }
+        }
+    });
+}
+
+fn text_of(c: &Characteristics) -> Modification {
+    Modification::SetText {
+        abilities: c.abilities.clone(),
+        text: SmolStr::new(&*c.rules_text),
+    }
+}
+
+/// "As ~ enters, you may exchange his text box and another creature's" (Deadpool, Trading
+/// Card), once applied to an object that's entering: what each of the two gets, of the text
+/// boxes as they were then. How that object and those entering with it enter is worked out as
+/// if the exchange had happened (CR 614.12, 616.2), though it's carried out only as the object
+/// enters ([`settle_exchanges`]).
+#[derive(Clone, Debug)]
+pub struct TextExchanged {
+    pub entering: ObjectId,
+    /// Which of its effects as it enters (`EtbInfo::as_enters`) this is.
+    pub nth: usize,
+    pub parts: Vec<(ObjectId, Vec<Modification>)>,
+}
+
+/// Whether `e` exchanges the text boxes of two objects.
+fn is_exchange(e: &Effect) -> bool {
+    matches!(e, Effect::Modify { mods, .. }
+        if mods.iter().any(|m| matches!(m, Modification::ExchangeText)))
+}
+
+/// Whether `m`'s object is to exchange text boxes with a creature as it enters.
+pub(crate) fn exchanges_text(m: &crate::replacement::MoveEv) -> bool {
+    m.etb.as_enters.iter().any(|(_, e)| is_exchange(e))
+}
+
+/// The new texts of an exchange of text boxes with another creature that `entering` is to make
+/// as it enters (`e`, the `nth` of `EtbInfo::as_enters`), worked out once and noted in
+/// `ZoneState::texts_as_they_enter`. `None` if `e` is another effect. The characteristics are
+/// those of the permanent as it would exist on the battlefield so far.
+pub(crate) fn exchange_as_it_enters(
+    g: &mut Game,
+    entering: ObjectId,
+    nth: usize,
+    ctx: &Ctx,
+    e: &Effect,
+) -> Option<Vec<(ObjectId, Vec<Modification>)>> {
+    let Effect::Modify { what, mods, .. } = e else {
+        return None;
+    };
+    if !is_exchange(e) {
+        return None;
+    }
+    let mut noted = g.zones.texts_as_they_enter.iter().flatten();
+    if let Some(x) = noted.find(|x| x.entering == entering && x.nth == nth) {
+        return Some(x.parts.clone());
+    }
+    let objs = g.eval_sel_objects(what, ctx);
+    let mut parts = exchange_mods(g, &objs, mods).unwrap_or_default();
+    if let [(a, _), (b, _)] = parts[..] {
+        let from = if a == entering { b } else { a };
+        // (Unless that's a text box it gave the other creature itself.)
+        let mut noted = g.zones.texts_as_they_enter.iter().flatten();
+        let gave = noted.any(|x| x.entering == entering && x.parts.iter().any(|p| p.0 == from));
+        for (_, mods) in parts.iter_mut().filter(|p| p.0 == entering && !gave) {
+            for m in mods {
+                if let Modification::SetText { abilities, .. } = m {
+                    of_another(g, entering, from, abilities);
+                }
+            }
+        }
+    }
+    if let Some(noted) = &mut g.zones.texts_as_they_enter {
+        noted.push(TextExchanged {
+            entering,
+            nth,
+            parts: parts.clone(),
+        });
+    }
+    Some(parts)
+}
+
+/// The abilities `to` gets with the text box of `from` are other ones than its own, though they
+/// may read the same (one Deadpool exchanging with another): its own effect having been applied
+/// to its entering (CR 614.5) doesn't keep the one it gets from applying too, as a Clone that
+/// enters as a copy of another applies the effect it gains. Cached, so that they're the same
+/// each time this is worked out.
+fn of_another(g: &Game, to: ObjectId, from: ObjectId, abilities: &mut [Ability]) {
+    static CACHE: OnceLock<Mutex<HashMap<(u64, ObjectId), Ability>>> = OnceLock::new();
+    let own = &g.obj(to).copiable.abilities;
+    for a in abilities {
+        if own.iter().any(|x| x.uid == a.uid) {
+            let mut others = CACHE.get_or_init(Default::default).lock().unwrap();
+            let same = || AbilityDef::with_link(a.kind.clone(), a.text.clone(), a.link);
+            let other = others.entry((a.uid, from)).or_insert_with(same).clone();
+            *a = other;
+        }
+    }
+}
+
+/// The exchanges `m`'s object is to make as it enters are of the text boxes as they were when
+/// its effect was applied, whatever its effects do since: one its new text box gives it can
+/// have it enter as a copy of something (Clone's), or take the other creature away before it
+/// enters (with Mycoloth's, Deadpool can devour Mycoloth).
+pub(crate) fn settle_exchanges(g: &Game, m: &mut crate::replacement::MoveEv) {
+    let noted = g.zones.texts_as_they_enter.iter().flatten();
+    let noted: Vec<&TextExchanged> = noted.filter(|x| x.entering == m.obj).collect();
+    if noted.is_empty() {
+        return;
+    }
+    let effects = std::mem::take(&mut m.etb.as_enters);
+    for (n, (c, e)) in effects.into_iter().enumerate() {
+        let exchange = noted.iter().find(|x| x.nth == n && is_exchange(&e));
+        let (Some(x), Effect::Modify { duration, .. }) = (exchange, &e) else {
+            m.etb.as_enters.push((c, e));
+            continue;
+        };
+        for (to, mods) in &x.parts {
+            let what = match *to == m.obj {
+                true => Sel::This,
+                // (If it's still on the battlefield then.)
+                false => Sel::All(Filter::and(vec![
+                    Filter::Objects(vec![*to]),
+                    Filter::InZone(ZoneKind::Battlefield),
+                ])),
+            };
+            let one = Effect::Modify {
+                what,
+                mods: mods.clone(),
+                duration: duration.clone(),
+            };
+            m.etb.as_enters.push((c.clone(), one));
+        }
+    }
+}
+
 /// "Exchange the text boxes of [two objects]" (CR 612.5): each loses its rules text and
-/// gets the rules text the other had as the effect began, at `ts` (abilities granted by other
-/// effects aren't part of the rules text, CR 612.3). Returns the per-object modification
-/// lists, or `None` if the modifications don't ask for an exchange of two objects.
+/// gets the rules text the other had as the effect began ("the previous rules text of the
+/// other", CR 701.12h; [`rules_texts`]). Returns the per-object modification lists, or
+/// `None` if the modifications don't ask for an exchange of two objects.
 pub fn exchange_mods(
     g: &mut Game,
     objs: &[crate::types::ObjectId],
     mods: &[Modification],
-    ts: crate::types::Timestamp,
 ) -> Option<Vec<(crate::types::ObjectId, Vec<Modification>)>> {
     if !mods.iter().any(|m| matches!(m, Modification::ExchangeText)) || objs.len() != 2 {
         return None;
     }
-    let mut text = |o: crate::types::ObjectId| {
-        let c = &g.obj(o).copiable;
-        let text = SmolStr::new(&*c.rules_text);
-        let abilities = c.abilities.clone();
-        let abilities = crate::ability_origin::acquired_text(g, &abilities, ts);
-        Modification::SetText { abilities, text }
-    };
+    let texts = rules_texts(g, objs);
     let rest: Vec<Modification> = mods
         .iter()
         .filter(|m| !matches!(m, Modification::ExchangeText))
         .cloned()
         .collect();
     let mut a = rest.clone();
-    a.push(text(objs[1]));
+    a.push(texts[1].clone());
     let mut b = rest;
-    b.push(text(objs[0]));
+    b.push(texts[0].clone());
     Some(vec![(objs[0], a), (objs[1], b)])
 }
 

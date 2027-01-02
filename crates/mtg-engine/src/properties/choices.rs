@@ -286,6 +286,7 @@ pub fn malformed(rng: &mut dyn RngCore, g: &Game, d: &Decision) -> Answer {
             Answer::Index(index(rng, options.len()))
         }
         Decision::ChooseReplacement { options } => Answer::Index(index(rng, options.len())),
+        Decision::ChoosePayment { options, .. } => Answer::Index(index(rng, options.len())),
         Decision::ChooseTargets { candidates, .. }
         | Decision::ChooseEntities { candidates, .. } => {
             Answer::Entities(mutate(rng, candidates.clone(), |r| entity(r, g)))

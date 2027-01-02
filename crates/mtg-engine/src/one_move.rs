@@ -108,7 +108,7 @@ pub(crate) fn arrange(g: &mut Game, a: Arrangement) {
 }
 
 /// Whether `m` can happen, as far as that's known before replacement effects apply to it.
-fn can_go(g: &mut Game, m: &MoveEv) -> bool {
+pub(crate) fn can_go(g: &mut Game, m: &MoveEv) -> bool {
     g.is_live(m.obj)
         && !g.move_forbidden(m)
         && !(m.to == Zone::Battlefield && (g.cant_enter(m) || crate::attach::aura_cant_enter(g, m)))

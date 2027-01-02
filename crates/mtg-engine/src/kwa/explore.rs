@@ -27,6 +27,8 @@ pub const REVEALED_NOTHING: i32 = -1;
 /// Has `obj` explore once (CR 701.44a–c), for the spell or ability resolving in `ctx`.
 pub fn explore(g: &mut Game, obj: ObjectId, ctx: &Ctx) {
     let source = ctx.source;
+    // One exploration at a time (CR 701.44d).
+    g.sequential_step();
     let p = controller_or_last(g, obj);
     // "If a creature you control would explore, instead ..." (CR 614.1a)
     if g.replace_action(crate::ability::ReplaceableAction::Explore, p, Some(obj), 1)
@@ -51,6 +53,9 @@ pub fn explore(g: &mut Game, obj: ObjectId, ctx: &Ctx) {
                 if on_battlefield(g, obj) {
                     g.add_counters(Entity::Object(obj), counters::PLUS1, 1, source);
                 }
+                // The counter is put on it while the card is still on top of the library
+                // (Moss-Pit Skeleton's ruling; CR 603.4, 608.2c).
+                g.sequential_step();
                 if g.ask_yes_no(
                     p,
                     source,

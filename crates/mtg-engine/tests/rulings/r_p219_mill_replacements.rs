@@ -170,7 +170,7 @@ fn two_mindskinners_replace_the_damage_only_once() {
     cr!("615.1a", "616.1");
     ruling!(
         "The Mindskinner",
-        "If you somehow control more than one of The Mindskinner, the multiple replacement effects will have no effect. Damage dealt to an opponent by a source you control will be replaced only once with that opponent milling that many cards."
+        "If you somehow control more than one of The Mindskinner, the multiple replacement effects will have no effect. Damage dealt to an opponent by a source you control will be replaced only once"
     );
     supported("The Mindskinner");
     let mut t = TestGame::new(2);
@@ -358,4 +358,27 @@ fn that_many_is_the_damage_but_prevented_this_way_is_what_was_prevented() {
     deal(&mut t, sorcerer, 1, capridor);
     assert_eq!(t.obj_now(capridor).damage, 1);
     assert_eq!(t.counters(capridor, "+1/+1"), 0);
+}
+
+#[test]
+fn milling_no_cards_isnt_milling_one_or_more() {
+    cr!("614.1a", "614.6", "701.17a");
+    // The Water Crystal: "If an opponent would mill one or more cards, they mill that many cards
+    // plus four instead. {4}{U}{U}, {T}: Each opponent mills cards equal to the number of cards in
+    // your hand." With no cards in hand, there's nothing to add four to.
+    supported("The Water Crystal");
+    for (hand, milled) in [(0, 0), (1, 5)] {
+        let mut t = TestGame::new(2);
+        t.lands(P0, "Island", 6);
+        for _ in 0..hand {
+            t.hand(P0, "Island");
+        }
+        for _ in 0..10 {
+            t.library_top(P1, "Forest");
+        }
+        let crystal = t.battlefield(P0, "The Water Crystal");
+        t.activate(P0, crystal, 0, &[]).unwrap();
+        t.resolve_all();
+        assert_eq!(t.graveyard_size(P1), milled, "{hand} in hand");
+    }
 }

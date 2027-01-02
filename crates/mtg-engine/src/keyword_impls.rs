@@ -303,8 +303,9 @@ pub fn choose_resolved_spell_destination(
             source: None,
         },
     ));
+    let (effects, texts): (Vec<_>, Vec<String>) = others.into_iter().unzip();
     let mut options: Vec<String> = own.iter().map(|w| w.label.clone()).collect();
-    options.extend(others);
+    options.extend(texts);
     let n = options.len();
     let pick = if n == 1 {
         0
@@ -319,7 +320,11 @@ pub fn choose_resolved_spell_destination(
     };
     match own.get(pick) {
         Some(w) => (w.to, Some(w.by)),
-        None => (graveyard, None),
+        None => {
+            // CR 616.1: the effect chosen is the one applied; the move doesn't ask again.
+            g.chosen_for_resolved_spell = Some((id, effects[pick - own.len()]));
+            (graveyard, None)
+        }
     }
 }
 

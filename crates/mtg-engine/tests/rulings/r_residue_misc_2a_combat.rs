@@ -464,6 +464,7 @@ fn immovable_rod_a_creature_losing_its_pt_defining_ability_is_0() {
 #[test]
 fn immovable_rod_on_an_aura_or_equipment() {
     cr!("303.4d", "704.5m", "301.5c");
+    interp!("aura-without-enchant-enchants-nothing");
     ruling!(
         "Immovable Rod",
         "If you target an Aura with Immovable Rod's last ability, it will lose its enchant ability and be put into its owner's graveyard because it can't legally enchant anything. An Equipment that loses its abilities loses its equip ability, so you won't be able to move it that way, but it will stay attached to the creature it's equipping, if any."

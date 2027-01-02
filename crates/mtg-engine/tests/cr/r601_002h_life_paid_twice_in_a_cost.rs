@@ -329,7 +329,8 @@ fn every_order_in_which_the_life_can_be_paid_is_offered_and_no_other() {
 }
 
 /// How many of the symbols left to the automatic payment are paid with life is settled before
-/// any of the cost is paid: as few as possible, and that life is one of the payments ordered.
+/// any of the cost is paid (here as few as the Swamps leave), and that life is one of the
+/// payments ordered.
 #[test]
 fn symbols_left_to_the_automatic_payment_are_paid_in_the_order_chosen_too() {
     cr!("107.4f", "119.4", "601.2h");

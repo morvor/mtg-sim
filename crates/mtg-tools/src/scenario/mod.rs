@@ -9,6 +9,9 @@
 //! question the engine asks, which needn't be the question the source's engine asks.
 
 pub mod ask;
+pub mod code;
+pub mod eval;
+pub mod mana;
 pub mod run;
 #[cfg(test)]
 mod tests;
@@ -83,6 +86,8 @@ pub struct Filler {
 pub enum Op {
     /// Before the first `Run`.
     Place(Placement),
+    /// A card that isn't in the data, before anything is placed: `Place` finds it by name.
+    Define(Custom),
     /// Empties a player's library before cards are placed in it.
     ClearLibrary {
         seat: Seat,
@@ -90,6 +95,11 @@ pub enum Op {
     Life {
         seat: Seat,
         life: i32,
+    },
+    /// The player's answers also name the mana they pay with from their mana pool, by its
+    /// type ("Red"), one at a time as they pay it.
+    ByHand {
+        seat: Seat,
     },
     /// It's day, or night, as the game begins.
     Day {
@@ -114,6 +124,38 @@ pub enum Op {
     },
     /// Checked where the last `Run` stopped.
     Check(Check),
+    /// Values of the game where the last `Run` stopped, and what is expected of them.
+    Code(code::Code),
+    /// Of what the scenario had the players do in the last `Run`, this is against the rules:
+    /// the game must have refused it, once.
+    Refused(Refused),
+    /// Back to the beginning of the turn where the last `Run` stopped, or of the one that
+    /// many turns before it.
+    Rollback {
+        turns: u32,
+    },
+}
+
+/// What the game must refuse, and to whom (anyone, if it isn't said).
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Refused {
+    pub seat: Option<Seat>,
+    pub what: Forbidden,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub enum Forbidden {
+    /// One of the things below.
+    Anything,
+    /// An action, an attack or a block.
+    Deed,
+    /// Casting, playing or activating what begins so ("Cast Foo", "Play Foo", "{T}: Draw").
+    Act(String),
+    Attack(Name),
+    /// A block of that attacker.
+    Block(Name),
+    /// Choosing that (anything, if it isn't said) as a target or for another choice.
+    Choice(Option<Name>),
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -125,6 +167,11 @@ pub enum Where {
     Library,
     Exile,
     Command,
+    /// A face-up plane card (CR 901), with an empty planar deck below it: the game is one of
+    /// Planechase.
+    Plane,
+    /// Outside the game, where a companion is.
+    Sideboard,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -134,6 +181,20 @@ pub struct Placement {
     pub card: Name,
     pub tapped: bool,
     pub label: Option<String>,
+}
+
+/// A card made up for a scenario.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Custom {
+    pub name: Name,
+    /// The type line; empty for a card with no type.
+    pub types: String,
+    /// The mana cost; empty for a card without one.
+    pub cost: String,
+    /// What it says, as cards do.
+    pub text: String,
+    /// Power and toughness.
+    pub size: Option<(i32, i32)>,
 }
 
 /// Which of a player's answers a question takes first.
@@ -215,6 +276,7 @@ pub enum Act {
     },
     Concede,
     Check(Check),
+    Code(Vec<code::Code>),
     Attack {
         attacker: Name,
         defender: Option<Target>,
@@ -225,6 +287,21 @@ pub enum Act {
         attacker: Name,
     },
     NoBlock,
+    /// Back to the beginning of this turn, or of the one that many turns before it, and then
+    /// to do first what follows. What was done and answered since isn't done again.
+    Rollback {
+        turns: u32,
+        then: Vec<Later>,
+    },
+}
+
+/// What a player does after a rollback.
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct Later {
+    pub seat: Seat,
+    pub turn: u32,
+    pub step: Step,
+    pub act: Act,
 }
 
 /// Which of the permanents with a name a check is about.
@@ -240,6 +317,14 @@ pub enum Among {
 /// What a check compares, with the number or state expected.
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub enum Check {
+    /// The mana a player could have with the mana abilities they can activate: each of these
+    /// ("{C}{G}{Any}"), and how many ways there are to have as much as possible, if that's
+    /// said: no others, if it's as many as are listed.
+    ManaToHave {
+        seat: Seat,
+        options: Vec<String>,
+        size: Option<u32>,
+    },
     Life(Seat, i32),
     PlayerCounters {
         seat: Seat,
@@ -326,13 +411,21 @@ pub enum Check {
         n: u32,
     },
     /// The last of the `of` permanents with that name (without `of`, the first of however
-    /// many) has, or lacks, a keyword.
+    /// many) has, or lacks, a keyword, or with a text in quotation marks, an ability whose
+    /// text begins so (`"{T}: Add {G}`), or is so if that ends with a period.
     Keyword {
         seat: Seat,
         name: Name,
         keyword: String,
         has: bool,
         of: Option<u32>,
+    },
+    /// How many abilities of a kind (as `keyword`) the first permanent with that name has.
+    Abilities {
+        seat: Seat,
+        name: Name,
+        ability: String,
+        n: u32,
     },
     Type {
         seat: Option<Seat>,

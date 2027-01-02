@@ -7,7 +7,8 @@
 use crate::ability::*;
 use crate::decision::{Agent, PassiveAgent};
 use crate::eval::Ctx;
-use crate::game::Game;
+use crate::game::{Game, ReplacementInstance};
+use crate::keywords::KeywordKind;
 use crate::mana::*;
 use crate::object::{GameObject, Zone};
 use crate::replacement::ReplEvent;
@@ -15,14 +16,26 @@ use crate::rule_statics::payment::CostOf;
 use crate::types::*;
 pub(crate) use filters::plan_tapping;
 use filters::{
-    counted_later, plan_with_cheaper_filter, plan_with_filters, planned_infos, units_for_cost,
+    could_activate, counted_later, plan_with_cheaper_filter, plan_with_filters, planned_infos,
+    units_for_cost,
 };
+use payments::Limits;
+use price::Price;
 use std::borrow::Cow;
 use std::cell::{Ref, RefCell};
-use std::collections::HashMap;
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::rc::Rc;
 
+mod as_made;
 mod filters;
+mod in_words;
+mod later;
+pub(crate) mod life_for_symbols;
+pub mod payments;
+pub(crate) mod price;
+mod steps;
+
+pub use steps::StepsLeft;
 
 /// A mana ability the player could activate to help pay a cost, or one use of a special
 /// action that adds mana and may be taken any time the player could activate a mana
@@ -44,7 +57,8 @@ pub struct ManaSource {
     pub color: Option<ManaType>,
     /// In a plan: what to choose as the mana is made.
     pub planned: PlannedMana,
-    /// Lower is preferred (tapping lands before sacrificing Treasures, etc.).
+    /// What activating it takes besides life ([`price::TAPS_LAND`] and those after it): lower is
+    /// preferred (tapping lands before sacrificing Treasures, etc.).
     pub cost_rank: u8,
     /// For an ability that costs sacrificing other permanents ("{T}, Sacrifice a Food:
     /// Add one mana of any color"): the permanents it could sacrifice, and how many.
@@ -79,8 +93,14 @@ pub struct ManaSource {
     /// The damage and loss of life that tapping its permanent for mana costs its controller
     /// later, as abilities that trigger on it resolve ("Whenever this land becomes tapped, it
     /// deals 1 damage to you.", [`tap_harms`]): part of the mana's price as `damage` is, but the
-    /// life is still there as the cost is paid.
+    /// life is still there as the cost is paid. And what they do instead of paying life
+    /// ([`crate::kw::replaces_paying_life`]).
     pub harm: u32,
+    /// What deals that damage or has its controller lose that life, now (`damage`) or later
+    /// (`harm`).
+    pub harmed_by: Vec<price::Harm>,
+    /// What else becomes of its permanent later that its controller would rather didn't.
+    later: Vec<later::Later>,
     /// The life its controller gains then ("{T}: Add {G}{G}. You gain 2 life."), which the rest
     /// of the cost may take.
     pub gains: u32,
@@ -120,6 +140,9 @@ pub struct ManaSource {
     /// delve rather than pay a generic mana of the cost, or for another part of the cost
     /// ([`SpendContext::fed`]).
     pub delved: bool,
+    /// Where another payment is looked for: which of its limits holds for this source, with the
+    /// others that cost the same ([`payments::Limits`]).
+    pub limited: Option<usize>,
 }
 
 /// What makes a unit of mana a triggered mana ability adds as a permanent is tapped for mana
@@ -152,6 +175,20 @@ pub struct PlannedMana {
     pub x: Option<u32>,
     /// Its cost may tap the object the payment is for ([`SpendContext::reserve_may_tap`]).
     pub taps_reserve: bool,
+    /// What the rest of the payment gives up: best tapped before that, if its cost taps permanents.
+    pub given_up: Vec<ObjectId>,
+    /// The cards planned as the evidence its cost collects. The player may choose others that leave
+    /// enough for the `rest` of the payment ([`PlannedMana::leaves_enough`]).
+    pub evidence: Vec<ObjectId>,
+    rest: Vec<SacInfo>,
+}
+
+impl PlannedMana {
+    /// Whether the rest of the payment can take what it needs without the cards `evidence`: a card
+    /// is exiled for only one cost (CR 118.3).
+    pub(crate) fn leaves_enough(&self, g: &Game, evidence: &[ObjectId]) -> bool {
+        sacrifices_fit(&still_there(g, &self.rest, evidence), None)
+    }
 }
 
 /// A run of the units of mana a source makes that are all of one type, chosen for them
@@ -359,9 +396,11 @@ const ALL_COLORS: [ManaType; 5] = [
     ManaType::G,
 ];
 
-/// The life `p` loses and gains as their mana ability's effect resolves ("This land deals 1
-/// damage to you.", "Each player loses 1 life.", "You gain 1 life."), with the replacement and
-/// prevention effects that apply (CR 614, 615): prevented damage takes none (Glacial Chasm).
+/// The life `p` loses and gains as the effect `e` of their mana ability resolves ("This land deals 1
+/// damage to you.", "Each player loses 1 life.", "You gain 1 life."), or that of an ability that
+/// triggers on it ([`tap_harms`]), with the replacement and prevention effects that apply (CR 614,
+/// 615): prevented damage takes none (Glacial Chasm), and Furnace of Rath doubles it. As if there
+/// were none that this uses up.
 fn life_changes(g: &Game, p: PlayerId, e: &Effect, ctx: &Ctx) -> (u32, u32) {
     let number = |v: &Value| g.eval_value(v, ctx).max(0) as u32;
     let theirs = |who: &PlayerRef| g.eval_players(who, ctx).contains(&p);
@@ -375,11 +414,9 @@ fn life_changes(g: &Game, p: PlayerId, e: &Effect, ctx: &Ctx) -> (u32, u32) {
             then,
             otherwise,
         } => return life_changes(g, p, if_branch(g, cond, then, otherwise, ctx), ctx),
-        Effect::DealDamage {
-            source,
-            amount,
-            to: Sel::Players(who),
-        } if theirs(who) => {
+        Effect::DealDamage { source, amount, to }
+            if g.eval_sel(to, ctx).contains(&Entity::Player(p)) =>
+        {
             let Some(source) = g.eval_sel_objects(source, ctx).first().copied() else {
                 return (0, 0);
             };
@@ -408,33 +445,64 @@ fn life_changes(g: &Game, p: PlayerId, e: &Effect, ctx: &Ctx) -> (u32, u32) {
         }
         _ => return (0, 0),
     };
-    let changed = g.cant_lose_life(p) || g.cant_gain_life(p) || g.has_replacement_for(&event);
-    if changes == (0, 0) || !changed {
+    if changes == (0, 0) {
+        return changes;
+    }
+    // (Damage is then lost as life, unless it's poison counters instead: CR 120.3a-b.)
+    let from_damage = |source: ObjectId| {
+        let (player, amount, from_damage) = (p, changes.0, true);
+        let lost = ReplEvent::LoseLife {
+            player,
+            amount,
+            from_damage,
+        };
+        g.obj(source).has_keyword(KeywordKind::Infect) || g.has_replacement_for(&lost)
+    };
+    let changed = g.cant_lose_life(p)
+        || g.cant_gain_life(p)
+        || g.has_replacement_for(&event)
+        || matches!(event, ReplEvent::Damage { source, .. } if from_damage(source));
+    if !changed {
         return changes;
     }
     let mut then = looking_ahead(g);
     then.exec(e, &mut ctx.clone());
     let (before, after) = (g.player(p).life, then.player(p).life);
     let more = |a: i32, b: i32| a.saturating_sub(b).max(0) as u32;
-    (more(before, after), more(after, before))
+    // (A shield that this uses up is there for only one of those a payment activates: "Prevent the
+    // next 1 damage that would be dealt to you this turn.")
+    let same = |a: &ReplacementInstance, b: &ReplacementInstance| {
+        (a.id, a.uses, a.remaining) == (b.id, b.uses, b.remaining)
+    };
+    let there_still = |r| then.replacements.iter().any(|x| same(r, x));
+    let least = match g.replacements.iter().all(there_still) {
+        true => 0,
+        false => changes.0,
+    };
+    (more(before, after).max(least), more(after, before))
 }
 
 /// A triggered ability that deals damage to a player or has them lose life as a permanent is
-/// tapped ([`tap_harms`]), its source and that object's controller.
+/// tapped, or does something else they'd rather it didn't ([`tap_harms`]), its source and that
+/// object's controller.
 type TapHarm<'a> = (ObjectId, PlayerId, &'a Ability, &'a TriggeredAbility);
+
+/// Whether an effect may deal damage to a player or have them lose life.
+fn costs_life(e: &Effect) -> bool {
+    let harm = |e: &Effect| matches!(e, Effect::DealDamage { .. } | Effect::LoseLife { .. });
+    match e {
+        Effect::Seq(v) => v.iter().any(harm),
+        e => harm(e),
+    }
+}
 
 /// The triggered abilities that may cost a player life when a permanent is tapped, or tapped
 /// for mana: "Whenever this land becomes tapped, it deals 1 damage to you." (City of Brass),
 /// "Whenever a player taps a nonbasic land for mana, this enchantment deals 1 damage to that
-/// player." (Burning Earth).
+/// player." (Burning Earth). And those that do something else to the permanent, or for an opponent
+/// ([`later::by_trigger`]).
 fn tap_harms(g: &Game) -> Vec<TapHarm<'_>> {
-    let harms = |e: &Effect| {
-        let harm = |e: &Effect| matches!(e, Effect::DealDamage { .. } | Effect::LoseLife { .. });
-        match e {
-            Effect::Seq(v) => v.iter().any(harm),
-            e => harm(e),
-        }
-    };
+    let harms = |e: &Effect| costs_life(e) || later::by_trigger(e).is_some();
     let mut out = Vec::new();
     for s in g.permanents() {
         for a in &s.chars.abilities {
@@ -460,45 +528,63 @@ fn tappings(t: &TriggerCond) -> Vec<(Option<PlayerRel>, &Filter)> {
     }
 }
 
-/// The damage and loss of life `harms` ([`tap_harms`]) cost `p` when they tap `obj` for mana:
-/// what triggered mana abilities do as the mana is made (CR 605.4a; Overabundance, "... that
-/// player adds one mana of any type that land produced, and this enchantment deals 1 damage to
+/// Whether the triggered ability triggers when `p` taps `obj`, `for_mana` or for a cost: what it's
+/// about then.
+fn as_tapped(
+    g: &Game,
+    p: PlayerId,
+    obj: ObjectId,
+    (s, controller, a, t): &TapHarm,
+    for_mana: bool,
+) -> Option<Ctx> {
+    let mut ctx = Ctx::new(Some(*s), *controller);
+    ctx.link = a.link;
+    ctx.event = Some(crate::object::EventInfo {
+        object: Some(obj),
+        player: Some(p),
+        ..Default::default()
+    });
+    let triggers = tappings(&t.trigger).iter().any(|(tapper, f)| {
+        tapper.is_none_or(|w| for_mana && g.player_rel_matches(w, p, &ctx))
+            && g.matches(obj, f, &ctx)
+    });
+    let met = |c: &Condition| g.eval_cond(c, &ctx);
+    (triggers && t.intervening_if.as_ref().is_none_or(met)).then_some(ctx)
+}
+
+/// The damage and loss of life `harms` ([`tap_harms`]) cost `p` when they tap `obj`, `for_mana` or
+/// for a cost: what triggered mana abilities do as the mana is made (CR 605.4a; Overabundance, "...
+/// that player adds one mana of any type that land produced, and this enchantment deals 1 damage to
 /// the player."), and what the others do later.
-fn harm_of_tapping(g: &Game, p: PlayerId, obj: ObjectId, harms: &[TapHarm]) -> (u32, u32) {
-    let harm = |(s, controller, a, t): &TapHarm| {
-        let mut ctx = Ctx::new(Some(*s), *controller);
-        ctx.link = a.link;
-        ctx.event = Some(crate::object::EventInfo {
-            object: Some(obj),
-            player: Some(p),
-            ..Default::default()
-        });
-        let triggers = tappings(&t.trigger).iter().any(|(tapper, f)| {
-            tapper.is_none_or(|w| g.player_rel_matches(w, p, &ctx)) && g.matches(obj, f, &ctx)
-        });
-        let met = |c: &Condition| g.eval_cond(c, &ctx);
-        if !triggers || !t.intervening_if.as_ref().is_none_or(met) {
-            return 0;
-        }
-        let of = |e: &Effect| match e {
-            Effect::DealDamage { amount, to, .. }
-                if g.eval_sel(to, &ctx).contains(&Entity::Player(p)) =>
-            {
-                g.eval_value(amount, &ctx).max(0) as u32
-            }
-            Effect::LoseLife { who, n } if g.eval_players(who, &ctx).contains(&p) => {
-                g.eval_value(n, &ctx).max(0) as u32
-            }
-            _ => 0,
-        };
-        match &t.body.effect {
-            Effect::Seq(v) => v.iter().map(of).sum(),
-            e => of(e),
-        }
+fn harm_of_tapping(
+    g: &Game,
+    p: PlayerId,
+    obj: ObjectId,
+    harms: &[TapHarm],
+    for_mana: bool,
+) -> Vec<price::Harm> {
+    let harm = |h: &TapHarm| {
+        let triggered = as_tapped(g, p, obj, h, for_mana);
+        triggered.map_or(0, |ctx| life_changes(g, p, &h.3.body.effect, &ctx).0)
     };
-    let (now, later): (Vec<_>, Vec<_>) = harms.iter().partition(|(.., t)| t.is_mana_ability);
-    let sum = |v: Vec<&TapHarm>| v.into_iter().map(harm).sum::<u32>();
-    (sum(now), sum(later))
+    let of = |h: &TapHarm| price::Harm {
+        by: h.0,
+        amount: harm(h),
+        damage: deals_damage(&h.3.body.effect),
+        later: !h.3.is_mana_ability,
+    };
+    harms.iter().map(of).filter(|h| h.amount > 0).collect()
+}
+
+/// Whether (part of) an effect that costs its controller life deals damage.
+fn deals_damage(e: &Effect) -> bool {
+    match e {
+        Effect::Seq(v) => v.iter().any(deals_damage),
+        Effect::If {
+            then, otherwise, ..
+        } => deals_damage(then) || deals_damage(otherwise),
+        e => matches!(e, Effect::DealDamage { .. }),
+    }
 }
 
 /// Whether a mana ability may sacrifice its own permanent as it resolves
@@ -699,6 +785,7 @@ fn once_followed<'g>(g: &'g Game, before: &[Effect], ctx: &Ctx) -> std::borrow::
 pub(crate) fn looking_ahead(g: &Game) -> Game {
     let mut copy = g.clone();
     copy.observer = None;
+    copy.special.tried_out = true;
     copy.set_agents(
         (0..g.players.len())
             .map(|_| Box::new(PassiveAgent) as Box<dyn Agent>)
@@ -813,8 +900,8 @@ fn production_units_raw(g: &Game, e: &Effect, ctx: &Ctx) -> Option<Vec<Vec<ManaT
             }
             ManaProduction::ColoredSymbolsOf(sel) => {
                 let mut units = Vec::new();
-                if let Some(o) = g.eval_sel_objects(sel, ctx).first() {
-                    if let Some(mc) = &g.obj(*o).chars.mana_cost {
+                for o in g.info_sel_objects(sel, ctx) {
+                    if let Some(mc) = &g.obj(o).chars.mana_cost {
                         for s in &mc.symbols {
                             let u: Vec<ManaType> =
                                 s.colors().iter().map(ManaType::from_color).collect();
@@ -1030,37 +1117,79 @@ pub fn commander_identity_types(g: &Game, p: PlayerId) -> Vec<ManaType> {
 /// of that permanent would produce if it resolved now, taking replacement effects into
 /// account in any order and ignoring whether its costs could be paid.
 pub fn types_could_produce(g: &Game, f: &Filter, ctx: &Ctx) -> Vec<ManaType> {
-    let mut path = Vec::new();
-    let mut out: Vec<ManaType> = Vec::new();
     // "the sacrificed land": the object as it last existed (Squandered Resources).
     let objs = match f {
         Filter::In(sel) if matches!(**sel, Sel::Var(_)) => g.eval_sel_objects(sel, ctx),
         _ => g.objects_matching(f, ctx),
     };
-    for o in objs {
-        for t in could_produce_of(g, o, &mut path) {
-            if !out.contains(&t) {
-                out.push(t);
-            }
-        }
-    }
+    let known = CouldProduce::each(g, &objs);
+    let mut out: Vec<ManaType> = objs.iter().flat_map(|o| known.of(*o)).copied().collect();
     out.sort();
+    out.dedup();
     out
 }
 
 /// Mana types the permanent `o` could produce (CR 106.7), as [`types_could_produce`].
 pub fn could_produce(g: &Game, o: ObjectId) -> Vec<ManaType> {
-    could_produce_of(g, o, &mut Vec::new())
+    CouldProduce::each(g, &[o]).of(o).to_vec()
 }
 
-/// Types one permanent could produce. `path` holds the permanents whose "could produce"
-/// abilities are being evaluated, so that mutually referential abilities (two Exotic
-/// Orchards) don't recurse forever: a permanent can't help itself produce mana.
-fn could_produce_of(g: &Game, o: ObjectId, path: &mut Vec<ObjectId>) -> Vec<ManaType> {
-    if path.contains(&o) {
-        return vec![];
+/// The types of mana each of some permanents could produce (CR 106.7). Where an ability makes what
+/// others could ("any type that a land you control could produce"), they're worked out together:
+/// nothing is known of any at first, then what follows from what's known of the others, until that
+/// adds nothing. So they don't help each other (two Reflecting Pools alone make no mana), and many
+/// of them take no longer than a few (not each order in which they could refer to one another).
+#[derive(Default)]
+struct CouldProduce {
+    /// What's known, if it was looked at.
+    types: BTreeMap<ObjectId, Option<Vec<ManaType>>>,
+    /// Those that depend on others.
+    on_others: BTreeSet<ObjectId>,
+}
+
+impl CouldProduce {
+    /// Of `objects`, and those they depend on.
+    fn each(g: &Game, objects: &[ObjectId]) -> CouldProduce {
+        let mut known = CouldProduce::default();
+        known.types.extend(objects.iter().map(|o| (*o, None)));
+        let mut changes = 0;
+        loop {
+            let before = changes;
+            for o in known.types.keys().copied().collect::<Vec<_>>() {
+                if known.types[&o].is_some() && !known.on_others.contains(&o) {
+                    continue;
+                }
+                let types = Some(types_of(g, o, &mut known));
+                if known.types[&o] != types {
+                    known.types.insert(o, types);
+                    changes += 1;
+                }
+            }
+            // (Each change is another type, but for what replacement effects make of more mana.)
+            let most = known.types.len() * (ManaType::ALL.len() + 1);
+            if changes == before || changes > most {
+                return known;
+            }
+        }
     }
-    path.push(o);
+
+    fn of(&self, o: ObjectId) -> &[ManaType] {
+        self.types.get(&o).and_then(Option::as_deref).unwrap_or(&[])
+    }
+
+    /// What's known of `other`, which an ability of `o` makes.
+    fn for_another(&mut self, o: Option<ObjectId>, other: ObjectId) -> Vec<ManaType> {
+        self.on_others.extend(o);
+        self.types
+            .entry(other)
+            .or_insert(None)
+            .clone()
+            .unwrap_or_default()
+    }
+}
+
+/// Types one permanent could produce, by what's `known` of others ([`CouldProduce`]).
+fn types_of(g: &Game, o: ObjectId, known: &mut CouldProduce) -> Vec<ManaType> {
     let mut out: Vec<ManaType> = Vec::new();
     for a in &g.obj(o).chars.abilities {
         let mut c = Ctx::new(Some(o), g.obj(o).controller);
@@ -1087,7 +1216,7 @@ fn could_produce_of(g: &Game, o: ObjectId, path: &mut Vec<ObjectId>) -> Vec<Mana
         // more mana" isn't about City of Brass's one mana of any color.
         let reps = match &a.kind {
             AbilityKind::Activated(act) if act.is_mana_ability && act.cost.has_tap() => {
-                produce_mana_replacements(g, o)
+                produce_mana_replacements(g, o, c.controller)
             }
             _ => vec![],
         };
@@ -1100,7 +1229,7 @@ fn could_produce_of(g: &Game, o: ObjectId, path: &mut Vec<ObjectId>) -> Vec<Mana
         });
         for x in if has_x { 1..=2 } else { 0..=0 } {
             c.x = x;
-            for units in could_produce_ways(g, effect, &c, false, path) {
+            for units in could_produce_ways(g, effect, &c, false, known) {
                 for (_, made) in replacement_results(&reps, Production::new(units, 0)) {
                     for t in made.units.concat() {
                         if !out.contains(&t) {
@@ -1111,7 +1240,7 @@ fn could_produce_of(g: &Game, o: ObjectId, path: &mut Vec<ObjectId>) -> Vec<Mana
             }
         }
     }
-    path.pop();
+    out.sort();
     out
 }
 
@@ -1142,7 +1271,7 @@ fn could_produce_ways(
     e: &Effect,
     c: &Ctx,
     any_color: bool,
-    path: &mut Vec<ObjectId>,
+    known: &mut CouldProduce,
 ) -> Vec<Vec<Vec<ManaType>>> {
     let one = Value::Const(1);
     match e {
@@ -1163,7 +1292,7 @@ fn could_produce_ways(
             let colors_only = matches!(mana, ManaProduction::CouldProduceColor(_));
             let mut types: Vec<ManaType> = Vec::new();
             for x in g.objects_matching(f, c) {
-                for t in could_produce_of(g, x, path) {
+                for t in known.for_another(c.source, x) {
                     if !(colors_only && t == ManaType::C) && !types.contains(&t) {
                         types.push(t);
                     }
@@ -1188,7 +1317,7 @@ fn could_produce_ways(
             let mut ways: Vec<Vec<Vec<ManaType>>> = vec![vec![]];
             for (i, x) in v.iter().enumerate() {
                 let now = once_followed(g, &v[..i], c);
-                let more = could_produce_ways(&now, x, c, any_color, path);
+                let more = could_produce_ways(&now, x, c, any_color, known);
                 ways = ways
                     .iter()
                     .flat_map(|w| more.iter().map(move |m| [&w[..], &m[..]].concat()))
@@ -1199,7 +1328,7 @@ fn could_produce_ways(
         Effect::ChooseOne { options, .. } => {
             let mut ways = Vec::new();
             for (_, x) in options {
-                ways.extend(could_produce_ways(g, x, c, any_color, path));
+                ways.extend(could_produce_ways(g, x, c, any_color, known));
             }
             ways
         }
@@ -1207,13 +1336,13 @@ fn could_produce_ways(
         Effect::PayOptional {
             then, otherwise, ..
         } => {
-            let mut ways = could_produce_ways(g, then, c, any_color, path);
-            ways.extend(could_produce_ways(g, otherwise, c, any_color, path));
+            let mut ways = could_produce_ways(g, then, c, any_color, known);
+            ways.extend(could_produce_ways(g, otherwise, c, any_color, known));
             ways
         }
         // "Whenever Radha attacks, you may add {R}{R}." (Radha, Heir to Keld)
         Effect::May { effect, .. } if adds_mana(effect) => {
-            let mut ways = could_produce_ways(g, effect, c, any_color, path);
+            let mut ways = could_produce_ways(g, effect, c, any_color, known);
             ways.push(vec![]);
             ways
         }
@@ -1225,7 +1354,7 @@ fn could_produce_ways(
             otherwise,
         } => {
             let now = if_branch(g, cond, then, otherwise, c);
-            could_produce_ways(g, now, c, any_color, path)
+            could_produce_ways(g, now, c, any_color, known)
         }
         other => match production_ways(g, other, c) {
             Some(ways) if !ways.is_empty() => ways.into_iter().map(|(units, _)| units).collect(),
@@ -1252,51 +1381,60 @@ pub fn symbol_units(s: ManaSymbol) -> Vec<Vec<ManaType>> {
     }
 }
 
-/// The mana replacement effects (CR 106.12b) that apply when `perm` is tapped for mana:
+/// Whether the replacement of `controller`'s `source` is about `perm` being tapped for mana by
+/// `by` (CR 106.12b).
+fn about_tapping(
+    g: &Game,
+    event: &ReplacementEvent,
+    (source, controller): (ObjectId, PlayerId),
+    (perm, by): (ObjectId, PlayerId),
+) -> bool {
+    let ReplacementEvent::ProduceMana { who, filter } = event else {
+        return false;
+    };
+    let ctx = Ctx::new(Some(source), controller);
+    g.player_rel_matches(*who, by, &ctx) && g.matches(perm, filter, &ctx)
+}
+
+/// The mana replacement effects (CR 106.12b) that apply when `by` taps `perm` for mana:
 /// (source, controller, definition), in timestamp order.
 fn produce_mana_replacements(
     g: &Game,
     perm: ObjectId,
+    by: PlayerId,
 ) -> Vec<(ObjectId, PlayerId, ReplacementDef)> {
     let mut v: Vec<(u64, ObjectId, PlayerId, ReplacementDef)> = g
         .statics
         .replacements
         .iter()
-        .filter_map(|(s, c, ts, _, d)| match &d.event {
-            ReplacementEvent::ProduceMana(f) if g.matches(perm, f, &Ctx::new(Some(*s), *c)) => {
-                Some((*ts, *s, *c, d.clone()))
-            }
-            _ => None,
-        })
+        .filter(|(s, c, _, _, d)| about_tapping(g, &d.event, (*s, *c), (perm, by)))
+        .map(|(s, c, ts, _, d)| (*ts, *s, *c, d.clone()))
         .collect();
     // One-shot effects ("Until end of turn, if a player taps a nonbasic land for mana, it
     // produces colorless mana instead of any other type.").
     for inst in &g.replacements {
-        if let (ReplacementEvent::ProduceMana(f), Some(s)) = (&inst.def.event, inst.source) {
-            // Locked onto specific objects ("If target Plains is tapped for mana").
-            if inst.objects.as_ref().is_some_and(|o| !o.contains(&perm)) {
-                continue;
-            }
-            if g.matches(perm, f, &Ctx::new(Some(s), inst.controller)) {
-                v.push((inst.timestamp, s, inst.controller, inst.def.clone()));
-            }
+        // Locked onto specific objects ("If target Plains is tapped for mana").
+        if inst.objects.as_ref().is_some_and(|o| !o.contains(&perm)) {
+            continue;
+        }
+        let Some(s) = inst.source else { continue };
+        if about_tapping(g, &inst.def.event, (s, inst.controller), (perm, by)) {
+            v.push((inst.timestamp, s, inst.controller, inst.def.clone()));
         }
     }
     v.sort_by_key(|x| x.0);
     v.into_iter().map(|(_, s, c, d)| (s, c, d)).collect()
 }
 
-/// Records in the structure log the static mana replacements that apply as `perm` is
-/// tapped for mana (each of them is applied).
-fn record_mana_replacements(g: &Game, perm: ObjectId) {
+/// Records in the structure log the static mana replacements that apply as `by` taps `perm`
+/// for mana (each of them is applied).
+fn record_mana_replacements(g: &Game, perm: ObjectId, by: PlayerId) {
     if !crate::structure::enabled() {
         return;
     }
     for (s, c, _, a, d) in &g.statics.replacements {
-        if let ReplacementEvent::ProduceMana(f) = &d.event {
-            if g.matches(perm, f, &Ctx::new(Some(*s), *c)) {
-                crate::structure::record_replacement(g, *s, a.uid);
-            }
+        if about_tapping(g, &d.event, (*s, *c), (perm, by)) {
+            crate::structure::record_replacement(g, *s, a.uid);
         }
     }
 }
@@ -1413,13 +1551,26 @@ fn replacement_results(
     out
 }
 
-/// The units of mana `perm` makes when tapped for mana (CR 106.12b), given the units its
+/// The units of mana `perm` makes when `by` taps it for mana (CR 106.12b), given the units its
 /// ability would make. Each different result of the orders the replacements can be applied in
 /// ([`replacement_results`]) is an alternative (an ability makes only one of them at a time).
-pub(crate) fn replaced_units(g: &Game, perm: ObjectId, made: Production) -> Vec<Production> {
-    let reps = produce_mana_replacements(g, perm);
+pub(crate) fn replaced_units(
+    g: &Game,
+    perm: ObjectId,
+    by: PlayerId,
+    made: Production,
+) -> Vec<Production> {
+    let reps = produce_mana_replacements(g, perm, by);
     if reps.is_empty() {
         return vec![made];
+    }
+    // `by` can't count on a color another player chooses.
+    let chosen = |d: &ReplacementDef| match &d.action {
+        ReplacementAction::ManaChange(c) => matches!(c.to, ManaChangeTo::ColorOfChoice),
+        _ => false,
+    };
+    if reps.iter().any(|(_, c, d)| *c != by && chosen(d)) {
+        return Vec::new();
     }
     let results = replacement_results(&reps, made);
     results.into_iter().map(|(_, made)| made).collect()
@@ -1551,7 +1702,8 @@ pub fn pay_mana_cost_of_less(
     let Some(m) = ways.into_iter().next() else {
         return false;
     };
-    pay_mana(g, p, &m, &mana_cost_of_spend(src, ctx), None).is_some()
+    let spend = mana_cost_of_spend(src, ctx);
+    payments::of_one_cost(g, |g| pay_mana(g, p, &m, &spend, None)).is_some()
 }
 
 /// Fixes the value of X in a cost paid while a spell or ability resolves ("you may pay
@@ -1733,7 +1885,7 @@ pub fn resolve_add_mana_with_rider(
         } => {
             let rider = ManaRider {
                 id: 0,
-                spell_filter: spell_filter.clone(),
+                spell_filter: crate::kw::history_7::made_now(g, spell_filter),
                 abilities,
                 additional,
                 body: body.clone(),
@@ -1896,8 +2048,9 @@ fn add_mana_with(
         .mana_ability_resolving
         .filter(|s| Some(*s) == ctx.source && g.obj(*s).zone == Zone::Battlefield);
     if let (Some(perm), false) = (tapped, produced.is_empty()) {
-        let reps = produce_mana_replacements(g, perm);
-        record_mana_replacements(g, perm);
+        // (The ability's controller is the player who activated it.)
+        let reps = produce_mana_replacements(g, perm, ctx.controller);
+        record_mana_replacements(g, perm, ctx.controller);
         // Without a choice, an automatic payment gets the mana it planned for (the order that
         // makes the most of it), or the replacements apply in timestamp order.
         let planned = g.mana_planned.as_ref().map(|m| m.made.clone());
@@ -1950,9 +2103,17 @@ fn add_mana_with(
             left.retain(|x| *x != i);
             let d = &reps[i].2;
             produced = match &d.action {
-                // A change with a choice of color asks the player tapping it.
+                // "A color of your choice": the effect's controller chooses it, for the payment
+                // the mana is made for if it's theirs.
                 ReplacementAction::ManaChange(c) => {
-                    crate::mana_change::apply(g, p, ctx, c, &produced)
+                    let chooser = reps[i].1;
+                    let hint = g.mana_hint.take();
+                    if chooser == ctx.controller {
+                        g.mana_hint = hint.clone();
+                    }
+                    let made = crate::mana_change::apply(g, chooser, ctx, c, &produced);
+                    g.mana_hint = hint;
+                    made
                 }
                 _ => replaced_by(d, made).units.concat(),
             };
@@ -2003,6 +2164,7 @@ fn add_mana_with(
     }
     // CR 106.12a: `add_mana` reports the permanent as tapped for mana.
     g.add_mana(p, units, ctx.source);
+    crate::kw::mana_ability_added::by_resolving_ability(g, p, &produced, ctx);
     produced
 }
 
@@ -2445,11 +2607,11 @@ fn triggered_mana_units(
             }
             // "Whenever you tap a permanent for {C}" (Forsaken Monument): only if that
             // type of mana is made (CR 106.12a), known only when a unit is of it alone.
-            TriggerCond::TappedForManaOfType { filter, mana } => {
+            TriggerCond::TappedForManaOfType { who, filter, mana } => {
                 if !units.iter().any(|u| u.as_slice() == [*mana]) {
                     continue;
                 }
-                (None, filter)
+                (Some(*who), filter)
             }
             _ => continue,
         };
@@ -2531,16 +2693,12 @@ pub fn mana_sources_with(
     sources_inner(g, p, reserve, reserve_may_tap, false, None, None, None)
 }
 
-/// The permanents with a mana ability `p` could activate now that taps, sacrifices or exiles
-/// them: one of them tapped to pay for something else (convoke, improvise) makes no mana.
-pub(crate) fn used_up_for_mana(g: &Game, p: PlayerId) -> Vec<ObjectId> {
+/// The mana abilities `p` could activate now that tap, sacrifice or exile their own permanent: if
+/// that's tapped to pay for something else (convoke, improvise), it makes no mana.
+pub(crate) fn used_up_for_mana(g: &Game, p: PlayerId) -> Vec<ManaSource> {
     let listed = |filters| sources_inner(g, p, None, false, filters, None, None, Some(1));
     let sources = [false, true].into_iter().flat_map(listed);
-    let used_up = |s: ManaSource| (s.taps() || s.sacrifices()).then_some(s.obj);
-    let mut out: Vec<ObjectId> = sources.filter_map(used_up).collect();
-    out.sort();
-    out.dedup();
-    out
+    sources.filter(|s| s.taps() || s.sacrifices()).collect()
 }
 
 /// Whether the cost of a mana ability `p` could activate now takes one of `objects`, whichever its
@@ -2564,6 +2722,7 @@ fn timing_only(c: &Condition) -> bool {
     use crate::oracle::patterns::activation_restrictions::{BEFORE_END_STEP, DRAW_STEP};
     match c {
         Condition::YourTurn | Condition::NotYourTurn | Condition::Phase(_) => true,
+        c if c.is_opponents_turn() => true,
         Condition::Custom(n) => n == BEFORE_END_STEP || n == DRAW_STEP,
         Condition::And(v) | Condition::Or(v) => v.iter().all(timing_only),
         Condition::Not(c) => timing_only(c),
@@ -2618,7 +2777,8 @@ fn repeat_bound(
             CostPart::RemoveCounters { kind, count } => {
                 let each = g.eval_value(count, &ctx).max(0) as u32;
                 if each > 0 {
-                    n = n.min((o.counter(kind) / each) as usize);
+                    let there = crate::counter_rules::removable_from(g, o.id, Some(kind));
+                    n = n.min((there / each) as usize);
                 }
             }
             CostPart::PayLife(v) => {
@@ -2631,28 +2791,16 @@ fn repeat_bound(
         }
     }
     let left = |used: u32, max: i64| (max - used as i64).max(0) as usize;
+    let counted = crate::ability_origin::counted_as(a.uid);
+    let this_turn = || o.activations_this_turn.get(&counted).copied().unwrap_or(0);
     if let Some(max) = act.max_per_turn {
-        let used = o
-            .activations_this_turn
-            .get(&crate::ability_origin::counted_as(a.uid))
-            .copied()
-            .unwrap_or(0);
-        n = n.min(left(used, max as i64));
+        n = n.min(left(this_turn(), max as i64));
     }
     if let Some(v) = &act.max_per_turn_value {
-        let used = o
-            .activations_this_turn
-            .get(&crate::ability_origin::counted_as(a.uid))
-            .copied()
-            .unwrap_or(0);
-        n = n.min(left(used, g.eval_value(v, &ctx)));
+        n = n.min(left(this_turn(), g.eval_value(v, &ctx)));
     }
     if let Some(max) = act.max_total {
-        let used = o
-            .activations
-            .get(&crate::ability_origin::counted_as(a.uid))
-            .copied()
-            .unwrap_or(0);
+        let used = o.activations.get(&counted).copied().unwrap_or(0);
         n = n.min(left(used, max as i64));
     }
     n.max(1)
@@ -2668,7 +2816,7 @@ fn sources_to_pay(
     filters: bool,
     needed: Option<usize>,
 ) -> Vec<ManaSource> {
-    let sources = sources_inner(
+    let mut sources = sources_inner(
         g,
         p,
         reserve,
@@ -2678,6 +2826,9 @@ fn sources_to_pay(
         spend.casting,
         needed,
     );
+    if !g.special.payment_limits.is_empty() {
+        sources = g.special.payment_limits.within(g, p, sources);
+    }
     if spend.kept.is_empty() {
         return sources;
     }
@@ -2804,7 +2955,9 @@ fn ways_to_pay(
             return Vec::new();
         }
         let most = |part: &CostPart| match part {
-            CostPart::RemoveCounters { kind, .. } => o.counter(kind),
+            CostPart::RemoveCounters { kind, .. } => {
+                crate::counter_rules::removable_from(g, o.id, Some(kind))
+            }
             CostPart::PayEnergy(_) => g.player(p).counter(counters::ENERGY),
             CostPart::PayPlayerCounters { kind, .. } => g.player(p).counter(kind),
             CostPart::Sacrifice { .. } | CostPart::TapUntapped { .. } => {
@@ -2977,13 +3130,18 @@ fn sources_inner(
                 let cx = || way.ctx(o.id, p, casting);
                 // (A card in hand or a graveyard is exiled for it as a last resort, as one is
                 // discarded.)
-                let mut rank = if o.zone == Zone::Battlefield { 0u8 } else { 4 };
+                let mut rank = if o.zone == Zone::Battlefield {
+                    price::TAPS_LAND
+                } else {
+                    price::GIVES_UP
+                };
                 let mut ok = true;
                 let mut sac_pool = Vec::new();
                 let mut sac_count = 0;
                 let mut tap_pool = Vec::new();
                 let mut tap_count = 0;
                 let mut life = 0u32;
+                let mut instead = 0u32;
                 let mut energy = 0u32;
                 // What convoke or improvise tapped for the spell being cast is tapped as its
                 // total cost is paid, after the mana abilities are activated (CR 601.2g–h): no
@@ -3021,10 +3179,13 @@ fn sources_inner(
                             if !g.cost_part_payable(p, part, Some(o.id), false, false, &c) {
                                 ok = false;
                             }
-                            rank = rank.max(3);
+                            rank = rank.max(match part {
+                                CostPart::AddCounters { .. } => price::TAKES_OTHERWISE,
+                                _ => price::of_itself(o),
+                            });
                         }
                         // "{T}, Exile this artifact: Add {U}." (Ether)
-                        CostPart::ExileSelf => rank = rank.max(3),
+                        CostPart::ExileSelf => rank = rank.max(price::of_itself(o)),
                         // "{T}, Exert this creature: Add two mana of any one color." (Oasis
                         // Ritualist): never activated for the player, who does it with priority
                         // (register `never-exerted-for-mana-automatically`).
@@ -3053,7 +3214,7 @@ fn sources_inner(
                             if sac_count == 0 || sac_pool.len() < sac_count {
                                 ok = false;
                             }
-                            rank = rank.max(4);
+                            rank = rank.max(price::GIVES_UP);
                         }
                         // "{T}, Exile a card from your graveyard: Add one mana of any color."
                         // (Molt Tender): the cards it could exile, kept in the same pool as a
@@ -3082,7 +3243,7 @@ fn sources_inner(
                             if sac_count == 0 || sac_pool.len() < sac_count {
                                 ok = false;
                             }
-                            rank = rank.max(4);
+                            rank = rank.max(price::GIVES_UP);
                         }
                         // "Discard a card: Add {B}." (Skirge Familiar): the cards in hand it
                         // could discard, in the same pool as a sacrifice or exile (CR 118.3);
@@ -3110,7 +3271,7 @@ fn sources_inner(
                             if sac_count == 0 || sac_pool.len() < sac_count {
                                 ok = false;
                             }
-                            rank = rank.max(4);
+                            rank = rank.max(price::GIVES_UP);
                         }
                         // "Tap two untapped Elves you control: Add one mana of any color."
                         // (Birchlore Rangers): the untapped permanents it could tap, the
@@ -3138,7 +3299,7 @@ fn sources_inner(
                             if tap_count == 0 || tap_pool.len() < tap_count {
                                 ok = false;
                             }
-                            rank = rank.max(2);
+                            rank = rank.max(price::TAKES_OTHERWISE);
                         }
                         // "{T}, Untap a tapped land an opponent controls: Add one mana of any type
                         // that land could produce." (Benthic Explorers): one planned
@@ -3153,7 +3314,7 @@ fn sources_inner(
                             if sac_count == 0 || sac_pool.len() < sac_count {
                                 ok = false;
                             }
-                            rank = rank.max(2);
+                            rank = rank.max(price::TAKES_OTHERWISE);
                         }
                         CostPart::PayLife(v) => {
                             let n = g.eval_value(v, &cx()).max(0) as u32;
@@ -3163,18 +3324,19 @@ fn sources_inner(
                                 ok = false;
                             }
                             // (Not lost if something else is done instead: Ashiok, Wicked
-                            // Manipulator.)
-                            if n > 0 && !crate::kw::replaces_paying_life(g, p, n) {
+                            // Manipulator. That's as dear.)
+                            if n > 0 && crate::kw::replaces_paying_life(g, p, n) {
+                                instead += n;
+                            } else {
                                 life += n;
                             }
-                            rank = rank.max(2);
                         }
                         CostPart::RemoveCounters { kind, count } => {
                             let n = g.eval_value(count, &cx()).max(0) as u32;
-                            if o.counter(kind) < n {
+                            if crate::counter_rules::removable_from(g, o.id, Some(kind)) < n {
                                 ok = false;
                             }
-                            rank = rank.max(2);
+                            rank = rank.max(price::TAKES_OTHERWISE);
                         }
                         CostPart::PayPlayerCounters { kind, .. } if kind != counters::ENERGY => {
                             ok = false;
@@ -3184,7 +3346,7 @@ fn sources_inner(
                             if g.player(p).counter(counters::ENERGY) < energy {
                                 ok = false;
                             }
-                            rank = rank.max(2);
+                            rank = rank.max(price::TAKES_OTHERWISE);
                         }
                         // "{T}, Forage: Add two mana in any combination of colors." (Thornvault
                         // Forager), "{T}, Collect evidence 3: Add one mana of any color." (Cryptex):
@@ -3194,7 +3356,7 @@ fn sources_inner(
                             if sac_count == 0 {
                                 ok = false;
                             }
-                            rank = rank.max(4);
+                            rank = rank.max(price::GIVES_UP);
                         }
                         _ => ok = false,
                     }
@@ -3215,34 +3377,20 @@ fn sources_inner(
                         ok = false;
                     }
                 }
+                let counted = crate::ability_origin::counted_as(a.uid);
+                let this_turn = || o.activations_this_turn.get(&counted).copied().unwrap_or(0);
                 if let Some(max) = act.max_per_turn {
-                    if o.activations_this_turn
-                        .get(&crate::ability_origin::counted_as(a.uid))
-                        .copied()
-                        .unwrap_or(0)
-                        >= max
-                    {
+                    if this_turn() >= max {
                         ok = false;
                     }
                 }
                 if let Some(v) = &act.max_per_turn_value {
-                    let max = g.eval_value(v, &cx());
-                    if o.activations_this_turn
-                        .get(&crate::ability_origin::counted_as(a.uid))
-                        .copied()
-                        .unwrap_or(0) as i64
-                        >= max
-                    {
+                    if this_turn() as i64 >= g.eval_value(v, &cx()) {
                         ok = false;
                     }
                 }
                 if let Some(max) = act.max_total {
-                    if o.activations
-                        .get(&crate::ability_origin::counted_as(a.uid))
-                        .copied()
-                        .unwrap_or(0)
-                        >= max
-                    {
+                    if o.activations.get(&counted).copied().unwrap_or(0) >= max {
                         ok = false;
                     }
                 }
@@ -3278,7 +3426,7 @@ fn sources_inner(
                         let g = gone.unwrap_or(g);
                         // CR 106.12b: replacement effects that apply when it's tapped for mana
                         // change what it makes ("it produces {B} instead").
-                        replaced_units(g, o.id, made)
+                        replaced_units(g, o.id, p, made)
                             .into_iter()
                             // CR 605.4a: triggered mana abilities that trigger on tapping it
                             // for mana add their mana right away, so they help pay too.
@@ -3296,7 +3444,7 @@ fn sources_inner(
                     // (Nyxbloom Ancient, sacrificed to Phyrexian Tower): that object is gone as the
                     // mana is made (CR 106.12a-b).
                     let changing: Vec<ObjectId> = if taps && sac_count == 1 {
-                        let changes = produce_mana_replacements(g, o.id);
+                        let changes = produce_mana_replacements(g, o.id, p);
                         let adds = |c: &ObjectId| adds_triggered_mana(g.obj(*c));
                         let does = |c: &ObjectId| changes.iter().any(|(s, ..)| s == c) || adds(c);
                         sac_pool.iter().copied().filter(does).collect()
@@ -3304,8 +3452,13 @@ fn sources_inner(
                         Vec::new()
                     };
                     if o.is_creature() {
-                        rank = rank.max(1);
+                        rank = rank.max(price::TAPS_CREATURE);
                     }
+                    if leaves {
+                        rank = rank.max(price::of_itself(o));
+                    }
+                    let later = later::of(g, p, o, act, &harms);
+                    rank = later.iter().map(|later| later.rank()).fold(rank, u8::max);
                     let uses = if alternatives.len() == 1 && ways.len() == 1 {
                         repeat_bound(
                             g,
@@ -3321,11 +3474,24 @@ fn sources_inner(
                         1
                     };
                     let (damage, gains) = life_changes(g, p, &act.body.effect, &ctx);
-                    let (harm_now, harm) = if taps && !harms.is_empty() {
-                        harm_of_tapping(g, p, o.id, &harms)
+                    let mut harmed_by = if taps && !harms.is_empty() {
+                        harm_of_tapping(g, p, o.id, &harms, true)
                     } else {
-                        (0, 0)
+                        Vec::new()
                     };
+                    let sum = |later: bool| {
+                        let of = harmed_by.iter().filter(|h| h.later == later);
+                        of.map(|h| h.amount).sum::<u32>()
+                    };
+                    let (harm_now, harm) = (sum(false), sum(true) + instead);
+                    if damage > 0 {
+                        harmed_by.push(price::Harm {
+                            by: o.id,
+                            amount: damage,
+                            damage: deals_damage(&act.body.effect),
+                            later: false,
+                        });
+                    }
                     let shared = alternatives.len() == 1
                         && ways.len() == 1
                         && limited_by_objects_only(a, act, &total);
@@ -3349,6 +3515,8 @@ fn sources_inner(
                             life,
                             damage: damage + harm_now,
                             harm,
+                            harmed_by: harmed_by.clone(),
+                            later: later.clone(),
                             gains,
                             energy,
                             x: way.x,
@@ -3359,6 +3527,7 @@ fn sources_inner(
                             repeat,
                             shared,
                             delved: false,
+                            limited: None,
                         };
                     // Mana that depends on the object the cost takes ("any type the sacrificed
                     // land could produce", "X mana ..., where X is 1 plus the exiled creature's
@@ -3564,8 +3733,7 @@ fn offer_sources(g: &Game, p: PlayerId) -> Vec<ManaSource> {
                 triggered: Vec::new(),
                 color: None,
                 planned: PlannedMana::default(),
-                // After everything that doesn't cost life.
-                cost_rank: 5,
+                cost_rank: price::TAPS_LAND,
                 sac_pool: Vec::new(),
                 sac_count: 0,
                 leaves: false,
@@ -3579,6 +3747,8 @@ fn offer_sources(g: &Game, p: PlayerId) -> Vec<ManaSource> {
                 energy: 0,
                 x: None,
                 harm: 0,
+                harmed_by: Vec::new(),
+                later: Vec::new(),
                 mana: None,
                 cost_pool: Vec::new(),
                 cost_sources: 0,
@@ -3586,6 +3756,7 @@ fn offer_sources(g: &Game, p: PlayerId) -> Vec<ManaSource> {
                 repeat: 0,
                 shared: false,
                 delved: false,
+                limited: None,
             });
         }
     }
@@ -3717,7 +3888,16 @@ impl ManaSource {
             tap_pool: self.tap_pool.clone(),
             tap_count: self.tap_count,
             taps_self: self.taps(),
+            or_others: false,
         }
+    }
+
+    /// Whether its cost collects evidence, planned with one of the sets of cards that are enough
+    /// ([`ways_to_pay`]).
+    fn collects_evidence(&self) -> bool {
+        let evidence = |c: &CostPart| matches!(c, CostPart::CollectEvidence(_));
+        matches!(&self.ability.kind, AbilityKind::Activated(act)
+            if act.cost.parts.iter().any(evidence))
     }
 
     /// Whether this source and `other` both sacrifice other permanents and there aren't
@@ -3734,7 +3914,7 @@ impl ManaSource {
 
 /// One planned activation of a mana ability, as far as the objects its cost sacrifices or
 /// exiles go (see [`match_sacrifices`]).
-#[derive(Clone, PartialEq, Debug)]
+#[derive(Clone, PartialEq, Eq, Debug)]
 struct SacInfo {
     /// The permanent whose ability it is (or the source of a special action).
     obj: ObjectId,
@@ -3752,6 +3932,9 @@ struct SacInfo {
     tap_count: usize,
     /// Its cost taps its own permanent ({T}).
     taps_self: bool,
+    /// The player may choose other cards than those of the `pool`, all of which are planned for it,
+    /// if nothing else needs them: evidence (CR 701.59a).
+    or_others: bool,
 }
 
 /// [`SacInfo::obj`] of the other parts of the cost being paid.
@@ -3796,6 +3979,7 @@ impl SacInfo {
             tap_pool,
             tap_count,
             taps_self: false,
+            or_others: false,
         }
     }
 }
@@ -3811,7 +3995,7 @@ fn need_infos(g: &Game, spend: &SpendContext) -> Vec<SacInfo> {
 /// Whether there are different objects for all of `needs` (CR 118.3).
 pub(crate) fn needs_met(needs: &[CostNeed]) -> bool {
     let infos: Vec<SacInfo> = needs.iter().map(SacInfo::of_kept).collect();
-    match_sacrifices(&infos, None).is_some()
+    sacrifices_fit(&infos, None)
 }
 
 /// The first `n` of `cards` that neither the mana abilities `plan` activates nor the other parts
@@ -3835,7 +4019,7 @@ pub(crate) fn not_needed(
         }
         let mut without = infos.clone();
         without.iter_mut().for_each(|i| i.pool.retain(|o| o != c));
-        if match_sacrifices(&without, None).is_some() {
+        if sacrifices_fit(&without, None) {
             infos = without;
             out.push(*c);
         }
@@ -3855,7 +4039,26 @@ pub(crate) fn not_needed(
 /// sacrificed to its own. With `fixed`, the first activation's cost takes that object. Returns
 /// the objects matched to each activation, or `None` if there's no such matching.
 fn match_sacrifices(acts: &[SacInfo], fixed: Option<ObjectId>) -> Option<Vec<Vec<ObjectId>>> {
-    // One slot per object an activation takes.
+    let slots = slots_of(acts, fixed)?;
+    // Different objects for all of them if possible.
+    let all: Vec<usize> = (0..slots.len()).collect();
+    let owner = match_apart(&slots, &all).or_else(|| match_shared(&slots))?;
+    let mut out = vec![Vec::new(); acts.len()];
+    for (o, s) in owner {
+        out[slots[s].of].push(o);
+    }
+    Some(out)
+}
+
+/// Whether there's such a matching ([`match_sacrifices`]).
+fn sacrifices_fit(acts: &[SacInfo], fixed: Option<ObjectId>) -> bool {
+    let fit = |slots: Vec<Slot>| can_be_apart(&slots) || match_shared(&slots).is_some();
+    slots_of(acts, fixed).is_some_and(fit)
+}
+
+/// What the activations `acts` take ([`match_sacrifices`]), a slot for each object; `None` if
+/// there's none for one.
+fn slots_of(acts: &[SacInfo], fixed: Option<ObjectId>) -> Option<Vec<Slot>> {
     let mut slots: Vec<Slot> = Vec::new();
     for (i, a) in acts.iter().enumerate() {
         if a.takes() == 0 {
@@ -3898,17 +4101,7 @@ fn match_sacrifices(acts: &[SacInfo], fixed: Option<ObjectId>) -> Option<Vec<Vec
             }
         }
     }
-    if slots.iter().any(|s| s.cands.is_empty()) {
-        return None;
-    }
-    // Different objects for all of them if possible.
-    let all: Vec<usize> = (0..slots.len()).collect();
-    let owner = match_apart(&slots, &all).or_else(|| match_shared(&slots))?;
-    let mut out = vec![Vec::new(); acts.len()];
-    for (o, s) in owner {
-        out[slots[s].of].push(o);
-    }
-    Some(out)
+    (slots.iter().all(|s| !s.cands.is_empty())).then_some(slots)
 }
 
 /// An object the activation `of` takes, one of `cands` ([`match_sacrifices`]).
@@ -3943,14 +4136,22 @@ fn match_apart(slots: &[Slot], of: &[usize]) -> Option<Vec<(ObjectId, usize)>> {
         owner: &mut Vec<(ObjectId, usize)>,
         seen: &mut Vec<ObjectId>,
     ) -> bool {
-        for &o in &slots[s].cands {
+        let cands = &slots[s].cands;
+        // (Those seen are often its first ones, as activations of one ability have the same.)
+        let known = match cands.starts_with(seen) {
+            true => seen.len(),
+            false => 0,
+        };
+        for &o in &cands[known..] {
             if seen.contains(&o) {
                 continue;
             }
             seen.push(o);
             let holder = owner.iter().find(|(x, _)| *x == o).map(|(_, t)| *t);
             if holder.is_none_or(|t| augment(t, slots, owner, seen)) {
-                owner.retain(|(_, t)| *t != s);
+                if let Some(had) = owner.iter().position(|(_, t)| *t == s) {
+                    owner.remove(had);
+                }
                 owner.push((o, s));
                 return true;
             }
@@ -3961,6 +4162,33 @@ fn match_apart(slots: &[Slot], of: &[usize]) -> Option<Vec<(ObjectId, usize)>> {
     of.iter()
         .all(|s| augment(*s, slots, &mut owner, &mut Vec::new()))
         .then_some(owner)
+}
+
+/// Whether there's a different object for each of `slots`. ([`match_apart`] says which one, and
+/// takes longer: here it's first one that no other has yet.)
+fn can_be_apart(slots: &[Slot]) -> bool {
+    /// Finds one for the slot `s`: `owner` is the slot that has each object, counted from 1 (0 if
+    /// none has it), and `seen` says which objects were looked at already.
+    fn find(s: usize, slots: &[Slot], owner: &mut Vec<usize>, seen: &mut Vec<bool>) -> bool {
+        let cands = &slots[s].cands;
+        let free = |o: &&ObjectId| owner.get(o.0 as usize).is_none_or(|t| *t == 0);
+        let free = cands.iter().find(free);
+        let found = free.or_else(|| {
+            cands.iter().find(|o| {
+                let o = o.0 as usize;
+                seen.resize(seen.len().max(o + 1), false);
+                !std::mem::replace(&mut seen[o], true) && find(owner[o] - 1, slots, owner, seen)
+            })
+        });
+        let Some(o) = found.map(|o| o.0 as usize) else {
+            return false;
+        };
+        owner.resize(owner.len().max(o + 1), 0);
+        owner[o] = s + 1;
+        true
+    }
+    let mut owner = Vec::new();
+    (0..slots.len()).all(|s| find(s, slots, &mut owner, &mut Vec::new()))
 }
 
 /// An object for each of `slots`, with the slot, one object for two of them where they can share
@@ -4389,8 +4617,8 @@ fn plan_mana(
     reserve: Option<ObjectId>,
 ) -> Option<Plan> {
     let mut reqs: Vec<Req> = Vec::new();
-    for (i, (_, n)) in spend.fed.needed.iter().enumerate() {
-        reqs.extend(std::iter::repeat_n(Req::Card(i), *n));
+    for (i, n) in spend.fed.parts().enumerate() {
+        reqs.extend(std::iter::repeat_n(Req::Card(i), n));
     }
     reqs.extend(expand(cost, spend.x_spend)?);
     // No mana may be spent: neither the pool's nor any mana ability's (only life pays).
@@ -4407,7 +4635,7 @@ fn plan_mana(
         if spend.is_ability {
             let own = |s: &&mut ManaSource| Some(s.obj) == spend.source;
             for s in sources.iter_mut().filter(own) {
-                s.cost_rank = s.cost_rank.max(1);
+                s.cost_rank = s.cost_rank.max(price::TAPS_CREATURE);
             }
         }
         sources
@@ -4417,23 +4645,35 @@ fn plan_mana(
     // A mana ability that costs mana may pay for less: Fetid Heath turns a Plains's {W} into
     // {W}{B}, and no Blood Pet is sacrificed for the {B}. (The cost of one that's planned is
     // paid with what's planned for it.)
-    let dear = |s: &ManaSource| s.life + s.damage + s.harm > 0 || s.cost_rank > 1;
     let as_planned = spend.check_only || spend.any_payment || g.mana_planned.is_some();
-    let cheaper = |plan: &Plan, symbol_life: u32| {
-        if as_planned || symbol_life == 0 && !plan.iter().any(|(s, _)| dear(s)) {
+    let cheaper = |plan: &Plan| {
+        if as_planned || price::is_trivial(plan) || could_activate(g, p) == 0 {
             return None;
         }
-        let price = price_of(plan, symbol_life);
-        plan_with_cheaper_filter(g, p, &reqs, spend, reserve, &sources_for, price)
+        let price = Price::of(g, p, plan, spend);
+        let mut g = g.clone();
+        let new = || StepsLeft::new(&g, p, STEPS_FOR_CHEAPER);
+        let steps = g.special.steps_left.clone().unwrap_or_else(new);
+        g.special.steps_left = Some(steps);
+        g.special.short_search = true;
+        let one = plan_with_cheaper_filter(&g, p, &reqs, spend, reserve, &sources_for, price);
+        let known = one.as_ref().unwrap_or(plan);
+        // (That one pays no symbol with life.)
+        let life = reqs.iter().any(|r| r.life(&spend.pay_life_for).is_some());
+        let not_looked_for = if life { 1 } else { 2 };
+        let others =
+            g.special.payment_limits.allow_any() && could_activate(&g, p) >= not_looked_for;
+        let less = || plan_with_nothing_as_dear(&g, p, cost, spend, reserve, known, life);
+        others.then(less).flatten().or(one)
     };
     let with_filters = || {
         let plan = plan_with_filters(g, p, &reqs, spend, reserve, &sources_for)?;
-        cheaper(&plan, 0).or(Some(plan))
+        cheaper(&plan).or(Some(plan))
     };
-    let Some((mut plan, symbol_life)) = solve_with_life(g, p, &reqs, spend, &means) else {
+    let Some(mut plan) = solve_payment(g, p, &reqs, spend, &means) else {
         return with_filters();
     };
-    if let Some(plan) = cheaper(&plan, symbol_life) {
+    if let Some(plan) = cheaper(&plan) {
         return Some(plan);
     }
     if !spend.any_payment {
@@ -4442,12 +4682,44 @@ fn plan_mana(
     as_it_works(g, p, plan, spend, reserve).or_else(with_filters)
 }
 
-/// What the payment `plan` costs beyond tapped lands ([`Planner::price`]), with `symbol_life`
-/// paid for symbols.
-fn price_of(plan: &Plan, symbol_life: u32) -> (u32, [usize; 5]) {
-    let life = plan.iter().map(|(s, _)| s.life + s.damage + s.harm);
-    let used = |rank: u8| plan.iter().filter(|(s, _)| s.cost_rank == rank).count();
-    (symbol_life + life.sum::<u32>(), [5, 4, 3, 2, 1].map(used))
+/// How many symbols are tried in all for a payment with mana abilities that cost mana that costs
+/// less than the one there is ([`plan_with_cheaper_filter`], [`plan_with_nothing_as_dear`]).
+const STEPS_FOR_CHEAPER: usize = 1500;
+
+/// A payment of `cost` that costs less than `plan` as nothing in it costs as much as what costs the
+/// most in `plan` ([`price::level`]), or as no life is paid for a symbol where that kills the
+/// player. Several mana abilities that cost mana are planned together only where the cost can't be
+/// paid otherwise ([`plan_with_filters`]): Izzet and Golgari Signet, rather than Composite Golem
+/// sacrificed for {U}{R}{B}{G}. (`life`: it may pay for some of the symbols.)
+fn plan_with_nothing_as_dear(
+    g: &Game,
+    p: PlayerId,
+    cost: &ManaCost,
+    spend: &SpendContext,
+    reserve: Option<ObjectId>,
+    plan: &Plan,
+    life: bool,
+) -> Option<Plan> {
+    let price = Price::of(g, p, plan, spend);
+    let paid = (plan.symbol_life > 0).then_some(price::COSTS_LIFE);
+    let levels = plan.iter().map(|(s, _)| price::level(s)).chain(paid);
+    let dearest = levels.max()?;
+    let all = sources_to_pay(g, p, spend, reserve, true, None);
+    let there = |level: &u8| {
+        life && *level == price::COSTS_LIFE || all.iter().any(|s| price::level(s) == *level)
+    };
+    let dearer = (price::TAKES_OTHERWISE..dearest).filter(there);
+    let levels = std::iter::once(price::TAPS_CREATURE).chain(dearer);
+    let survives = price.lethal && plan.symbol_life > 0;
+    let mut limits = levels
+        .map(Limits::up_to)
+        .chain(survives.then(Limits::symbols_with_mana));
+    let mut then = g.clone();
+    limits.find_map(|limits| {
+        then.special.payment_limits = limits;
+        let cheaper = plan_mana(&then, p, cost, spend, reserve)?;
+        (Price::of(g, p, &cheaper, spend) < price).then_some(cheaper)
+    })
 }
 
 /// `plan` as it works: if the mana of some of its activations depends on the object they take
@@ -4470,11 +4742,10 @@ fn as_it_works(
     crate::costs_export::untracked(|| {
         activate_plan(&mut then, p, &plan, spend, reserve, |_, k| k == start)
     })?;
-    let rest = plan.split_off(start);
+    let rest = Plan::from(plan.split_off(start));
     let mut tries = rest.len() + MAX_TO_ORDER;
-    plan.extend(in_a_working_order(
-        &then, p, rest, spend, reserve, &mut tries,
-    )?);
+    let rest = in_a_working_order(&then, p, rest, spend, reserve, &mut tries)?;
+    plan.extend(rest.acts);
     Some(plan)
 }
 
@@ -4513,19 +4784,20 @@ fn in_a_working_order(
         plan[..=k].rotate_right(1);
         let (_, types) = &plan[0];
         let mut then = looking_ahead(g);
-        let keep = kept_for_later(g, &planned_infos(g, &plan, spend));
+        let infos = planned_infos(g, &plan, spend);
+        let rest = Rest::of(g, &plan, &infos);
         let activated = crate::costs_export::untracked(|| {
-            activate_planned(&mut then, p, &plan[0], keep, 0, reserve)
+            activate_planned(&mut then, p, &plan[0], rest, 0, reserve)
         });
         let made = |t: &ManaType| {
             let planned = types.iter().filter(|u| *u == t).count();
             of(&then, *t) >= of(g, *t) + planned
         };
         if activated.is_some() && types.iter().all(made) {
-            let rest = plan[1..].to_vec();
+            let rest = Plan::from(plan[1..].to_vec());
             if let Some(rest) = in_a_working_order(&then, p, rest, spend, reserve, tries) {
                 plan.truncate(1);
-                plan.extend(rest);
+                plan.extend(rest.acts);
                 return Some(plan);
             }
         }
@@ -4578,7 +4850,9 @@ fn fewer_objects(
                 .cloned()
                 .collect();
             if let Some(alt) = solve_payment(g, p, reqs, spend, &Means::of(g, p, &without)) {
-                if objects_taken(&alt) < objects_taken(&plan) {
+                let fewer = objects_taken(&alt) < objects_taken(&plan);
+                let of = |plan: &Plan| Price::of(g, p, plan, spend);
+                if fewer && of(&alt) <= of(&plan) {
                     plan = alt;
                     sources = without;
                     continue 'improve;
@@ -4599,9 +4873,46 @@ fn units_needed(reqs: &[Req]) -> usize {
         .max(1)
 }
 
-/// The activations of a payment, in the order they're carried out, each with the types its
-/// units are planned as.
-pub(crate) type Plan = Vec<(ManaSource, Vec<ManaType>)>;
+/// One activation of a planned payment, with the types its units are planned as.
+pub type PlannedAct = (ManaSource, Vec<ManaType>);
+
+/// The activations of a payment, in the order they're carried out.
+#[derive(Clone, Debug, Default)]
+pub struct Plan {
+    acts: Vec<PlannedAct>,
+    /// The life paid for symbols besides (CR 107.4f).
+    pub symbol_life: u32,
+}
+
+impl Plan {
+    /// This, the rest of a payment, after the activations `begun`.
+    fn after(mut self, begun: impl IntoIterator<Item = PlannedAct>) -> Plan {
+        self.acts.splice(0..0, begun);
+        self
+    }
+}
+
+impl std::ops::Deref for Plan {
+    type Target = Vec<PlannedAct>;
+    fn deref(&self) -> &Vec<PlannedAct> {
+        &self.acts
+    }
+}
+
+impl std::ops::DerefMut for Plan {
+    fn deref_mut(&mut self) -> &mut Vec<PlannedAct> {
+        &mut self.acts
+    }
+}
+
+impl From<Vec<PlannedAct>> for Plan {
+    fn from(acts: Vec<PlannedAct>) -> Plan {
+        Plan {
+            acts,
+            symbol_life: 0,
+        }
+    }
+}
 
 /// Whether two sources are uses of one ability.
 fn same_ability(a: &ManaSource, b: &ManaSource) -> bool {
@@ -4791,15 +5102,14 @@ fn units_for(
 /// What the card of the permanent that `s` sacrifices may be exiled for, if anything, once it's
 /// in the graveyard.
 fn card_use(s: &ManaSource, fed: &FedToDelve) -> Option<CardUse> {
-    let parts = fed.needed.iter().enumerate();
-    let card = CardUse {
-        // (Not of one that takes another object too: register `default-cost-helpers`.)
-        delve: s.sac_count + s.tap_count == 0 && fed.permanents.contains(&s.obj),
-        parts: parts
-            .filter(|(_, (pool, _))| pool.contains(&s.obj))
-            .map(|(i, _)| i)
-            .collect(),
+    // (Not of one that takes another object too: register `default-cost-helpers`.)
+    let delve = s.sac_count + s.tap_count == 0 && fed.permanents.contains(&s.obj);
+    let takes = |i: &usize| match *i < fed.needed.len() {
+        true => fed.accepted_by(*i).contains(&s.obj),
+        false => delve,
     };
+    let parts = (0..fed.parts().count()).filter(takes).collect();
+    let card = CardUse { delve, parts };
     let feeds = s.sacrifices() && !s.exiles() && (card.delve || !card.parts.is_empty());
     feeds.then_some(card)
 }
@@ -4976,17 +5286,6 @@ fn solve_payment(
     spend: &SpendContext,
     means: &Means,
 ) -> Option<Plan> {
-    solve_with_life(g, p, reqs, spend, means).map(|(plan, _)| plan)
-}
-
-/// [`solve_payment`], with the life paid for symbols.
-fn solve_with_life(
-    g: &Game,
-    p: PlayerId,
-    reqs: &[Req],
-    spend: &SpendContext,
-    means: &Means,
-) -> Option<(Plan, u32)> {
     let mut sources = means.sources;
     let fed = &spend.fed;
     let mut units = units_for(g, p, spend, sources, means.skip_pool, fed);
@@ -5020,11 +5319,28 @@ fn solve_with_life(
     let mana_payment = spend.mana_paid_otherwise || reqs.iter().any(is_mana);
     let one_with_mana =
         !mana_payment && (!spend.fed.needed.is_empty() || spend.fed.first.is_some());
-    // With at most `twos` {2/C} symbols paid with two mana, without the sources `left_out`,
-    // with life paid for symbols or not, and with at most `most` objects sacrificed, exiled or
-    // discarded for mana; given up after `steps` symbols tried.
-    let solved = |twos: usize, left_out: &[bool], life: bool, most: Option<usize>, steps: usize| {
+    // The life total that the payment shouldn't bring to 0 or less.
+    let life_total = u32::try_from(g.player(p).life).unwrap_or(0);
+    // The most life paid for symbols, and the most sources used of those that cost the same.
+    let limits = &g.special.payment_limits;
+    let most_for_symbols = limits.symbol_life;
+    let most_used = limits.most_used();
+    // As `search` says, given up after `steps` symbols tried.
+    let steps_left = g.special.steps_left.as_ref();
+    let solved = |search: &Search, steps: usize| {
+        let steps = steps_left.map_or(steps, |left| left.left().min(steps));
+        let Search {
+            twos,
+            left_out,
+            life,
+            most,
+            survives,
+        } = *search;
         let mut planner = Planner::new(reqs, &units, sources, &objects, means.life, tail.clone());
+        planner.life_total = life_total;
+        planner.survives = survives;
+        planner.most_for_symbols = most_for_symbols;
+        planner.most_used = most_used.clone();
         planner.twos_left = twos;
         planner.life_kept = spend.life_needed;
         planner.life_used = spend.life_needed;
@@ -5052,7 +5368,7 @@ fn solve_with_life(
             of.for_each(|(out, of)| *out &= !*of);
         }
         // (One activated anyway is so in the first way its mana can turn out that does.)
-        let search = |planner: &mut Planner| match means.first.filter(|first| first.anyway) {
+        let run = |planner: &mut Planner| match means.first.filter(|first| first.anyway) {
             None => planner.solve_first(0, &[]),
             Some(first) => {
                 let mut ways = (0..sources.len()).filter(|&s| same_ability(&sources[s], first.of));
@@ -5069,10 +5385,14 @@ fn solve_with_life(
                 })
             }
         };
-        let mut paid = search(&mut planner);
+        let mut paid = run(&mut planner);
         if !paid && planner.miscounted {
             planner.each_way = true;
-            paid = search(&mut planner);
+            paid = run(&mut planner);
+        }
+        if let Some(left) = steps_left {
+            let given_up = !paid && planner.steps_left == 0;
+            left.take(steps - planner.steps_left, given_up);
         }
         paid.then_some(planner)
     };
@@ -5085,7 +5405,7 @@ fn solve_with_life(
         Some(_) => STEPS_TO_FEED,
     };
     // The plan of a payment found, if the player's life lasts for it.
-    let planned = |planner: &Planner| -> Option<(Plan, u32)> {
+    let planned = |planner: &Planner| -> Option<Plan> {
         // Which sources are used, and what each of their units should produce, in the order
         // they're to be activated (`Planner::in_order`, `pay_mana`).
         let mut order: Vec<(usize, bool)> = (0..sources.len())
@@ -5102,7 +5422,7 @@ fn solve_with_life(
             let run = units[u].run.and_then(|r| planner.one_made(r.id));
             run.unwrap_or_else(|| units[u].made_as(t))
         };
-        let mut out = Plan::new();
+        let mut out: Vec<PlannedAct> = Vec::new();
         for &(si, pays_first) in &order {
             // All are listed in the order of the source's units.
             let start = planner.source_units[si].first().copied().unwrap_or(0);
@@ -5142,9 +5462,19 @@ fn solve_with_life(
             f.cost_mana = by.iter().filter_map(of_source).collect();
         }
         let used = out.iter().map(|(s, _)| s);
-        life_lasts(used, means.life, spend.life_needed).then_some((out, planner.symbol_life))
+        life_lasts(used, means.life, spend.life_needed).then_some(Plan {
+            acts: out,
+            symbol_life: planner.symbol_life,
+        })
     };
-    let first = solved(reqs.len(), &any, true, None, steps)?;
+    let all = Search {
+        twos: reqs.len(),
+        left_out: &any,
+        life: true,
+        most: None,
+        survives: false,
+    };
+    let first = solved(&all, steps)?;
     let plan = planned(&first);
     // (X paid with mana of several colors takes the first of them whatever that costs,
     // [`Planner::start_x`]: Soul Burn.)
@@ -5158,9 +5488,22 @@ fn solve_with_life(
     planned(&cheapest(first, solved, !fed)).or(plan)
 }
 
-/// The payment to make, given the first one the search finds and how to look for others: with at
-/// most so many {2/C} symbols paid with two mana, without the sources marked, and with life paid
-/// for symbols or not.
+/// How one more payment is looked for ([`cheapest`]).
+#[derive(Clone, Copy)]
+struct Search<'a> {
+    /// The most {2/C} symbols paid with two mana.
+    twos: usize,
+    /// The sources that aren't used.
+    left_out: &'a [bool],
+    /// Whether life is paid for symbols.
+    life: bool,
+    /// The most objects sacrificed, exiled or discarded for mana.
+    most: Option<usize>,
+    /// Not one that brings the player to 0 life or less ([`Planner::lethal`]).
+    survives: bool,
+}
+
+/// The payment to make, given the first one the search finds and how to look for others.
 ///
 /// The search pays each symbol with the cheapest mana left for it, whatever that leaves for the
 /// others: {W}{B} with Scrubland, Savannah and Blood Pet as Scrubland's {W} and Blood Pet's {B}.
@@ -5170,37 +5513,64 @@ fn solve_with_life(
 /// Bayou). So:
 ///
 /// 1. Permanents tapped for mana pay for all of it, with no life or damage, wherever they can.
-/// 2. No life is paid for symbols where mana pays without using more of what costs the player
-///    more than a tapped land.
-/// 3. None of that (the worst first) is used where the rest pays without costing more in another
-///    way ([`Planner::price`]): creatures aren't tapped where lands pay, no damage is saved by a
-///    sacrifice, nor the reverse.
-/// 4. As few objects as can be are sacrificed, exiled or discarded, at no higher price (if
+/// 2. No payment brings the player to 0 life or less where another doesn't.
+/// 3. No life is paid for symbols where that costs more ([`Price`]).
+/// 4. None of what costs the player more than a tapped land (the worst first) is used where the
+///    rest pays at a lower price in another way: creatures aren't tapped where lands pay, nor
+///    damage taken for what a Treasure pays, nor anything else sacrificed for what damage does.
+/// 5. As few objects as can be are sacrificed, exiled or discarded, at no higher price (if
 ///    `fewest`): one Blood Vassal pays {1}{B} rather than two Blood Pets.
-/// 5. As few {2/C} symbols as can be are paid with two mana, at no higher price.
+/// 6. As few {2/C} symbols as can be are paid with two mana, at no higher price.
 fn cheapest<'a>(
     first: Planner<'a>,
-    solved: impl Fn(usize, &[bool], bool, Option<usize>, usize) -> Option<Planner<'a>>,
+    solved: impl Fn(&Search, usize) -> Option<Planner<'a>>,
     fewest: bool,
 ) -> Planner<'a> {
     let all = first.reqs.len();
     let mut planner = first;
     let sources = planner.in_use.len();
-    let not_just_tapped = |s: usize| planner.life_or_damage(s) > 0 || planner.rank[s] > 1;
-    let left_out: Vec<bool> = (0..sources).map(not_just_tapped).collect();
-    let mut used = left_out.iter().zip(&planner.in_use);
+    let none = vec![false; sources];
+    let mut search = Search {
+        twos: all,
+        left_out: &none,
+        life: false,
+        most: None,
+        survives: false,
+    };
+    let solve = |search: Search| solved(&search, STEPS_FOR_LESS);
+    let not_just_tapped =
+        |s: usize| planner.life_or_damage(s) > 0 || planner.rank[s] > price::TAPS_CREATURE;
+    let costly: Vec<bool> = (0..sources).map(not_just_tapped).collect();
+    let mut used = costly.iter().zip(&planner.in_use);
     if planner.symbol_life > 0 || used.any(|(more, n)| *more && *n > 0) {
-        planner = solved(all, &left_out, false, None, STEPS_FOR_LESS).unwrap_or(planner);
+        let left_out = &costly[..];
+        planner = solve(Search { left_out, ..search }).unwrap_or(planner);
     }
-    let dear = |planner: &Planner, s: usize| planner.dear(s) != (0, 0);
+    if planner.lethal() {
+        let with = Search {
+            life: true,
+            survives: true,
+            ..search
+        };
+        planner = solve(with).unwrap_or(planner);
+    }
+    search.survives = !planner.lethal();
+    let dear = |planner: &Planner, s: usize| planner.dear(s) != Price::default();
     let unused = |planner: &Planner| -> Vec<bool> {
         let costs = |s: usize| planner.in_use[s] == 0 && dear(planner, s);
         (0..sources).map(costs).collect()
     };
     if planner.symbol_life > 0 {
-        planner = solved(all, &unused(&planner), false, None, STEPS_FOR_LESS).unwrap_or(planner);
+        let life = Price::of_life(planner.symbol_life);
+        let costs_more = |s: usize| planner.in_use[s] == 0 && planner.dear(s) >= life;
+        let left_out: Vec<bool> = (0..sources).map(costs_more).collect();
+        let without = solve(Search {
+            left_out: &left_out,
+            ..search
+        });
+        let cheaper = without.filter(|w| w.price() < planner.price());
+        planner = cheaper.unwrap_or(planner);
     }
-    let life = planner.symbol_life > 0;
     let mut needed = vec![false; sources];
     loop {
         let spared = |s: &usize| planner.in_use[*s] > 0 && !needed[*s] && dear(&planner, *s);
@@ -5208,34 +5578,37 @@ fn cheapest<'a>(
         let Some(s) = (0..sources).filter(spared).max_by_key(worst) else {
             break;
         };
-        // Nor with another in its place that costs as much, or more in some way.
+        // Nor with another in its place that costs as much, or more.
         let (of_s, mut left_out) = (planner.dear(s), unused(&planner));
         for (t, out) in left_out.iter_mut().enumerate() {
-            let of_t = planner.dear(t);
-            *out &= of_t.0 > of_s.0 || of_t.1 > of_s.1 || of_t == of_s;
+            *out &= planner.dear(t) >= of_s;
         }
         left_out[s] = true;
-        let without = solved(all, &left_out, life, None, STEPS_FOR_LESS);
-        match without.filter(|w| w.costs_no_more_than(&planner) && w.price() != planner.price()) {
+        let without = solve(Search {
+            left_out: &left_out,
+            // (Life may be paid for a symbol rather than anything given up.)
+            life: planner.symbol_life > 0 || of_s > Price::of_life(1),
+            ..search
+        });
+        match without.filter(|w| w.price() < planner.price()) {
             Some(cheaper) => planner = cheaper,
             None => needed[s] = true,
         }
     }
+    search.life = planner.symbol_life > 0;
     planner.all_given_up = true;
     while fewest && planner.given_up_for() > 1 {
-        // With none that costs more, in some way, than each of those used.
-        let used: Vec<(u32, u8)> = (0..sources)
-            .filter(|s| planner.in_use[*s] > 0)
-            .map(|s| planner.dear(s))
-            .collect();
-        let dearer = |s: usize| {
-            let (life, rank) = planner.dear(s);
-            planner.in_use[s] == 0 && !used.iter().any(|u| life <= u.0 && rank <= u.1)
-        };
+        // With none that costs more than each of those used.
+        let used = (0..sources).filter(|s| planner.in_use[*s] > 0);
+        let most_used = used.map(|s| planner.dear(s)).max().unwrap_or_default();
+        let dearer = |s: usize| planner.in_use[s] == 0 && planner.dear(s) > most_used;
         let left_out: Vec<bool> = (0..sources).map(dearer).collect();
-        let most = planner.given_up_for() - 1;
-        let fewer = solved(all, &left_out, life, Some(most), STEPS_FOR_LESS);
-        let Some(fewer) = fewer.filter(|w| w.costs_no_more_than(&planner)) else {
+        let fewer = solve(Search {
+            left_out: &left_out,
+            most: Some(planner.given_up_for() - 1),
+            ..search
+        });
+        let Some(fewer) = fewer.filter(|w| w.price() <= planner.price()) else {
             break;
         };
         planner = fewer;
@@ -5243,9 +5616,12 @@ fn cheapest<'a>(
     let left_out = unused(&planner);
     while all > planner.twos_left {
         let fewer = all - planner.twos_left - 1;
-        let with = solved(fewer, &left_out, life, None, STEPS_FOR_LESS);
-        let with = with.filter(|w| w.costs_no_more_than(&planner));
-        let Some(mut with) = with else {
+        let with = solve(Search {
+            twos: fewer,
+            left_out: &left_out,
+            ..search
+        });
+        let Some(mut with) = with.filter(|w| w.price() <= planner.price()) else {
             break;
         };
         with.twos_left += all - fewer;
@@ -5306,6 +5682,9 @@ fn planned_mana(s: &ManaSource, types: &[(usize, ManaType)]) -> PlannedMana {
         out.own = vec![color];
     }
     out.x = s.x;
+    if s.collects_evidence() {
+        out.evidence = s.sac_pool.clone();
+    }
     out
 }
 
@@ -5399,6 +5778,16 @@ struct Planner<'a> {
     most_life: u32,
     /// Phyrexian symbols (and others an effect allows) may be paid with life.
     phyrexian_life: bool,
+    /// The most life paid for symbols, if that's limited.
+    most_for_symbols: Option<u32>,
+    /// Which limit holds for each source ([`ManaSource::limited`]), and how many of those that each
+    /// holds for may be used.
+    limited: Vec<Option<usize>>,
+    most_used: Vec<usize>,
+    /// The player's life total, and whether the payment must leave some of it
+    /// ([`Planner::lethal`]).
+    life_total: u32,
+    survives: bool,
     /// Colors whose symbols an effect lets the payer pay with life
     /// ([`SpendContext::pay_life_for`]).
     life_for: Vec<(Color, u32)>,
@@ -5724,6 +6113,11 @@ impl<'a> Planner<'a> {
             life,
             most_life: life + sources.iter().map(|s| s.gains).sum::<u32>(),
             phyrexian_life: true,
+            most_for_symbols: None,
+            limited: sources.iter().map(|s| s.limited).collect(),
+            most_used: Vec::new(),
+            life_total: life,
+            survives: false,
             life_for: Vec::new(),
             x_distinct: false,
             x_used: ColorSet::NONE,
@@ -5926,7 +6320,7 @@ impl<'a> Planner<'a> {
                 })
                 .collect();
             infos.extend(self.tail.iter().cloned());
-            match_sacrifices(&infos, None).is_none()
+            !sacrifices_fit(&infos, None)
         };
         let first = self.paying_first();
         let mut v: Vec<SacBlocked> = Vec::with_capacity(n);
@@ -5968,35 +6362,34 @@ impl<'a> Planner<'a> {
     }
 
     /// What the use of source `s` costs the player beyond a tapped land: the life and the damage,
-    /// and its rank ([`ManaSource::cost_rank`]) from `least_rank` on.
-    fn dear(&self, s: usize) -> (u32, u8) {
+    /// and what its rank says ([`ManaSource::cost_rank`]) from `least_rank` on.
+    fn dear(&self, s: usize) -> Price {
         let rank = self.rank[s];
         let counts = rank >= self.least_rank;
-        (self.life_or_damage(s), if counts { rank } else { 0 })
+        Price::with(self.life_or_damage(s), if counts { rank } else { 0 })
     }
 
-    /// What the payment costs the player beyond tapped lands: the life and the damage, and how
-    /// many sources of each rank in use cost something else, those of the worst rank first
-    /// ([`Planner::dear`]).
-    fn price(&self) -> (u32, [usize; 5]) {
-        let used = |rank: u8| {
-            let ranks = self.rank.iter().zip(&self.in_use);
-            let used = ranks.filter(|(r, n)| **r == rank && **n > 0).count();
-            used * usize::from(rank >= self.least_rank)
-        };
-        let harm = self.source_harm.iter().zip(&self.in_use);
-        let harm: u32 = harm.filter(|(_, n)| **n > 0).map(|(h, _)| *h).sum();
-        (
-            self.life_used + self.damage_in_use() + harm,
-            [5, 4, 3, 2, 1].map(used),
-        )
+    /// What the payment costs the player beyond tapped lands ([`Planner::dear`]).
+    fn price(&self) -> Price {
+        let used = (0..self.rank.len()).filter(|s| self.in_use[*s] > 0);
+        let mut price = Price::of_life(self.symbol_life);
+        used.for_each(|s| price.add(self.dear(s)));
+        price.lethal = self.lethal();
+        price
     }
 
-    /// Whether the payment costs the player no more than `other`, neither in life nor in what's
-    /// sacrificed, exiled and so on ([`Planner::price`]).
-    fn costs_no_more_than(&self, other: &Planner) -> bool {
-        let ((life, ranks), (other_life, other_ranks)) = (self.price(), other.price());
-        life <= other_life && ranks <= other_ranks
+    /// Whether the payment brings the player to 0 life or less, with the life the rest of the
+    /// cost takes: what's paid and lost, now or as what it triggers resolves, less what's gained.
+    fn lethal(&self) -> bool {
+        self.lethal_with(0)
+    }
+
+    /// Whether it would with so much `more` life lost.
+    fn lethal_with(&self, more: u32) -> bool {
+        let harm = self.of_those_in_use(&self.source_harm);
+        let own = self.life_used + self.damage_in_use() + harm + more - self.life_kept;
+        let gained = self.of_those_in_use(&self.source_gains);
+        own > 0 && own + self.life_kept >= self.life_total + gained
     }
 
     /// The life that must be there once the mana abilities are activated (CR 601.2g–h, 119.4):
@@ -6058,6 +6451,9 @@ impl<'a> Planner<'a> {
         self.in_use[s] > 0
             || self.life_used + self.source_life[s] <= self.most_life
                 && (energy == 0 || energy <= self.energy_left())
+                && !(self.survives && self.life_or_damage(s) > 0 && {
+                    self.lethal_with(self.life_or_damage(s))
+                })
     }
 
     /// The energy the sources in use leave.
@@ -6073,11 +6469,20 @@ impl<'a> Planner<'a> {
             .zip(&self.in_use)
             .any(|(c, n)| *c && *n > 0)
             || self.prev_copy[s].is_some_and(|p| self.in_use[p] == 0)
+            || self.in_use[s] == 0 && self.limited[s].is_some_and(|l| self.left_of(l) == 0)
             || self.sac_blocked_all()[s].now
             || self.most_sacrificed.is_some() && self.in_use[s] == 0 && {
                 let n = self.gives_up(s);
                 n > 0 && self.sacrifices_left().is_some_and(|left| n > left)
             }
+    }
+
+    /// How many more of the sources that limit `l` holds for may be used ([`payments::Limits`]).
+    fn left_of(&self, l: usize) -> usize {
+        let used = self.limited.iter().zip(&self.in_use);
+        let used = used.filter(|(of, n)| **of == Some(l) && **n > 0).count();
+        let most = self.most_used.get(l).copied().unwrap_or(usize::MAX);
+        most.saturating_sub(used)
     }
 
     /// What the use of source `s` counts for against `most_sacrificed`: its own permanent, if
@@ -6135,8 +6540,9 @@ impl<'a> Planner<'a> {
     /// abilities already being activated, then units of other abilities (by
     /// [`ManaSource::cost_rank`]: lands before creatures, tapping before sacrificing; among
     /// equals the less flexible first, then in the order of [`mana_sources`]), then those
-    /// that deal damage, and those that cost life last. (A card to exile for delve comes
-    /// after the mana its ability makes.)
+    /// that deal damage, those that cost life, and last those that give up something else than
+    /// what's made for that ([`price::GIVES_UP`]). (A card to exile for delve comes after the
+    /// mana its ability makes.)
     fn by_preference(&self, mut units: Vec<usize>) -> Vec<usize> {
         units.sort_by_key(|&u| {
             let unit = &self.units[u];
@@ -6148,6 +6554,7 @@ impl<'a> Planner<'a> {
             let rank = rank.map_or(0, |s| self.rank[s]);
             (
                 unit.pool_index.is_none(),
+                rank == price::GIVES_UP,
                 costs_life,
                 deals_damage && !source_in_use,
                 !source_in_use,
@@ -6345,6 +6752,61 @@ impl<'a> Planner<'a> {
 
     /// [`Planner::capacity`] of the units (by index) `f` accepts.
     fn capacity_of(&self, f: &dyn Fn(usize) -> bool) -> usize {
+        let capacity = self.capacity_with_sacrifices(f);
+        match self.capacity_within_limits(f) {
+            Some(within) => within.min(capacity),
+            None => capacity,
+        }
+    }
+
+    /// [`Planner::capacity_of`] where only some of the sources that cost the same may be used
+    /// ([`Planner::left_of`]), if that leaves any out: of each such kind, those that add the most.
+    fn capacity_within_limits(&self, f: &dyn Fn(usize) -> bool) -> Option<usize> {
+        let anew = |l: usize| {
+            let of = (0..self.in_use.len()).filter(move |&s| self.limited[s] == Some(l));
+            of.filter(|&s| self.in_use[s] == 0).collect::<Vec<usize>>()
+        };
+        let mut few: Vec<(usize, Vec<usize>)> = Vec::new();
+        for l in 0..self.most_used.len() {
+            let (left, of) = (self.left_of(l), anew(l));
+            if of.len() > left {
+                few.push((left, of));
+            }
+        }
+        if few.is_empty() {
+            return None;
+        }
+        let without = |s: usize| few.iter().any(|(_, of)| of.contains(&s));
+        let base = self.capacity_without(f, &without);
+        let adds = |s: usize| {
+            let units = self.source_units[s].iter();
+            let n = units.filter(|&&u| self.open(u) && f(u)).count();
+            if n == 0 || self.sac_blocked_all()[s].at_all {
+                return 0;
+            }
+            // (One that takes nothing the others could need adds just what it makes.)
+            let alone = !self.conflict[s].contains(&true)
+                && self.takes[s].is_empty()
+                && self.source_life[s] + self.source_energy[s] == 0;
+            if alone {
+                return n * PARTS;
+            }
+            let with = self.capacity_without(f, &|t| t != s && without(t));
+            with.saturating_sub(base)
+        };
+        let of_each = few.iter().map(|(left, of)| {
+            let mut more: Vec<usize> = match left {
+                0 => Vec::new(),
+                _ => of.iter().map(|s| adds(*s)).collect(),
+            };
+            more.sort_unstable_by_key(|n| std::cmp::Reverse(*n));
+            more.iter().take(*left).sum::<usize>()
+        });
+        Some((base + of_each.sum::<usize>()) / PARTS)
+    }
+
+    /// [`Planner::capacity_of`] but for [`Planner::capacity_within_limits`].
+    fn capacity_with_sacrifices(&self, f: &dyn Fn(usize) -> bool) -> usize {
         let Some(left) = self.sacrifices_left() else {
             return self.capacity_without(f, &|_| false) / PARTS;
         };
@@ -6589,12 +7051,13 @@ impl<'a> Planner<'a> {
     /// types, enough units that can be one of them for the symbols that only those types
     /// can pay (Hall's condition). With three lands that make {W} or {U} and a Mountain,
     /// {W}{W}{U}{U} fails this at once, although each color on its own has enough lands.
-    fn enough_units(&self, i: usize) -> bool {
+    /// (`units_left`: [`Planner::capacity`] of all.)
+    fn enough_units(&self, i: usize, units_left: usize) -> bool {
         let rest = &self.reqs[i..];
         let needed = self.needed(i);
         // (Each card counts for one [`Req::Card`], or for a generic mana as far as delve goes.)
         let cards = rest.iter().filter(|r| matches!(r, Req::Card(_))).count() + self.cards_left;
-        if self.capacity(&|_| true) < needed
+        if units_left < needed
             || (self.units.iter().any(|u| u.card.is_some())
                 && self.capacity(&|u| u.card.is_none()) + cards < needed)
         {
@@ -6611,14 +7074,26 @@ impl<'a> Planner<'a> {
             })
             .collect();
         let all = masks.iter().fold(0, |a, m| a | m);
-        // Each nonempty subset of the types these symbols can be paid with.
-        let mut set = all;
-        while set != 0 {
+        // Each nonempty subset of the types these symbols can be paid with, after those of its own:
+        // it has the units that each of those has, and is counted only if they aren't enough.
+        let mut units = [0; 1 << ManaType::ALL.len()];
+        let mut set = 0u8;
+        loop {
+            set = set.wrapping_sub(all) & all;
+            if set == 0 {
+                break;
+            }
             let n = masks.iter().filter(|&&m| m & !set == 0).count();
-            if n > 0 && self.capacity(&|u| u.types.iter().any(|t| type_bit(*t) & set != 0)) < n {
+            let of_set = (0..ManaType::ALL.len()).filter(|t| set & (1 << t) != 0);
+            let without = of_set.map(|t| units[usize::from(set & !(1 << t))]);
+            let mut there = without.max().unwrap_or(0);
+            if there < n {
+                there = self.capacity(&|u| u.types.iter().any(|t| type_bit(*t) & set != 0));
+            }
+            if there < n {
                 return false;
             }
-            set = (set - 1) & all;
+            units[usize::from(set)] = there;
         }
         let snow = rest.iter().filter(|r| matches!(r, Req::Snow)).count();
         if snow > 0 && self.capacity(&|u| u.snow && u.generic_ok) < snow {
@@ -6689,8 +7164,9 @@ impl<'a> Planner<'a> {
         let for_this = all
             .clone()
             .filter(|&u| !self.used[u] && units[u].restriction_ok && !self.units[u].restriction_ok);
-        if self.capacity(&|_| true) + for_this.count() < reqs.len() - k + self.needed(0)
-            || !self.enough_units(0)
+        let units_left = self.capacity(&|_| true);
+        if units_left + for_this.count() < reqs.len() - k + self.needed(0)
+            || !self.enough_units(0, units_left)
         {
             return false;
         }
@@ -6778,7 +7254,7 @@ impl<'a> Planner<'a> {
             }
             return self.fill_generic(self.extra_generic);
         }
-        if !self.enough_units(i) {
+        if !self.enough_units(i, self.capacity(&|_| true)) {
             return false;
         }
         let req = self.reqs[i];
@@ -6870,7 +7346,9 @@ impl<'a> Planner<'a> {
         self.symbol_life += n;
         let more = self.paid_after() - before;
         let used = self.life_used + self.damage_in_use();
-        if self.phyrexian_life && used + more <= self.most_life {
+        let allowed = self.most_for_symbols.is_none_or(|n| self.symbol_life <= n)
+            && !(self.survives && self.lethal_with(more));
+        if self.phyrexian_life && allowed && used + more <= self.most_life {
             self.life_used += more;
             if self.solve_next(i, tried) {
                 return true;
@@ -6997,13 +7475,13 @@ impl<'a> Planner<'a> {
     }
 
     /// The order the units paying X are taken in ([`Planner::pay_x`]): pool mana first,
-    /// then sources in use, then the others (as in [`Planner::by_preference`]: those whose
-    /// use costs life or deals damage last, otherwise by [`ManaSource::cost_rank`], the less
+    /// then sources in use, then the others (as in [`Planner::by_preference`]: those that give
+    /// up something last, before them those whose use costs life or deals damage, otherwise by [`ManaSource::cost_rank`], the less
     /// flexible first), each source's units together.
-    fn x_order_key(&self, u: usize) -> (bool, bool, bool, bool, u8, usize) {
+    fn x_order_key(&self, u: usize) -> (bool, bool, bool, bool, bool, u8, usize) {
         let unit = &self.units[u];
         match unit.source {
-            None => (false, false, false, false, 0, unit.types.len()),
+            None => (false, false, false, false, false, 0, unit.types.len()),
             Some(s) => {
                 let in_use = self.in_use[s] > 0;
                 let types = self.source_units[s]
@@ -7013,6 +7491,7 @@ impl<'a> Planner<'a> {
                     .unwrap_or(0);
                 (
                     true,
+                    !in_use && self.rank[s] == price::GIVES_UP,
                     self.source_life[s] > 0,
                     self.source_damage[s] + self.source_harm[s] > 0 && !in_use,
                     !in_use,
@@ -7162,6 +7641,7 @@ impl<'a> Planner<'a> {
             || self.source_gains[a] != self.source_gains[b]
             || self.source_energy[a] != self.source_energy[b]
             || self.source_harm[a] != self.source_harm[b]
+            || self.limited[a] != self.limited[b]
             || self.in_use[a] != self.in_use[b]
             || (self.most_sacrificed.is_some() && self.sac[a].self_sac != self.sac[b].self_sac)
         {
@@ -7230,6 +7710,7 @@ impl<'a> Planner<'a> {
         let alike = |(&s, &t): (&usize, &usize)| {
             self.in_use[s] == 0
                 && self.in_use[t] == 0
+                && self.limited[s] == self.limited[t]
                 && self.left_out[s] == self.left_out[t]
                 && paid_first(s) == paid_first(t)
                 && also(s, t)
@@ -7380,6 +7861,7 @@ impl<'a> Planner<'a> {
                 && !self.conflict[s].contains(&true)
                 && self.source_life[s] + self.source_damage[s] + self.source_energy[s] == 0
                 && self.gives_up(s) == 0
+                && self.limited[s].is_none()
         };
         let unit = &self.units[u];
         unit.card.is_none() && unit.source.is_none_or(|s| self.in_use[s] > 0 || lone(s))
@@ -7493,7 +7975,8 @@ fn plan_by_payer(
         Some((plan, (need, spend)))
     };
     let with = as_paid_by(g, p, cost, spend);
-    let permitted = !with.1.kept.is_empty();
+    // (Life already settled on for {B} must be paid as they let it.)
+    let permitted = !with.1.kept.is_empty() && !spend.life_permitted;
     planned(with).or_else(|| {
         let then = permitted.then(|| crate::payment_rules::without_permitted(g, p))?;
         let mut spend = spend.clone();
@@ -7526,6 +8009,163 @@ pub(crate) fn left_for_needs(g: &Game, plan: &Plan, spend: &SpendContext) -> Vec
     given.map_or(Vec::new(), |mut each| each.split_off(plan.len()))
 }
 
+/// A payment of a mana cost, planned for the player who makes it ([`plan_by_payer`]).
+#[derive(Clone)]
+struct Payment {
+    /// What it's planned for; first a permanent may be sacrificed for another part of the cost
+    /// ([`FedToDelve::first`]).
+    spend: SpendContext,
+    plan: Plan,
+    /// The cost and what's spent on it as the player pays.
+    as_planned: (ManaCost, SpendContext),
+    /// It doesn't leave what the cost's other parts take: the attempt to pay it is then reversed.
+    leaves_too_little: bool,
+}
+
+impl Payment {
+    /// The one that leaves what the cost's other parts take (CR 601.2g-h).
+    fn planned(
+        g: &Game,
+        p: PlayerId,
+        cost: &ManaCost,
+        spend: &SpendContext,
+        reserve: Option<ObjectId>,
+    ) -> Option<Payment> {
+        let g = match &spend.fed.first {
+            None => Cow::Borrowed(g),
+            Some(first) => {
+                let mut fed = looking_ahead(g);
+                crate::costs_export::untracked(|| feed_first(&mut fed, p, first, reserve))?;
+                Cow::Owned(fed)
+            }
+        };
+        let (plan, as_planned) = plan_by_payer(&g, p, cost, spend, reserve)?;
+        Some(Payment {
+            spend: spend.clone(),
+            plan,
+            as_planned,
+            leaves_too_little: false,
+        })
+    }
+
+    /// The one for each of the `ways` to spend mana, where there is one.
+    fn each(
+        g: &Game,
+        p: PlayerId,
+        cost: &ManaCost,
+        ways: Vec<SpendContext>,
+        reserve: Option<ObjectId>,
+    ) -> Vec<Payment> {
+        let ways = ways.iter();
+        ways.filter_map(|s| Payment::planned(g, p, cost, s, reserve))
+            .collect()
+    }
+
+    /// One of the mana alone, if the cost has other parts: a player could activate mana abilities
+    /// and then find the rest of the cost unpayable, and the attempt is reversed (CR 734.1). (The
+    /// list of castable spells has only the other kind, `can_pay_cost_optimistic`.)
+    fn of_mana_alone(
+        g: &Game,
+        p: PlayerId,
+        cost: &ManaCost,
+        spend: &SpendContext,
+        reserve: Option<ObjectId>,
+    ) -> Option<Payment> {
+        let needs = !spend.cost_needs.is_empty() || !spend.totals_needed.is_empty();
+        if !needs && spend.life_needed == 0 {
+            return None;
+        }
+        let alone = SpendContext {
+            cost_needs: Vec::new(),
+            totals_needed: Vec::new(),
+            life_needed: 0,
+            fed: Default::default(),
+            ..spend.clone()
+        };
+        let payment = Payment::planned(g, p, cost, &alone, reserve)?;
+        Some(Payment {
+            leaves_too_little: true,
+            ..payment
+        })
+    }
+
+    /// Activates the mana abilities (CR 601.2g), once what's to be exiled for another part of the
+    /// cost is sacrificed: how the cost is then paid. `as_said`: with no more life than planned, as
+    /// the player chose it for that.
+    fn make(
+        &self,
+        g: &mut Game,
+        p: PlayerId,
+        cost: &ManaCost,
+        reserve: Option<ObjectId>,
+        as_said: bool,
+    ) -> Option<Ready> {
+        let spend = &self.spend;
+        if let Some(first) = &spend.fed.first {
+            feed_first(g, p, first, reserve)?;
+        }
+        let mut as_paid = as_paid_by(g, p, cost, spend);
+        // Triggered mana abilities (CR 605.4a, "whenever enchanted land is tapped for mana, ...
+        // adds an additional {G}") may add enough before all of the plan is activated.
+        activate_plan(g, p, &self.plan, &self.as_planned.1, reserve, |g, _| {
+            let as_now = if all_there(g, &as_paid.1.kept) {
+                &as_paid
+            } else {
+                &self.as_planned
+            };
+            spend.life_needed <= payable_life(g, p) && pool_payment(g, p, as_now, 0).is_some()
+        })?;
+        // (If what let them pay so was taken, nothing or something else does now.)
+        if !all_there(g, &as_paid.1.kept) {
+            if g.dirty {
+                g.recompute();
+            }
+            as_paid = as_paid_by(g, p, cost, spend);
+        }
+        // The life left after any life paid for mana (CR 119.4), but for what the cost's other
+        // parts take (unless the player pays something else instead of life).
+        let needed = as_paid.1.life_needed;
+        let max_life = if crate::rule_statics::payment::forbids_life(g, p, as_paid.1.cost_of) {
+            0
+        } else if crate::kw::replaces_paying_life(g, p, 2 * cost.symbols.len() as u32) {
+            payable_life(g, p)
+        } else {
+            payable_life(g, p).saturating_sub(needed)
+        };
+        let planned = self.plan.symbol_life.min(max_life);
+        let most = if as_said { planned } else { max_life };
+        let from_pool = [0, planned, most]
+            .into_iter()
+            .find_map(|life| pool_payment(g, p, &as_paid, life))?;
+        Some(Ready { as_paid, from_pool })
+    }
+}
+
+/// How a mana cost is paid once the mana abilities for it are activated: the cost and what's spent
+/// on it as the player pays, and the mana of the pool and the life that pay it.
+struct Ready {
+    as_paid: (ManaCost, SpendContext),
+    from_pool: PaymentPlan,
+}
+
+/// How `p`'s mana pool pays, with at most so much life.
+fn pool_payment(
+    g: &Game,
+    p: PlayerId,
+    (cost, spend): &(ManaCost, SpendContext),
+    allow_life: u32,
+) -> Option<PaymentPlan> {
+    let pool = &g.player(p).mana_pool.mana;
+    let usable = usable_pool(g, p, spend);
+    let plan = find_payment_with(pool, cost, spend, allow_life, &usable)?;
+    // Word of Command: some mana of each activation is to be spent, if it can be.
+    let groups = crate::player_control::unspent_activations(g, p);
+    if groups.is_empty() {
+        return Some(plan);
+    }
+    find_payment_covering(pool, cost, spend, allow_life, &usable, &groups).or(Some(plan))
+}
+
 /// Pays a mana cost: activates planned mana abilities, then spends mana from the pool.
 /// Returns the types of mana spent.
 pub fn pay_mana(
@@ -7535,85 +8175,45 @@ pub fn pay_mana(
     spend: &SpendContext,
     reserve: Option<ObjectId>,
 ) -> Option<Vec<ManaType>> {
+    pay_mana_one_way(g, p, cost, (spend, &|_| Vec::new()), reserve)
+}
+
+/// How a mana cost can be paid where what another part of it exiles from the graveyard is sacrificed
+/// first: one way, and the others there are (`cost_order::other_ways_with_fed_cards`).
+type WaysToSpend<'a> = (&'a SpendContext, &'a dyn Fn(&Game) -> Vec<SpendContext>);
+
+/// [`pay_mana`] in one of several ways, the player's choice.
+pub(crate) fn pay_mana_one_way(
+    g: &mut Game,
+    p: PlayerId,
+    cost: &ManaCost,
+    (spend, others): WaysToSpend,
+    reserve: Option<ObjectId>,
+) -> Option<Vec<ManaType>> {
     // How the payer may pay: symbols they may pay with life instead ("For each {B} in a
     // cost, you may pay 2 life rather than pay that mana"), and with mana that may be spent
     // as though it were mana of any color, any mana pays the X a spell or ability limits to
     // mana of particular colors (CR 609.4b).
-    if let Some(first) = &spend.fed.first {
-        feed_first(g, p, first, reserve)?;
-    }
-    let mut as_paid = as_paid_by(g, p, cost, spend);
+    let as_paid = as_paid_by(g, p, cost, spend);
     // Prefer paying from the pool if possible (without life for Phyrexian if mana suffices).
-    let try_pool = |g: &Game, (cost, spend): &(ManaCost, SpendContext), allow_life: u32| {
-        let pool = &g.player(p).mana_pool.mana;
-        let usable = usable_pool(g, p, spend);
-        let plan = find_payment_with(pool, cost, spend, allow_life, &usable)?;
-        // Word of Command: some mana of each activation is to be spent, if it can be.
-        let groups = crate::player_control::unspent_activations(g, p);
-        if groups.is_empty() {
-            return Some(plan);
-        }
-        find_payment_covering(pool, cost, spend, allow_life, &usable, &groups).or(Some(plan))
-    };
     // Permanents are sacrificed for their own mana also for the cards another part of the cost
     // then exiles from the graveyard (`cost_order::spend_with_fed_cards`), whatever's in the
-    // pool.
-    // The life the cost's other parts take must be there too: mana abilities may gain it, also
+    // pool. The life the cost's other parts take must be there too: mana abilities may gain it, also
     // ones whose mana isn't needed (CR 601.2g–h).
-    let life_there = |g: &Game| spend.life_needed <= payable_life(g, p);
-    let plan_now =
-        try_pool(g, &as_paid, 0).filter(|_| spend.fed.needed.is_empty() && life_there(g));
-    if plan_now.is_none() {
-        // A plan that keeps what the cost's other parts take (CR 601.2g–h); if there's
-        // none, the mana alone, as a player could activate mana abilities and then find
-        // the rest of the cost unpayable: the attempt is then reversed (CR 734.1). (The
-        // list of castable spells has only the first kind, `can_pay_cost_optimistic`.)
-        let lax = SpendContext {
-            cost_needs: Vec::new(),
-            totals_needed: Vec::new(),
-            life_needed: 0,
-            fed: Default::default(),
-            ..spend.clone()
-        };
-        let (plan, planned) = match plan_by_payer(g, p, cost, spend, reserve) {
-            Some(found) => found,
-            None if !spend.cost_needs.is_empty()
-                || !spend.totals_needed.is_empty()
-                || spend.life_needed > 0 =>
-            {
-                plan_by_payer(g, p, cost, &lax, reserve)?
-            }
-            None => return None,
-        };
-        // Triggered mana abilities (CR 605.4a, "whenever enchanted land is tapped for mana, ...
-        // adds an additional {G}") may add enough before all of the plan is activated.
-        activate_plan(g, p, &plan, &planned.1, reserve, |g, _| {
-            let as_now = if all_there(g, &as_paid.1.kept) {
-                &as_paid
-            } else {
-                &planned
-            };
-            life_there(g) && try_pool(g, as_now, 0).is_some()
-        })?;
-        // (If what let them pay so was taken, nothing or something else does now.)
-        if !all_there(g, &as_paid.1.kept) {
-            if g.dirty {
-                g.recompute();
-            }
-            as_paid = as_paid_by(g, p, cost, spend);
-        }
-    }
-    let spend = &as_paid.1;
-    // The life left after any life paid for mana (CR 119.4), but for what the cost's other parts
-    // take (unless the player pays something else instead of life).
-    let max_life = if crate::rule_statics::payment::forbids_life(g, p, spend.cost_of) {
-        0
-    } else if crate::kw::replaces_paying_life(g, p, 2 * cost.symbols.len() as u32) {
-        payable_life(g, p)
-    } else {
-        payable_life(g, p).saturating_sub(spend.life_needed)
+    let from_pool = match payments::activates_for_the_rest(g, p, spend) {
+        true => None,
+        false => pool_payment(g, p, &as_paid, 0),
     };
-    let plan = try_pool(g, &as_paid, 0).or_else(|| try_pool(g, &as_paid, max_life))?;
+    let ready = match from_pool {
+        Some(from_pool) => Ready { as_paid, from_pool },
+        None => {
+            let first = Payment::planned(g, p, cost, spend, reserve)
+                .or_else(|| Payment::of_mana_alone(g, p, cost, spend, reserve))?;
+            let (payment, chosen) = choose_payment(g, p, cost, first, others, reserve);
+            payment.make(g, p, cost, reserve, chosen)?
+        }
+    };
+    let (spend, plan) = (&ready.as_paid.1, &ready.from_pool);
     if plan.life > 0 && !g.pay_life(p, plan.life) {
         return None;
     }
@@ -7728,6 +8328,83 @@ pub fn pay_mana(
     Some(spent)
 }
 
+/// The payment of the mana `cost` that `p` makes, of `first`, those that spend mana in one of the
+/// `other` ways and those there are beside them: the one they choose, if every one costs more than
+/// permanents tapped for mana and they differ in what they cost ([`payments`]); and whether that
+/// was so.
+fn choose_payment(
+    g: &mut Game,
+    p: PlayerId,
+    cost: &ManaCost,
+    first: Payment,
+    others: &dyn Fn(&Game) -> Vec<SpendContext>,
+    reserve: Option<ObjectId>,
+) -> (Payment, bool) {
+    // (A mana ability's own cost is paid as it was planned with the rest.)
+    if g.mana_planned.is_some() || first.leaves_too_little {
+        return (first, false);
+    }
+    let make = |g: &mut Game, of: &Payment| {
+        let life = of.make(g, p, cost, reserve, true)?.from_pool.life;
+        (life == 0 || g.pay_life(p, life)).then_some(())
+    };
+    let ways = payments::Ways {
+        plan: &|of: &Payment| &of.plan,
+        others: &|g: &Game| Payment::each(g, p, cost, others(g), reserve),
+        again: &|g: &Game, like: &Payment| Payment::planned(g, p, cost, &like.spend, reserve),
+        make: &make,
+        life_needed: first.spend.life_needed,
+        fed: first.spend.fed.first.is_some(),
+    };
+    let source = first.spend.source;
+    let (payment, chosen) = payments::choose(g, p, cost, source, first, &ways);
+    let asked = chosen.is_some();
+    if asked {
+        g.special.payment_chosen = chosen;
+    }
+    (payment, asked)
+}
+
+/// The mana `cost` can be paid from the pool, but its other parts can't be paid before mana
+/// abilities are activated (one puts a card into the graveyard that another part exiles, or gains
+/// life). Activates them, and returns whether the mana is then paid last: which payment is made
+/// and that order are one question. `None` if they can't be activated.
+pub(crate) fn activate_and_order(
+    g: &mut Game,
+    p: PlayerId,
+    cost: &ManaCost,
+    (spend, others): WaysToSpend,
+    reserve: Option<ObjectId>,
+    ask_order: impl FnOnce(&mut Game) -> bool,
+) -> Option<bool> {
+    let first = Payment::planned(g, p, cost, spend, reserve)?;
+    let make = |g: &mut Game, of: &Payment| {
+        if let Some(first) = &of.spend.fed.first {
+            feed_first(g, p, first, reserve)?;
+        }
+        activate_plan(g, p, &of.plan, &of.as_planned.1, reserve, |_, _| false)
+    };
+    let ways = payments::Ways {
+        plan: &|of: &Payment| &of.plan,
+        others: &|g: &Game| Payment::each(g, p, cost, others(g), reserve),
+        again: &|g: &Game, like: &Payment| Payment::planned(g, p, cost, &like.spend, reserve),
+        make: &make,
+        life_needed: first.spend.life_needed,
+        fed: first.spend.fed.first.is_some(),
+    };
+    let source = first.spend.source;
+    let mut offered = payments::each_payment(g, p, first, &ways);
+    let (k, last) = match offered.payments.len() {
+        1 => (0, ask_order(g)),
+        _ => payments::ask(g, p, cost, source, &offered, true),
+    };
+    make(g, &offered.payments.swap_remove(k).payment)?;
+    if g.dirty {
+        g.recompute();
+    }
+    Some(last)
+}
+
 /// Whether all of the permanents `ids` are still on the battlefield.
 fn all_there(g: &Game, ids: &[ObjectId]) -> bool {
     ids.iter().all(|o| g.is_in_zone(*o, Zone::Battlefield))
@@ -7769,25 +8446,52 @@ pub(crate) fn activate_plan(
         if from_here.any(|(i, (s, _))| s.mana.is_some() && s.cost_sources == i) {
             apart = g.player(p).mana_pool.mana.len();
         }
-        let mut keep = kept_for_later(g, &infos[k..]);
+        let (acts, taking) = (&plan[k..], &infos[k..]);
+        let mut rest = Rest::of(g, acts, taking);
+        let keep = &mut rest.keep;
         // (What lets the payer pay as they do may be tapped.)
         if infos[k].count > 0 {
             keep.extend(&spend.kept);
         }
-        let (acts, taking) = (&plan[k..], &infos[k..]);
         keep.extend(counted_later(
-            g, p, acts, taking, &keep, apart, spend, reserve,
+            g, p, acts, taking, keep, apart, spend, reserve,
         ));
         if !plan[k].0.exact {
             keep.retain(|o| (o.0 as usize) < known);
         }
         keep.extend(fed.iter().copied());
-        activate_planned(g, p, &plan[k], keep, apart, reserve)?;
+        activate_planned(g, p, &plan[k], rest, apart, reserve)?;
         if plan[k].0.delved {
             fed.push(g.current(plan[k].0.obj));
         }
     }
     Some(())
+}
+
+/// What the planned activations `acts`, whose costs take what `infos` say, and the other parts of the
+/// cost being paid give up whatever is chosen for them.
+fn given_up(acts: &[(ManaSource, Vec<ManaType>)], infos: &[SacInfo]) -> Vec<ObjectId> {
+    let itself = acts.iter().filter(|(s, _)| s.sacrifices() || s.leaves);
+    let all = infos.iter().filter(|a| a.pool.len() == a.count);
+    let all = all.flat_map(|a| a.pool.iter().copied());
+    itself.map(|(s, _)| s.obj).chain(all).collect()
+}
+
+/// The permanents `cands`, of which some are tapped for a part of a cost, in the order it's best to
+/// tap them: what the payment gives up anyway ([`PlannedMana::given_up`]), then those that cost
+/// nothing more as they become tapped ("Whenever City of Brass becomes tapped, it deals 1 damage to
+/// you.").
+pub(crate) fn best_to_tap(g: &Game, p: PlayerId, mut cands: Vec<ObjectId>) -> Vec<ObjectId> {
+    let harms = tap_harms(g);
+    let given_up = g.mana_planned.as_ref().map_or(&[][..], |m| &m.given_up);
+    cands.sort_by_cached_key(|o| match given_up.contains(o) {
+        true => (0, 0),
+        false => {
+            let harm = harm_of_tapping(g, p, *o, &harms, false);
+            (1, harm.iter().map(|h| h.amount).sum())
+        }
+    });
+    cands
 }
 
 /// The planned mana ability as its permanent has it now: another one just like it, if what gave
@@ -7877,9 +8581,12 @@ pub(crate) fn feed_first(
         let by_unit: Vec<(usize, ManaType)> = types.iter().copied().enumerate().collect();
         s.planned = planned_mana(&s, &by_unit);
         let kept = g.battlefield.iter().copied();
-        let kept = kept.filter(|o| keep_it || *o != first.object).collect();
+        let rest = Rest {
+            keep: kept.filter(|o| keep_it || *o != first.object).collect(),
+            ..Rest::default()
+        };
         let apart = g.player(p).mana_pool.mana.len();
-        activate_planned(g, p, &(s, types.to_vec()), kept, apart, reserve)?;
+        activate_planned(g, p, &(s, types.to_vec()), rest, apart, reserve)?;
         if g.dirty {
             g.recompute();
         }
@@ -7897,18 +8604,45 @@ pub(crate) fn feed_first(
     (!g.is_live(first.object)).then_some(())
 }
 
+/// The rest of a payment, as one of its mana abilities is activated.
+#[derive(Default)]
+struct Rest {
+    /// What the ability's cost may not take ([`kept_for_later`]).
+    keep: Vec<ObjectId>,
+    /// What the rest gives up ([`PlannedMana::given_up`]).
+    given_up: Vec<ObjectId>,
+    /// What it takes, if that ability collects evidence ([`PlannedMana::leaves_enough`]).
+    takes: Vec<SacInfo>,
+}
+
+impl Rest {
+    /// After the first of the planned activations `acts`, which take what `infos` say.
+    fn of(g: &Game, acts: &[(ManaSource, Vec<ManaType>)], infos: &[SacInfo]) -> Rest {
+        let takes = if infos[0].or_others { &infos[1..] } else { &[] };
+        Rest {
+            keep: kept_for_later(g, infos),
+            given_up: given_up(&acts[1..], &infos[1..]),
+            takes: takes.to_vec(),
+        }
+    }
+}
+
 /// Activates a planned mana ability, or takes a planned special action, as a cost is paid (CR
-/// 601.2g), to make mana of the types planned. Its cost takes none of `keep`, and is paid with
-/// the mana planned for it, if it costs mana ([`units_for_cost`]). `None` if it can't be
-/// activated.
+/// 601.2g), to make mana of the types planned. Its cost takes nothing that the `rest` of the
+/// payment keeps, and is paid with the mana planned for it, if it costs mana ([`units_for_cost`]).
+/// `None` if it can't be activated.
 fn activate_planned(
     g: &mut Game,
     p: PlayerId,
     (src, types): &(ManaSource, Vec<ManaType>),
-    keep: Vec<ObjectId>,
+    rest: Rest,
     apart: usize,
     reserve: Option<ObjectId>,
 ) -> Option<()> {
+    // (Ahead, as another payment is looked for: the rest of it has fewer left to use.)
+    if let Some(limit) = src.limited {
+        g.special.payment_limits.use_one(limit);
+    }
     if let Some(id) = src.offer {
         // A special action taken as the mana payment is made (CR 605.3a, 116.2c).
         let prev_hint = g.mana_hint.replace(types.clone());
@@ -7940,11 +8674,13 @@ fn activate_planned(
     let prev_hint = g.mana_hint.replace(src.planned.own.clone());
     let planned = PlannedMana {
         taps_reserve: reserve.is_some_and(|o| src.tap_pool.contains(&o)),
+        given_up: rest.given_up,
+        rest: rest.takes,
         ..src.planned.clone()
     };
     let prev_planned = g.mana_planned.replace(planned);
     let prev_reserve = std::mem::replace(&mut g.mana_reserve, reserve);
-    let prev_keep = std::mem::replace(&mut g.mana_keep, keep);
+    let prev_keep = std::mem::replace(&mut g.mana_keep, rest.keep);
     let uid = ability_now(g, src).unwrap_or(src.ability.uid);
     let r = g.activate_ability(p, src.obj, uid);
     g.mana_keep = prev_keep;
@@ -8041,6 +8777,19 @@ impl Tapping {
     }
 }
 
+/// The planned activations `acts` with those of the objects they could take that are there, and not
+/// tapped if they're to be, but for `without`.
+fn still_there(g: &Game, acts: &[SacInfo], without: &[ObjectId]) -> Vec<SacInfo> {
+    let present = |o: &ObjectId| g.is_live(*o) && !without.contains(o);
+    let untapped = |o: &ObjectId| present(o) && !g.obj(*o).tapped;
+    let there = |a: &SacInfo| SacInfo {
+        pool: a.pool.iter().copied().filter(present).collect(),
+        tap_pool: a.tap_pool.iter().copied().filter(untapped).collect(),
+        ..a.clone()
+    };
+    acts.iter().map(there).collect()
+}
+
 /// The objects the first of the planned activations `acts` (the rest of a payment, in
 /// order, then what the cost's other parts take) may not sacrifice, exile, discard or tap
 /// for its cost: the permanents of the later activations (their abilities, or tapping
@@ -8051,7 +8800,8 @@ impl Tapping {
 /// to take or tap (an activation planned with one object, [`ManaSource::exact`], or to tap a
 /// given one, [`plan_tapping`]; or one spared for a later mana ability,
 /// [`plan_with_filters`]). Objects already gone, or already tapped, are left out of every
-/// activation's candidates.
+/// activation's candidates. (Not what evidence takes, [`SacInfo::or_others`]: what the player
+/// chooses for that has to leave enough, [`PlannedMana::leaves_enough`].)
 fn kept_for_later(g: &Game, acts: &[SacInfo]) -> Vec<ObjectId> {
     let Some(first) = acts.first() else {
         return Vec::new();
@@ -8067,7 +8817,7 @@ fn kept_for_later(g: &Game, acts: &[SacInfo]) -> Vec<ObjectId> {
         .collect();
     // An activation planned to take one object (Squandered Resources sacrificing the land
     // whose mana was planned) takes no other.
-    if first.count > 0 {
+    if first.count > 0 && !first.or_others {
         keep.extend(
             g.battlefield
                 .iter()
@@ -8085,19 +8835,10 @@ fn kept_for_later(g: &Game, acts: &[SacInfo]) -> Vec<ObjectId> {
         let others = g.battlefield.iter().copied();
         keep.extend(others.filter(|o| !first.tap_pool.contains(o)));
     }
-    if first.takes() == 0 || !acts[1..].iter().any(|a| a.takes() > 0) {
+    if first.takes() == 0 || first.or_others || !acts[1..].iter().any(|a| a.takes() > 0) {
         return keep;
     }
-    let present = |o: &ObjectId| g.is_live(*o);
-    let untapped = |o: &ObjectId| g.is_live(*o) && !g.obj(*o).tapped;
-    let acts: Vec<SacInfo> = acts
-        .iter()
-        .map(|a| SacInfo {
-            pool: a.pool.iter().copied().filter(present).collect(),
-            tap_pool: a.tap_pool.iter().copied().filter(untapped).collect(),
-            ..a.clone()
-        })
-        .collect();
+    let acts = still_there(g, acts, &[]);
     let cands: Vec<ObjectId> = acts[0]
         .pool
         .iter()
@@ -8109,7 +8850,7 @@ fn kept_for_later(g: &Game, acts: &[SacInfo]) -> Vec<ObjectId> {
         cands
             .iter()
             .copied()
-            .filter(|o| match_sacrifices(&acts, Some(*o)).is_some())
+            .filter(|o| sacrifices_fit(&acts, Some(*o)))
             .collect()
     } else {
         // Several objects at once: those one matching gives it, and those no later

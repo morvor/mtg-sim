@@ -1,5 +1,22 @@
 # replace-ref-614-16: the end of CR 614.16 in the replacement reference
 
+**Done (Dec 31).** The reference has the end of 614.16, readings 25 and 26 as the user decided them, "that many", "once for" and life paid (`crates/mtg-replace-ref/README.md`, readings 5, 25, 26, 28, 32 and 33);
+`mtg-replace-compare` states who puts counters and creates tokens, translates Enduring Angel, The Mindskinner, Hostility and effects on milling, has 30 more scenarios and no longer skips "if an effect would put" on
+what a cost, damage or a turn-based action puts (its README, "Since replace-ref-614-16"). Found on the way, all in the engine: tokens created as a cost were doubled by "if an effect would create"
+(`tests/cr/r614_016_tokens_created_as_a_cost.rs`; no card legal in some format has a spell or an activated ability with such a cost, and Varchild's War-Riders' upkeep cost is part of an effect), counters that
+pay a cost a resolving ability asks for (Aboroth, Thelon's Chant, "Ward—Blight 2") weren't (the review), players told to mill at the same time milled one after another (608.2f; `tests/cr/r608_002f_players_mill_at_the_same_time.rs`), The Water Crystal had an opponent told to mill no cards mill four (`tests/rulings/r_p219_mill_replacements.rs`,
+`milling_no_cards_isnt_milling_one_or_more`), and which of several sources' damage Rock Hydra's counters prevent went by the
+order the engine was given it in (`tests/cards/c4_replacements.rs`; the review). The final review (Jan 1, 2027) found: counters that go with a copy effect stayed on a permanent
+that a later copy effect then had enter as something else, as many as other effects had made of them (707.9e; Dominion Saboteur with Displaced Dinosaurs and Essence of the Wild, with or without Doubling
+Season; `tests/cr/r707_009e_counters_of_an_undone_copy.rs`, with the counters of the later copy effect itself, which weren't put, and those of an ability only the earlier one gave, which were), and a special
+action's cost was taken for an effect's (116.2). Three new entries of the register are provisional:
+`a-cost-a-resolving-ability-asks-for-is-part-of-its-effect`, `counters-that-prevent-each-1-damage-chosen-like-a-shield` and
+`changed-counters-of-a-copy-effect-are-lost-with-it`; `counters-a-replacement-effect-changed-are-put-by-an-effect` takes in tokens. The comparison was tried on an engine with a fault in each of these
+behaviours: it reports those in what the engine works out, not in what it's told of the event (whether an effect puts the counters or creates the tokens: the engine's tests have that), and now also an
+effect applied to the rest of some damage against its player's choice (`compare::against_the_choice`). Left: what the comparison still
+skips (its README: transforming, shared life totals, a token of another kind added, a multiple or a part of the damage, tokens created with counters), and what docs/agents/engine-gaps.md has ("Left by
+replace-ref-614-16").
+
 WHY: the review of xmage-tests-1 (Dec 24) found that neither the engine nor `crates/mtg-replace-ref` had the end of 614.16 (XMage's `DoublingSeasonTest`, `PutCountersCostTest` and `SagaLoreCountersTest`
 play it). The engine has it now (`tests/cr/r614_016_audit_by_replacement.rs`); `mtg-replace-compare` skips the groups where it matters, with the reason counted ("CR 614.16; not yet in the reference").
 

@@ -67,7 +67,8 @@
 //! performed for all of them (`followup_each_player::independent_instructions`), so the
 //! tokens are one creation.
 
-use crate::ability::{vars, Effect, Filter, Sel, Value};
+use crate::ability::{vars, ChoiceKind, CostPart, Effect, Filter, Sel, Value};
+use crate::casting::Illegal;
 use crate::eval::Ctx;
 use crate::game::Game;
 use crate::replacement::TokenCreate;
@@ -231,7 +232,7 @@ pub(crate) fn merge_creations(
         let key = format!("{group}|{}", creation_key(controller, &spec, source));
         match keys.iter().position(|k| *k == key) {
             Some(j) => {
-                out[j].2 += count;
+                out[j].2 = out[j].2.saturating_add(count);
                 out[j].4.push((i, count));
             }
             None => {
@@ -331,7 +332,7 @@ pub(crate) fn create_kinds_together(g: &mut Game, v: &[Effect], ctx: &mut Ctx) -
     }
     let mut batch = Vec::new();
     for (spec, count, p, tapped) in &parts {
-        let n = g.eval_value(count, ctx).max(0) as u32;
+        let n = crate::token_limit::amount_created(g, count, ctx);
         let tc = TokenCreate {
             chars: crate::tokens::token_characteristics_in(g, spec, ctx),
             card: crate::tokens::predefined_card(spec),
@@ -370,6 +371,79 @@ pub(crate) fn put_counters_together(g: &mut Game, v: &[Effect], ctx: &mut Ctx) -
         put_counters(g, v, ctx);
     }
     one
+}
+
+/// What each of several age counters has done for an opponent or a creature chosen for it
+/// (CR 702.24a: "each choice is made separately for each age counter"), if that's what the parts
+/// of one instruction of a cost are: "An opponent gains 1 life" (Wall of Shards), "Have an opponent
+/// create a 1/1 red Survivor creature token" (Varchild's War-Riders), "Put a +1/+1 counter on a
+/// creature an opponent controls" (Sheltering Ancient).
+pub(crate) fn chosen_for_each(parts: &[&CostPart]) -> Option<Vec<Effect>> {
+    let action = |c: &&CostPart| match c {
+        CostPart::Effect(e) => match &**e {
+            Effect::AddCounters { .. } => Some((**e).clone()),
+            Effect::Seq(v) => match &v[..] {
+                [Effect::Choose {
+                    kind: ChoiceKind::Opponent,
+                    ..
+                }, act] => repeat_as_one(act, 2).map(|_| (**e).clone()),
+                _ => None,
+            },
+            _ => None,
+        },
+        _ => None,
+    };
+    let actions: Vec<Effect> = parts.iter().map(action).collect::<Option<_>>()?;
+    let said = |e: &Effect| format!("{e:?}");
+    let alike = actions.windows(2).all(|w| said(&w[0]) == said(&w[1]));
+    alike.then_some(actions)
+}
+
+/// `p` pays with the `actions` of [`chosen_for_each`]: all the choices are made, then what one
+/// player or creature gets is one creation of tokens, one life gain or one putting of counters
+/// (register `cost-for-each-age-counter-is-one-event`).
+pub(crate) fn pay_for_those_chosen(
+    g: &mut Game,
+    p: PlayerId,
+    actions: &[Effect],
+    ctx: &Ctx,
+) -> Result<(), Illegal> {
+    // The player paying performs the actions, as a cost ("you" is that player); a cumulative
+    // upkeep is part of an effect too.
+    let mut ctx = ctx.clone();
+    ctx.controller = p;
+    ctx.paying_cost = !ctx.cost_is_part_of_an_effect();
+    let Some(Effect::Seq(one)) = actions.first() else {
+        let asking = crate::prompts::begin(g, &actions[0], &ctx);
+        put_counters(g, actions, &mut ctx);
+        g.asking = asking;
+        return Ok(());
+    };
+    let (choice, act) = (&one[0], &one[1]);
+    let mut chosen: Vec<(PlayerId, i64)> = Vec::new();
+    for e in actions {
+        let asking = crate::prompts::follow(g, choice, std::iter::once(act), &ctx);
+        crate::cost_effects::note_able_opponents(g, e, &mut ctx);
+        g.exec(choice, &mut ctx);
+        g.asking = asking;
+        let Some(q) = ctx.chosen_player else {
+            return Err(Illegal("no opponent to choose".into()));
+        };
+        match chosen.iter_mut().find(|(r, _)| *r == q) {
+            Some((_, n)) => *n += 1,
+            None => chosen.push((q, 1)),
+        }
+    }
+    for (q, n) in chosen {
+        ctx.chosen_player = Some(q);
+        // CR 119.7: a cost that has a player gain life can't be paid if they can't.
+        if !crate::life_totals::cost_life_gain_possible(g, act, &ctx) {
+            return Err(Illegal("that player can't gain life".into()));
+        }
+        let all = repeat_as_one(act, n);
+        g.exec(all.as_ref().unwrap_or(act), &mut ctx);
+    }
+    Ok(())
 }
 
 /// Performs one instruction to put counters, made of the [`Effect::AddCounters`] of `v`:
@@ -414,6 +488,10 @@ pub(crate) fn put_counters(g: &mut Game, v: &[Effect], ctx: &mut Ctx) {
         }
         placed += n;
     }
+    // "If you put two or more +1/+1 counters on creatures this way": all of them, as many as
+    // were put after replacement effects.
+    ctx.nums
+        .insert(crate::kw::counters_put_this_way::HOW_MANY, placed.into());
     // "Put a coin counter on this artifact. When you do, ..." (CR 603.12): whether any counter
     // was put.
     ctx.set_done(placed > 0, started);
@@ -423,7 +501,11 @@ pub(crate) fn put_counters(g: &mut Game, v: &[Effect], ctx: &mut Ctx) {
     ctx.reflexive_times = match got.as_slice() {
         [t] => {
             let asked: u32 = puts.iter().filter(|p| p.0 == *t).map(|p| p.2).sum();
-            placed.checked_div(asked)
+            let times = placed.checked_div(asked);
+            times.map(|times| crate::eval::TimesDone {
+                times,
+                ..Default::default()
+            })
         }
         _ => None,
     };

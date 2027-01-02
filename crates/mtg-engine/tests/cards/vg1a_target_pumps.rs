@@ -290,10 +290,9 @@ fn vg1a_target_creature_keyword_grants() {
             t.g.players[0].speed = Some(3);
             let b = t.battlefield(P0, "Grizzly Bears");
             assert!(
-                act(&mut t, P0, s, "haste", &[Entity::Object(b)]).is_err(),
+                super::structure_activated_2::lacks(&mut t, s, "haste"),
                 "speed 3"
             );
-            t.clear_answers();
             t.g.players[0].speed = Some(4);
             target_effect(&mut t, P0, s, "haste", b, (0, 0), &[K::Haste]);
         }),

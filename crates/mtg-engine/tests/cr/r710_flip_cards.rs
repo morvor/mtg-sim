@@ -3,6 +3,7 @@
 use super::r709_common::*;
 use mtg_engine::ability::*;
 use mtg_engine::card::{card, Layout};
+use mtg_engine::eval::Ctx;
 use mtg_engine::events::MoveCause;
 use mtg_engine::flip;
 use mtg_engine::mana::ManaType;
@@ -117,6 +118,34 @@ fn flipping_is_one_way_until_it_leaves_the_battlefield() {
     assert!(!t.obj(back).flipped);
     assert_eq!(t.obj(back).chars.name, "Akki Lavarunner");
     assert_eq!(t.pt(back), (1, 1));
+}
+
+/// A permanent that's a copy of a flip card flips whatever the card representing it is (110.5c's
+/// example: a Dimir Doppelganger that became a copy of Jushi Apprentice), a double-faced one with
+/// its back face up too.
+#[test]
+fn a_transformed_permanent_that_became_a_copy_of_a_flip_card_flips() {
+    cr!("110.5c", "707.3", "710.2");
+    let mut t = TestGame::new(2);
+    let delver = t.battlefield(P0, "Delver of Secrets");
+    let akki = t.battlefield(P1, LAVARUNNER);
+    let what = Sel::Target(0);
+    let transform = Effect::Transform { what: what.clone() };
+    run_effect(&mut t, P0, None, &[Entity::Object(delver)], transform);
+    assert_eq!(t.obj(delver).chars.name, "Insectile Aberration");
+    let mut ctx = Ctx::new(None, P0);
+    ctx.targets = vec![vec![Entity::Object(delver)], vec![Entity::Object(akki)]];
+    let become_copy = Effect::BecomeCopy {
+        what,
+        of: Sel::Target(1),
+        duration: Duration::Permanent,
+    };
+    t.g.exec(&become_copy, &mut ctx);
+    t.g.recompute();
+    assert_eq!(t.obj(delver).chars.name, "Akki Lavarunner");
+    attack_and_flip(&mut t, delver);
+    assert!(t.obj(delver).flipped);
+    assert_eq!(t.obj(delver).chars.name, "Tok-Tok, Volcano Born");
 }
 
 #[test]

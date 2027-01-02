@@ -781,10 +781,15 @@ fn the_cards_words_are_said_only_for_the_cards_compiled_form() {
             r#""You""#,
         ),
         ("The Guardian of Forever", r#""End""#, r#""Upkeep""#),
+        (
+            "The Unluckiest Planeswalker",
+            "attach each to a player:opponent",
+            "attach each to a player:player",
+        ),
     ] {
         changed_form_reads_differently(&mtg_engine::card::card(name), from, to);
     }
-    // The Unluckiest Planeswalker's last ability (its first isn't compiled by this item).
+    // The Unluckiest Planeswalker's last ability on its own.
     let def = custom_card(
         "Unlucky Drill",
         "Legendary Planeswalker",

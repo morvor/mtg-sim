@@ -9,6 +9,7 @@ pub const PAID_LIFE: &str = "pay life";
 use crate::ability::{Effect, PlayerRef, Value};
 use crate::eval::Ctx;
 use crate::game::{Game, Variant};
+use crate::prevention::Followup;
 use crate::replacement::{ReplEvent, ReplKey};
 use crate::types::*;
 
@@ -385,6 +386,7 @@ impl Game {
     pub(crate) fn replace_reduction(&mut self, p: PlayerId, applied: &[ReplKey]) -> Vec<ReplKey> {
         self.event_life.reduction_replaced.push(p);
         let whose = life_scope(self, p);
+        crate::replace_log::losses_replaced(&whose);
         let mut all = applied.to_vec();
         for (e, applied) in &self.event_life.others {
             if lost_by(e).is_some_and(|q| whose.contains(&q)) {
@@ -415,22 +417,65 @@ fn lost_by(e: &ReplEvent) -> Option<PlayerId> {
 /// would lower it — in either case the exchange doesn't happen (CR 119.7, 119.8).
 /// Teammates in Two-Headed Giant can't exchange life totals (CR 810.9e).
 pub fn exchange_life_totals(g: &mut Game, a: PlayerId, b: PlayerId) -> bool {
+    if !can_exchange_life_totals(g, a, b) {
+        return false;
+    }
+    let (la, lb) = (g.player(a).life, g.player(b).life);
+    let d = i64::from(lb) - i64::from(la);
+    g.change_life_together(&[(a, d), (b, -d)]);
+    true
+}
+
+/// Whether two players can exchange life totals now (see [`exchange_life_totals`]).
+pub(crate) fn can_exchange_life_totals(g: &Game, a: PlayerId, b: PlayerId) -> bool {
     if a == b || !g.player(a).in_game() || !g.player(b).in_game() {
         return false;
     }
     if shares_team_life(g) && g.player(a).team == g.player(b).team {
         return false;
     }
-    let (la, lb) = (g.player(a).life, g.player(b).life);
-    let blocked = |g: &Game, p: PlayerId, from: i32, to: i32| {
-        (to > from && g.cant_gain_life(p)) || (to < from && g.cant_lose_life(p))
-    };
-    if blocked(g, a, la, lb) || blocked(g, b, lb, la) {
-        return false;
+    can_receive_life_total(g, a, g.player(b).life) && can_receive_life_total(g, b, g.player(a).life)
+}
+
+/// Whether an exchange or a redistribution of life totals can give `p` the life total `to`: not
+/// a higher one if they can't gain life (CR 119.7), nor a lower one if they can't lose life (CR
+/// 119.8).
+fn can_receive_life_total(g: &Game, p: PlayerId, to: i32) -> bool {
+    let life = g.player(p).life;
+    !(to > life && g.cant_gain_life(p) || to < life && g.cant_lose_life(p))
+}
+
+/// Which of the life totals `totals` a redistribution of them among `players` (as many) can give
+/// the first of those players: one they can receive, such that each of the others can receive one
+/// of those left.
+pub(crate) fn totals_for_the_first(g: &Game, players: &[PlayerId], totals: &[i32]) -> Vec<usize> {
+    /// Finds a life total for the player `p`, moving others to other ones if need be (an
+    /// augmenting path). `of`: whose each life total is.
+    fn find(fits: &[Vec<bool>], p: usize, seen: &mut [bool], of: &mut [Option<usize>]) -> bool {
+        for i in 0..of.len() {
+            if fits[p][i] && !std::mem::replace(&mut seen[i], true) {
+                let free = of[i].is_none_or(|q| find(fits, q, seen, of));
+                if free {
+                    of[i] = Some(p);
+                    return true;
+                }
+            }
+        }
+        false
     }
-    let d = i64::from(lb) - i64::from(la);
-    g.change_life_together(&[(a, d), (b, -d)]);
-    true
+    let fits: Vec<Vec<bool>> = (players.iter())
+        .map(|p| (totals.iter().map(|t| can_receive_life_total(g, *p, *t))).collect())
+        .collect();
+    (0..totals.len())
+        .filter(|i| {
+            let mut fits = fits.clone();
+            if let Some(first) = fits.first_mut() {
+                (0..totals.len()).for_each(|j| first[j] &= j == *i);
+            }
+            let mut of = vec![None; totals.len()];
+            (0..players.len()).all(|p| find(&fits, p, &mut vec![false; totals.len()], &mut of))
+        })
+        .collect()
 }
 
 /// `PlayerModification::Custom` name of "You don't lose the game for having 0 or less
@@ -491,7 +536,7 @@ pub fn cost_life_gain_possible(
 /// prevented this way.") out of `followups`, their instructions for right after the damage
 /// (CR 615.5): in CR 120.4d's example, Awe Strike's is part of the damage event, as what
 /// lifelink has players gain is (CR 120.3f), which a life floor looks at the whole of.
-pub fn take_prevention_gains(g: &Game, followups: &mut Vec<(Ctx, Effect)>) -> Vec<(PlayerId, i64)> {
+pub fn take_prevention_gains(g: &Game, followups: &mut Vec<Followup>) -> Vec<(PlayerId, i64)> {
     /// Who gains how much life, if that's what `e` does.
     fn gain<'a>(g: &Game, e: &'a Effect, ctx: &Ctx) -> Option<(&'a PlayerRef, &'a Value)> {
         match e {
@@ -503,8 +548,8 @@ pub fn take_prevention_gains(g: &Game, followups: &mut Vec<(Ctx, Effect)>) -> Ve
         }
     }
     let mut gains = Vec::new();
-    followups.retain(|(ctx, e)| {
-        let Some((who, n)) = gain(g, e, ctx) else {
+    followups.retain(|Followup { ctx, effect, .. }| {
+        let Some((who, n)) = gain(g, effect, ctx) else {
             return true;
         };
         let k = i64::from(g.eval_value(n, ctx).max(0));

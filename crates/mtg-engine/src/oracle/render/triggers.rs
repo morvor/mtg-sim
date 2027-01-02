@@ -242,6 +242,7 @@ impl Renderer<'_> {
             self.trigger_player = Some("that player");
         }
         self.excess_trigger = matches!(t.trigger, TriggerCond::DealtExcessDamage { .. });
+        self.several_spell_targets = targets_one_or_more(&t.trigger);
         self.trigger_actions = match &t.trigger {
             TriggerCond::AnyOf(v) => v
                 .iter()
@@ -1196,18 +1197,14 @@ impl Renderer<'_> {
             }
             TriggerCond::BecomesTapped(f) => Ev::new(obj(self, f), "becomes tapped"),
             TriggerCond::BecomesUntapped(f) => Ev::new(obj(self, f), "becomes untapped"),
-            TriggerCond::TappedForManaOfType { filter, mana } => {
+            TriggerCond::TappedForManaOfType { who, filter, mana } => {
                 let m = mana_symbol(*mana);
-                // "Whenever you tap a permanent for {C}": only its controller can (CR
-                // 602.2, as for `TappedForMana`).
-                if let Some(n) = self.yours_tapped(filter) {
-                    let a = obj(self, filter);
-                    return Ev::new(
-                        "",
-                        format!("{{alt:{a} is tapped for {m}|you tap {n} for {m}}}"),
-                    );
+                if matches!(who, PlayerRel::Any) {
+                    return Ev::new(obj(self, filter), format!("is tapped for {m}"));
                 }
-                Ev::new(obj(self, filter), format!("is tapped for {m}"))
+                let w = self.rel_subject(*who);
+                let n = self.noun_det(filter, Det::A);
+                Ev::new(w, format!("tap {n} for {m}"))
             }
             TriggerCond::BecomesTarget { filter, by } => {
                 let by_s = match by {
@@ -1863,10 +1860,10 @@ impl Renderer<'_> {
             }
             // "Whenever you cast your first spell during each opponent's turn": the first
             // spell each turn, on an opponent's turn.
-            TriggerCond::Where {
-                trigger,
-                cond: Condition::NotYourTurn,
-            } if matches!(trigger.as_ref(), TriggerCond::NthSpellCast { n: 1, .. }) => {
+            TriggerCond::Where { trigger, cond }
+                if cond.is_opponents_turn()
+                    && matches!(trigger.as_ref(), TriggerCond::NthSpellCast { n: 1, .. }) =>
+            {
                 let e = self.trigger_event(trigger, det);
                 let vp = e.vp.replacen(
                     " spell each turn",
@@ -1876,16 +1873,12 @@ impl Renderer<'_> {
                 Ev::new(e.subj, vp)
             }
             // "Whenever you cast a spell during an opponent's turn".
-            TriggerCond::Where {
-                trigger,
-                cond: cond @ (Condition::NotYourTurn | Condition::YourTurn),
-            } => {
+            TriggerCond::Where { trigger, cond }
+                if super::statics::named_turn(cond).is_some() =>
+            {
                 let e = self.trigger_event(trigger, det);
-                let when = match cond {
-                    Condition::NotYourTurn => "during an opponent's turn",
-                    _ => "during your turn",
-                };
-                Ev::new(e.subj, format!("{} {when}", e.vp))
+                let whose = super::statics::named_turn(cond).unwrap_or_default();
+                Ev::new(e.subj, format!("{} during {whose} turn", e.vp))
             }
             // "Whenever you roll a 1".
             TriggerCond::Where {
@@ -2184,31 +2177,6 @@ impl Renderer<'_> {
                 Ev::new(format!("a mana ability of {o}"), "resolves")
             }
             TriggerCond::TappedForMana { who, filter } => {
-                // "Whenever you tap a land for mana": only its controller can activate a
-                // permanent's mana abilities (CR 602.2), so it's a land you control that's
-                // tapped for mana.
-                let yours = match filter {
-                    Filter::And(v)
-                        if v.iter()
-                            .any(|x| matches!(x, Filter::ControlledBy(PlayerRel::You))) =>
-                    {
-                        Some(Filter::and(
-                            v.iter()
-                                .filter(|x| !matches!(x, Filter::ControlledBy(PlayerRel::You)))
-                                .cloned()
-                                .collect(),
-                        ))
-                    }
-                    _ => None,
-                };
-                if let (PlayerRel::Any, Some(rest)) = (who, yours) {
-                    let a = obj(self, filter);
-                    let n = self.noun_det(&rest, Det::A);
-                    return Ev::new(
-                        "",
-                        format!("{{alt:{a} is tapped for mana|you tap {n} for mana}}"),
-                    );
-                }
                 // "Whenever a player taps a Mountain, Forest, or Plains for mana".
                 if matches!(who, PlayerRel::Any)
                     && matches!(filter, Filter::Or(v) if v.iter().all(|x| matches!(x, Filter::Subtype(_))))
@@ -2309,6 +2277,19 @@ impl Renderer<'_> {
             ZoneKind::Stack => "the stack".into(),
             other => self.zone_into(other, f),
         }
+    }
+}
+
+/// Whether the event is a spell cast "that targets one or more" objects ([`Filter::Targets`]).
+fn targets_one_or_more(t: &TriggerCond) -> bool {
+    let targets = |f: &Filter| matches!(f, Filter::Targets(_));
+    match t {
+        TriggerCond::CastSpell { filter, .. } => match filter {
+            Filter::And(v) => v.iter().any(targets),
+            f => targets(f),
+        },
+        TriggerCond::Where { trigger, .. } => targets_one_or_more(trigger),
+        _ => false,
     }
 }
 

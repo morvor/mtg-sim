@@ -64,6 +64,21 @@ pub struct AbilityDef {
     /// For abilities linked by CR 607: abilities on the same object with the same
     /// non-zero `link` share data (e.g. "exiled with this").
     pub link: u16,
+    /// The part of its card it's in, if a permanent can be without that part
+    /// ([`crate::card_parts`]).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub part: Option<CardPart>,
+}
+
+/// A part of a card that a permanent can be without ([`crate::card_parts`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum CardPart {
+    /// The left (0) or right (1) half of a card with a shared type line (CR 709.5).
+    Half(u8),
+    /// The top half of a flip card: its normal characteristics (CR 710.1a).
+    Unflipped,
+    /// The bottom half of a flip card: its alternative characteristics (CR 710.1b).
+    Flipped,
 }
 
 /// As derived, except that the uid is left out inside [`without_ability_uids`].
@@ -74,6 +89,7 @@ impl std::fmt::Debug for AbilityDef {
             kind,
             text,
             link,
+            part,
         } = self;
         let mut d = f.debug_struct("AbilityDef");
         if UIDS_HIDDEN.with(|h| h.get()) {
@@ -84,18 +100,14 @@ impl std::fmt::Debug for AbilityDef {
         d.field("kind", kind)
             .field("text", text)
             .field("link", link)
+            .field("part", part)
             .finish()
     }
 }
 
 impl AbilityDef {
     pub fn new(kind: AbilityKind, text: impl Into<String>) -> Arc<AbilityDef> {
-        Arc::new(AbilityDef {
-            uid: next_ability_uid(),
-            kind,
-            text: text.into(),
-            link: 0,
-        })
+        AbilityDef::with_link(kind, text, 0)
     }
     pub fn with_link(kind: AbilityKind, text: impl Into<String>, link: u16) -> Arc<AbilityDef> {
         Arc::new(AbilityDef {
@@ -103,6 +115,7 @@ impl AbilityDef {
             kind,
             text: text.into(),
             link,
+            part: None,
         })
     }
     pub fn keyword(&self) -> Option<&Keyword> {
@@ -403,14 +416,14 @@ pub enum TriggerLimit {
 }
 
 /// Whether a triggered ability with this trigger and body is a mana ability (CR 605.1b):
-/// it triggers from resolving a mana ability ("is tapped for mana"), has no targets, and
-/// could add mana.
+/// it triggers from resolving a mana ability ("is tapped for mana") or from mana being added
+/// to a mana pool, has no targets, and could add mana.
 pub fn is_triggered_mana_ability(trigger: &TriggerCond, body: &Body) -> bool {
     fn from_mana_ability(t: &TriggerCond) -> bool {
         match t {
             TriggerCond::TappedForMana { .. } | TriggerCond::TappedForManaOfType { .. } => true,
             // "Whenever a land's ability causes you to add one or more mana of the chosen
-            // color" (Caged Sun): triggers from resolving an activated mana ability.
+            // color" (Caged Sun): triggers from mana being added to a player's mana pool.
             TriggerCond::Custom(n) if crate::kw::mana_ability_added::is_mana_ability_trigger(n) => {
                 true
             }
@@ -434,6 +447,7 @@ pub fn is_triggered_mana_ability(trigger: &TriggerCond, body: &Body) -> bool {
             // "its controller may add an additional {U}" (Snowfall): optional mana, or
             // mana depending on a condition ("If that Island is snow, ... instead").
             Effect::May { effect, .. } => could_add_mana(effect),
+            Effect::PersistentMana(effect) | Effect::CombatMana(effect) => could_add_mana(effect),
             Effect::If {
                 then, otherwise, ..
             } => could_add_mana(then) || could_add_mana(otherwise),
@@ -730,12 +744,6 @@ pub struct SearchSpec {
     pub parts: Vec<SearchPart>,
     /// "with different names" (CR 201.2).
     pub distinct_names: bool,
-    /// "For each player who controlled a permanent destroyed this way, search ...": with no
-    /// card to search for there's no search, though the library is shuffled if the effect says
-    /// so (register `for-each-search-with-none-to-search-for`). Any other search for no card
-    /// ("up to X" with X = 0) is one.
-    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
-    pub for_each: bool,
     /// The searcher may decline to search ("you may search").
     pub optional: bool,
     pub reveal: bool,
@@ -744,6 +752,12 @@ pub struct SearchSpec {
     /// are (a later instruction refers to them).
     pub dests: Vec<SearchDest>,
     pub shuffle: SearchShuffle,
+    /// The count is how many times the instruction to search is given ("For each player who
+    /// ..., search your library for a card"), which is one search (CR 701.23h): given no
+    /// times, nobody searches, though "then shuffle" shuffles the library all the same. (A
+    /// search for "up to X" cards is made even if X is 0.)
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub for_each: bool,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -799,8 +813,8 @@ pub struct Destination {
     pub position: LibraryPosition,
     /// Battlefield: enters tapped.
     pub tapped: bool,
-    /// Battlefield: under whose control (default: owner, or the effect's controller for
-    /// "put onto the battlefield under your control").
+    /// Battlefield: under whose control (default: the player the effect has put it there,
+    /// its controller, CR 110.2a).
     pub controller: Option<PlayerRef>,
     /// Exile face down.
     pub face_down: bool,
@@ -1051,6 +1065,10 @@ pub enum DigStep {
         /// How many; `None`: all the matching cards, without a choice.
         count: Option<Value>,
         up_to: bool,
+        /// Not all of an "and/or" list have to be chosen, but at least one ("Choose a creature
+        /// card and/or a land card from among them").
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        one_or_more: bool,
         /// Chosen at random ("a random creature card from among them").
         random: bool,
         /// The chosen cards are revealed (CR 701.20a).
@@ -1179,6 +1197,10 @@ pub mod vars {
     /// Permanents sacrificed to pay the cost of the resolving spell or ability, or by an
     /// earlier instruction of it ("the sacrificed creature", last known information).
     pub const SACRIFICED: Var = 9;
+    /// Those of the permanents the next [`super::Effect::Destroy`] destroys that can't be
+    /// regenerated, if that isn't all or none of them ("Destroy all lands or all creatures.
+    /// Creatures destroyed this way can't be regenerated.", CR 701.19c).
+    pub const NOT_REGENERATED: Var = USER + 3350;
     /// Permanents the most recent tap instruction tapped ("the number of creatures tapped
     /// this way"): not those that were already tapped.
     pub const TAPPED: Var = USER + 3066;
@@ -1306,9 +1328,11 @@ pub enum Sel {
     ExiledWithCardsNamed(SmolStr),
     /// The spell this ability resolves for (for "copy that spell").
     TriggerSpell,
-    /// The objects the triggering spell targeted as the ability triggered ("whenever you
-    /// cast a spell that targets only a single creature, create a token that's a copy of
-    /// that creature"), each as it last existed if it has since left its zone (CR 608.2h).
+    /// The objects the triggering spell targeted as the ability triggered, those the trigger
+    /// condition speaks of ("whenever you cast a spell that targets only a single creature,
+    /// create a token that's a copy of that creature", "... that targets one or more creatures,
+    /// those creatures gain flying"), each as it last existed if it has since left its zone
+    /// (CR 608.2h, 608.2k).
     TriggerSpellTargets,
     /// Union of selections.
     Union(Vec<Sel>),
@@ -2037,6 +2061,30 @@ impl Filter {
     pub fn other(self) -> Filter {
         Filter::and(vec![self, Filter::Other])
     }
+    /// This description of a source of damage, saying of each part that names a card type or
+    /// subtype that it's a permanent ("a creature", "a red creature or spell"), which it means
+    /// unless it says "card", "spell" or a zone, or is about objects already chosen (CR 109.2).
+    /// (A description that says "source", CR 109.2c, is to be used as it is.)
+    pub fn said_of_permanents(&self) -> Filter {
+        let says_which = |f: &Filter| {
+            f.zone().is_some()
+                || matches!(
+                    f,
+                    Filter::Card | Filter::PermanentCard | Filter::In(_) | Filter::Objects(_)
+                )
+        };
+        match self {
+            Filter::Type(t) if t.is_permanent_type() => {
+                Filter::and(vec![Filter::Permanent, self.clone()])
+            }
+            Filter::Subtype(_) => Filter::and(vec![Filter::Permanent, self.clone()]),
+            Filter::And(v) if !v.iter().any(says_which) => {
+                Filter::and(v.iter().map(Filter::said_of_permanents).collect())
+            }
+            Filter::Or(v) => Filter::Or(v.iter().map(Filter::said_of_permanents).collect()),
+            _ => self.clone(),
+        }
+    }
     /// The zone this filter restricts to, if any.
     pub fn zone(&self) -> Option<ZoneKind> {
         match self {
@@ -2374,6 +2422,22 @@ impl From<i32> for Value {
     }
 }
 
+impl Condition {
+    /// "It's an opponent's turn", "during an opponent's turn". Where teammates take turns of
+    /// their own, a teammate's turn is neither the controller's nor an opponent's (CR 102.3).
+    pub fn opponents_turn() -> Condition {
+        Condition::PlayerMatches(PlayerRef::ActivePlayer, PlayerFilter::Opponent)
+    }
+
+    /// Whether this is [`Condition::opponents_turn`].
+    pub fn is_opponents_turn(&self) -> bool {
+        matches!(
+            self,
+            Condition::PlayerMatches(PlayerRef::ActivePlayer, PlayerFilter::Opponent)
+        )
+    }
+}
+
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub enum Condition {
     Always,
@@ -2393,7 +2457,8 @@ pub enum Condition {
     PlayerMatches(PlayerRef, PlayerFilter),
     /// It's the controller's turn.
     YourTurn,
-    /// It's not the controller's turn.
+    /// It's not the controller's turn. (Not "an opponent's turn", see
+    /// [`Condition::opponents_turn`].)
     NotYourTurn,
     /// The spell was kicked / a particular additional or alternative cost was paid.
     CostPaid(SmolStr),
@@ -3058,9 +3123,9 @@ pub enum ReplacementEvent {
     /// matching `on_players`, by a player matching `by` if given (CR 122.6, 122.6a: "If you
     /// would put one or more counters on a permanent you control"), and, if `effect_only`,
     /// by an effect (CR 609.1: "If an effect would put one or more counters on a permanent
-    /// you control" doesn't apply to counters put as a cost, as the result of damage, or by
-    /// a turn-based action, unless another replacement effect has changed how many are put,
-    /// CR 614.16; see [`crate::events::CounterOrigin`]).
+    /// you control" doesn't apply to counters put as the cost of a spell or an activated
+    /// ability, as the result of damage, or by a turn-based action, unless another replacement
+    /// effect has changed how many are put, CR 614.16; see [`crate::events::CounterOrigin`]).
     PutCountersMatching {
         on_objects: Option<Filter>,
         on_players: Option<PlayerFilter>,
@@ -3070,6 +3135,11 @@ pub enum ReplacementEvent {
     },
     /// One or more tokens would be created under a player's control, whoever creates them.
     CreateTokens(PlayerFilter),
+    /// An effect would create one or more tokens under a player's control ("If an effect
+    /// would create one or more tokens under your control", Doubling Season): not tokens
+    /// created as the cost of a spell or an activated ability, unless another replacement
+    /// effect has changed the event (CR 614.16).
+    CreateTokensByEffect(PlayerFilter),
     /// One or more tokens with the characteristics described by `tokens` would be created
     /// under a player's control ("If one or more creature tokens would be created ...").
     /// The tokens' characteristics are those they're created with, before any continuous
@@ -3087,8 +3157,11 @@ pub enum ReplacementEvent {
     LoseGame(PlayerFilter),
     /// A step/phase would begin for a player ("skip your draw step").
     SkipStep { step: StepKind, whose: PlayerRel },
-    /// Adding mana ("if a land you control would produce mana, it produces twice as much").
-    ProduceMana(Filter),
+    /// A permanent is tapped for mana: a mana ability of it with {T} in its cost is resolving
+    /// and produces mana (CR 106.12b). `who` is the player who activated it ("if you tap a
+    /// permanent for mana, it produces twice as much of that mana instead"), who doesn't have
+    /// to be its controller (Piracy).
+    ProduceMana { who: PlayerRel, filter: Filter },
     /// A permanent would untap during its controller's untap step.
     UntapDuringUntapStep(Filter),
     /// A spell matching `what` would be countered by a spell or ability whose controller
@@ -5024,8 +5097,10 @@ pub enum TriggerCond {
     BecomesTapped(Filter),
     BecomesUntapped(Filter),
     /// "Whenever [filter] is tapped for mana of a specified type" / "Whenever you tap a
-    /// permanent for {C}" (CR 106.12a): only if that type of mana was produced.
+    /// permanent for {C}" (CR 106.12a): only if that type of mana was produced. `who` as in
+    /// [`TriggerCond::TappedForMana`].
     TappedForManaOfType {
+        who: PlayerRel,
         filter: Filter,
         mana: ManaType,
     },
@@ -5192,7 +5267,8 @@ pub enum TriggerCond {
     Noncombat(Box<TriggerCond>),
     /// "Whenever [filter] is tapped for mana", "whenever [player] taps [filter] for mana"
     /// (CR 106.12a): a mana ability with {T} in its cost resolved and produced mana. `who`
-    /// is the player who activated it. Event object = the permanent, player = `who`.
+    /// is the player who activated it, who doesn't have to be the permanent's controller
+    /// (Piracy). Event object = the permanent, player = `who`.
     TappedForMana {
         who: PlayerRel,
         filter: Filter,

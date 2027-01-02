@@ -25,6 +25,7 @@ use crate::ability::*;
 use crate::oracle::effects::{bind_target_player, object_ref, player_ref, Builder};
 use crate::oracle::phrases::*;
 use crate::oracle::statics::parse_value_phrase;
+use crate::types::CardType;
 
 /// Variable holding objects for delayed effects created by these patterns ("destroy that
 /// creature at end of combat"): delayed triggers keep the creating ability's variables
@@ -1413,23 +1414,45 @@ inventory::submit! { FollowupPattern { name: "damage_removal: if you do after a 
 // Follow-up sentences
 // ---------------------------------------------------------------------------
 
-/// Marks the last destroy effect (in sequence order) as "can't be regenerated".
-fn set_no_regen(e: &mut Effect) -> bool {
+/// Marks the last destroy effect (in sequence order) as "can't be regenerated"; with `only`,
+/// what it destroys of that type.
+fn set_no_regen(e: &mut Effect, only: Option<CardType>) -> bool {
+    use super::damage_removal_foreach::implies_type;
+    let set = |e: &mut Effect| set_no_regen(e, only);
     match e {
+        // "Destroy all lands or all creatures. Creatures destroyed this way can't be
+        // regenerated.": of the lands, those that are creatures too (Catastrophe).
+        Effect::Destroy {
+            what: Sel::All(f),
+            no_regen: false,
+        } if only.is_some_and(|t| !implies_type(f, t)) => {
+            let those = Filter::and(
+                [f.clone()]
+                    .into_iter()
+                    .chain(only.map(Filter::Type))
+                    .collect(),
+            );
+            *e = Effect::seq(vec![
+                Effect::Store {
+                    var: vars::NOT_REGENERATED,
+                    sel: Sel::All(those),
+                },
+                std::mem::take(e),
+            ]);
+            true
+        }
         Effect::Destroy { no_regen, .. } => {
             *no_regen = true;
             true
         }
-        Effect::Seq(v) => v.iter_mut().rev().any(set_no_regen),
-        Effect::May { effect, .. } => set_no_regen(effect),
-        Effect::If { then, .. } => set_no_regen(then),
+        Effect::Seq(v) => v.iter_mut().rev().any(set),
+        Effect::May { effect, .. } => set(effect),
+        Effect::If { then, .. } => set(then),
         // "Destroy target creature unless its controller pays ...".
         Effect::PayOptional {
             then, otherwise, ..
-        } => set_no_regen(otherwise) || set_no_regen(then),
-        Effect::ForEach { effect, .. } | Effect::ForEachPlayer { effect, .. } => {
-            set_no_regen(effect)
-        }
+        } => set(otherwise) || set(then),
+        Effect::ForEach { effect, .. } | Effect::ForEachPlayer { effect, .. } => set(effect),
         _ => false,
     }
 }
@@ -1437,19 +1460,19 @@ fn set_no_regen(e: &mut Effect) -> bool {
 /// "It can't be regenerated." / "They can't be regenerated." / "A creature destroyed this
 /// way can't be regenerated." (CR 701.19c).
 fn f_no_regen(l: &str, prev: &mut Effect, _b: &mut Builder) -> bool {
-    let ok = matches!(
-        l,
+    let only = match l {
         "it can't be regenerated"
-            | "they can't be regenerated"
-            | "that creature can't be regenerated"
-            | "the creature can't be regenerated"
-            | "a creature destroyed this way can't be regenerated"
-            | "creatures destroyed this way can't be regenerated"
-            | "permanents destroyed this way can't be regenerated"
-            | "artifacts destroyed this way can't be regenerated"
-            | "lands destroyed this way can't be regenerated"
-    );
-    ok && set_no_regen(prev)
+        | "they can't be regenerated"
+        | "that creature can't be regenerated"
+        | "the creature can't be regenerated"
+        | "permanents destroyed this way can't be regenerated" => None,
+        "a creature destroyed this way can't be regenerated"
+        | "creatures destroyed this way can't be regenerated" => Some(CardType::Creature),
+        "artifacts destroyed this way can't be regenerated" => Some(CardType::Artifact),
+        "lands destroyed this way can't be regenerated" => Some(CardType::Land),
+        _ => return false,
+    };
+    set_no_regen(prev, only)
 }
 
 inventory::submit! { FollowupPattern { name: "damage_removal: can't be regenerated", priority: 50, apply: f_no_regen } }

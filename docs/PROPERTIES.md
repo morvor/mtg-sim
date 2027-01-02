@@ -51,8 +51,10 @@ Property 13 is part of `hidden`, and 14 of `payment`. `--kind` plays properties 
 `--property`, one of them) in games of that variant.
 
 `copies` takes `--from N --count M` (cards of the pool sorted by name) or `--card NAME`;
-`copies-dynamic` checks every `--stride`th card (default 100) from `--from`; `hidden`,
-`payment` and `damage` check `--games` cases from `--seed` (`--only G` replays case G).
+`copies-dynamic` checks every `--stride`th card (default 100) from `--from`; `hidden`, `actions`,
+`payment` and `damage` check `--games` cases from `--seed` (`--only G` replays case G). With
+`--random-pool FILE` the random decks of `hidden` and `actions` are drawn from the cards FILE names
+(one per line), so that cards about the same rules meet more often.
 Each violation is printed with the command that reproduces it. `MTG_COPY_DEBUG=1` prints
 both games' outcomes and logs for a dynamic copy check (`--card NAME`),
 `MTG_DAMAGE_DEBUG=1` every assignment a combat damage case compares, and `MTG_EXACT_BOARD=1`
@@ -415,29 +417,37 @@ it can't translate.
 ## 11. A copy of an ability or spell does what the original does
 
 **Rules basis.** CR 707.10 (a copy of a spell or ability has its characteristics and every choice made for
-it; it isn't cast or activated), 707.10b (a copy of an ability has the same source).
+it; it isn't cast or activated), 707.10b (a copy of an ability has the same source), 707.10f (a copy of a permanent
+spell becomes a token).
 
 **The check** (`properties::copies_resolved::check_card`), for every card of the pool. In a small fixture,
 each of its activated abilities is activated (from the battlefield, the hand and the graveyard), and its
 triggered abilities trigger as it enters, as spells are cast, as it attacks, as turns begin and as it goes
-to the graveyard; an instant or sorcery is cast. Each time the ability or spell is on top of the stack, the game
-goes on twice: the original resolves, or a copy of it (`copy::copy_spell`: Strionic Resonator, Lithoform
-Engine, Twincast) resolves in its place. With the same choices, the two boards must be equal.
+to the graveyard; a card that isn't a land is cast from the hand and the graveyard in every way it can be there
+(normally, as another of its faces or halves, for an alternative cost such as dash, escape or flashback). Each time
+the ability or spell is on top of the stack, the game goes on twice: the original resolves, or a copy of it
+(`copy::copy_spell`: Strionic Resonator, Lithoform Engine, Twincast) resolves in its place. With the same choices, the
+two boards must be equal; after a permanent spell they're compared again as the next turn begins.
 
 What's compared is the board (as in property 5), each permanent's types, colors and abilities, the cards in hands
 and libraries, and how many continuous effects, replacement effects, delayed triggered abilities and extra turns
 there are. A spell is cast three times: with the engine's defaults, with random choices, and with random choices
-and every optional cost paid (kicker, buyback, ...).
+and every optional cost paid (kicker, buyback, offspring, ...).
 
 **Allowed differences.** The original spell's card, and with it rebound (702.88a) and cipher (702.99a: only a card is
 encoded; a copy that asks for a creature to encode it on is a violation). Spells whose text asks what mana was
 spent on them, where or when they were cast ("if this spell was cast from your hand") or for other spells aren't
 compared: a copy wasn't cast (CR 707.10), and "another spell you've cast" includes, for a copy, the original (Burrog
 Barrage). Nor are tokens that go on counting the cards in graveyards, where the copy leaves none (Sound the Call).
+A difference after a permanent spell is allowed if the permanent's text (without reminder text) tells the token that
+the copy becomes from the card (`tells_a_token_apart`): it asks whether or from where it was cast (or whether it escaped,
+702.138b), speaks of tokens it doesn't create itself ("creature tokens you control get +1/+1"), or brings it back to the battlefield, which a token
+never comes back to (111.8). Face-down spells aren't cast: a copy of one is face up (register
+`a-copy-of-a-face-down-spell-is-face-up`).
 
 Property 5 also copies planeswalkers and battles with a Clone-like card now, not only as tokens.
 
-**Scope.** Every 200th card in `cargo test`; `mtg-sim` checks the whole pool.
+**Scope.** Every 200th card in `cargo test`; `mtg-sim` checks the whole pool (about a quarter of an hour).
 
 ## 12. The multiplayer variants
 
@@ -498,6 +508,7 @@ Each was fixed, with a regression test citing the rules:
 |---|---|---|---|---|
 | seat | A player's opponents were listed in seat order, so defaults among them (the defender of an attack the engine declares when a declaration breaks a requirement) depended on seats | 101.4, 508.1d | `Game::opponents` lists them in APNAP order | `tests/cr/r101_004_opponents_in_apnap_order.rs` |
 | seat | Choices made at random ("target opponent chosen at random", random picks among objects) shuffled candidates listed in seat order | 101.4 | `Game::sort_apnap` before shuffling | same file |
+| seat | A target reselected at random (Grip of Chaos: "reselect its target at random") was drawn from the candidates in seat order; found in games with decks of the cards of cards7-history | 101.4 | `Game::sort_apnap` before drawing (`target_rules::reselect_at_random`) | same file (`a_target_reselected_at_random_is_drawn_in_turn_order_not_seats`) |
 | seat | Targets that must go together ("two target cards from an opponent's graveyard") were replaced, when they didn't, by the first group among the candidates in seat order | 101.4, 601.2c | candidates in APNAP order for the replacement group; since Dec 23 the targets chosen that fit are kept and the player chooses the rest (register `together-targets-replaced-by-the-first-group`) | same file |
 | seat | A choice of objects that must go together and isn't a target (Jötun Grunt's cumulative upkeep: "two cards from a single graveyard"; Night Soil's activation cost) answered with objects that don't was replaced, when the objects that went together were too few, by the first group among the candidates in seat order | 702.24a, 601.2h, 101.4 | the chosen objects that can be part of a group are kept and the player chooses the rest among those that complete it (`target_groups::fit_together`; register `together-choice-completed-by-the-player`) | `tests/cr/r702_024a_cards_from_a_single_graveyard_completed_by_the_player.rs`; `tests/properties/seat_symmetry.rs` (`cards_from_a_single_graveyard_are_completed_whatever_the_seats`) |
 | seat | When several players lost at once, only the first in seat order had their objects leave the game (for the next ones the game was already over) | 104.4a, 800.4a | players losing together leave together, once all have lost (`Game::finish_leaving`) | `tests/cr/r800_004a_players_leaving_together.rs` |
@@ -518,6 +529,8 @@ Each was fixed, with a regression test citing the rules:
 | copies (dynamic) | Cards exiled by instructions other than "exile" (a search, a dig) were exiled with link 0: a copy of Parallel Thoughts couldn't draw from its pile, a copy of The Creation of Avacyn couldn't turn its card face up | 607.2a | every instruction sets the link its moves use (`Game::exec`) | same file |
 | copies (dynamic) | The abilities a keyword stands for had link 0 even when the keyword had another: a copy of Smuggler's Buggy couldn't cast the card hideaway exiled | 707.7, 607.2a, 702.75a | derived abilities take the keyword's link (`keyword_impls::derived_by_keyword`) | same file |
 | copies (dynamic) | Only the ante card itself, not a copy of it, could add a card to the ante zone | 407.3, 707.2 | the object's characteristics count, not only its card | same file |
+| copies (resolved, 11) | The token that a copy of a creature spell with offspring became made no 1/1 token of its own, though the offspring cost had been paid for the original: a copy isn't cast, and the keyword asked for a spell that was | 707.10, 707.10f, 702.175a | the keyword asks only whether the cost was paid (`kw/offspring.rs`) | `tests/cr/r707_010_what_a_copy_of_a_spell_is.rs` |
+| copies (resolved, 11) | A copy of a compleated planeswalker's spell became a token with all its loyalty, though life had been paid for a Phyrexian mana symbol of the original | 707.10, 702.150a; register `a-copy-of-a-compleated-spell-has-the-choice-to-pay-life` (provisional) | the choice to pay life is copied (`kw/compleated.rs`) | `tests/keywords/k702_150_compleated.rs` |
 | payment | The payer didn't count the damage pain lands deal before Phyrexian life is paid, so it missed payments that needed a pain land's painless mana | 601.2g–h, 107.4f, 119.4 | `ManaSource::damage`, counted against the life left for symbols; damage sources are used last | `tests/cr/r601_002h_pain_damage_before_phyrexian_life.rs` |
 | damage | A trampler's lethal damage counted only the damage of creatures assigning before it: two tramplers in a band blocked by one creature couldn't share the lethal damage; nor could two attackers with trample over planeswalkers share the planeswalker's loyalty | 702.19b–c, 510.1e | each assignment is checked counting what the later attackers could assign, then the total; an illegal total is assigned again | `tests/keywords/k702_019_trample_counts_damage_assigned_after_it.rs` |
 | hidden | The cards of Attraction, planar and scheme decks kept the ids they were made with, in the deck's order, after the decks were shuffled: the order of the ids in the command zone told which card was where | 400.2, 406.3, 103.3a, 718.2 | the cards become new objects in their shuffled order (`zones::renumber_shuffled_deck`) | `crates/mtg-api/tests/hidden_information.rs` |
@@ -583,6 +596,7 @@ Each was fixed, with a regression test citing the rules:
 | payment (14), the review after the merge, on random boards | Petalmane Baku's "{1}, Remove X ki counters from this creature: Add X mana of any one color." was planned only once for a payment: a {R}{R}{B} spell wasn't offered with three counters and two Wastes. Probing the planner's other limits: Phyrexian Obliterator ({B}{B}{B}{B}) wasn't offered with four Forests and Orochi Leafcaller ("{G}: Add one mana of any color."), as no mana ability that costs mana was planned more than three times; nor a {W}{R}{G} spell with Sand Silos' six storage counters and Prismite ("{2}: Add one mana of any color."), as no more mana was planned than the spell and two such costs take. Of two Jack-o'-Lanterns in a graveyard, only the one that Cryptex's evidence takes was tried | 107.3k, 118.3, 601.2g, 602.2b, 605.3a, 701.59a | such an ability is planned as often as the cost takes mana (up to eight times), with X as far as its counters go, and as much mana as all the costs take; and two are alike only if the same costs could take both (`mana_abilities/filters.rs`, `filters_again`, `more_for_costs`, `Outline`) |
 | actions (9), the review after the merge: a fault of the check | "No legal target there" explained why a spell couldn't be cast with targets it doesn't need: those of a permanent spell's abilities, and ones that may be none ("up to one target creature") | 115.1a, 115.1d, 115.6, 601.2c | only the targets the spell itself must have count (`exact.rs`, `targeting_now`, `target_optional`) | `exact.rs`, `the_targets_a_spell_needs_are_read_from_its_text` |
 | actions (9), the runs after the merge: a fault of the check | A spell with assist that only another player's help pays for (Out of Bounds in a game of four players) was reported as unpayable: such help was tried at random only | 702.132a | it's tried with the player who has the most mana paying what they can, as the protocol's options are (`exact.rs`, `take`) | `exact.rs`, `a_spell_with_assist_is_tried_with_another_players_help` |
+| actions (9), the review of cards7-history, on decks of its cards: a fault of the check | A spell that only another player's help pays for was reported as unpayable when a permanent gives it the assist (Yume, Chronicler of Valor; All Good Things... with four lands), since only the card itself was looked at | 702.132a | that help is tried whenever a permanent's text speaks of assist too | `mtg-api/src/exact.rs` (`a_spell_given_assist_is_tried_with_another_players_help`) |
 | actions (9), the runs after the merge: a fault of the check | Of "Activate only during your turn, before attackers are declared" only the first half was read: Wu Longbowman's ability was reported as missing after combat | 506.8a, 506.8d, 506.8g, 602.5b | the first declare attackers step of the turn, or what comes after it, is a reason (`exact.rs`) | `exact.rs`, `an_ability_for_before_attackers_are_declared_isnt_missed_after_that` |
 | actions (9), the every-card runs after the merge | Mana abilities were counted though a part of their cost can't happen: with Quark, Humble Proprietor ("You can't sacrifice Treasure tokens.") what only Treasures could pay for was offered (Bubbling Cauldron's "{1}, {T}, Sacrifice a creature"), and what only Wall of Roots could pay for with Solemnity ("Counters can't be put on artifacts, creatures, enchantments, or lands."), and then it couldn't be paid for | 101.2, 118.3, 601.2g, 601.2h, 602.2b, 605.3a, 614.17b, 701.21a | those parts of a mana ability's cost are judged as when it's paid (`mana_abilities.rs`, `sources_inner`) | `tests/cr/property_tests_3_payments.rs` |
 | actions (9), the final runs after the merge | The mana a delayed triggered ability adds as a land is tapped for mana wasn't counted: with two Chaos Moons' "until end of turn, ... whenever a player taps a Mountain for mana, that player adds an additional {R}" one Mountain pays for Hardened Berserker ({2}{R}), which wasn't offered; nor were spells High Tide's {U} pays for. The same for planes (Eloren Wilds) and vanguard cards (Sisay), and for abilities that trigger additional times (Forsaken Monument with Echoes of Eternity) | 106.12a, 113.6p, 601.2g, 603.2d, 603.7, 605.1b, 605.4a | all triggered mana abilities that can trigger are counted, as many times as they trigger (`mana_abilities.rs`, `mana_triggers`) | `tests/cr/property_tests_3_payments.rs`; property 14's boards have such mana now |
@@ -602,6 +616,9 @@ Each was fixed, with a regression test citing the rules:
 | payment (14), the review of the merge with engine-fixes-dec24-2, on random boards | By default a creature was tapped to harmonize a spell for nothing, where its total cost has no generic mana to take off (Lightning Bolt, given harmonize) | 601.2f, 702.180a | none is tapped by default if the total cost stays as it is (`kw/chosen_permanent.rs`, `picks_for`) | `tests/cr/property_tests_3_merge.rs` |
 | actions (9), the runs after the merge with engine-fixes-dec24-2: a fault of the check | An Aura spell that "can't choose an untapped permanent" (Dream Leash) was reported as castable with only untapped permanents there | 601.2c, 303.4a | the check reads that sentence as part of what the Aura may target | `an_aura_spell_that_needs_a_tapped_permanent_isnt_missed_without_one` (mtg-api) |
 | actions (9), the review of the merge with engine-fixes-dec24-2 | A spell that may be cast as though it had flash "if it targets a commander" (Timely Ward) or "a permanent you control" (Flash Photography) was offered at instant speed with no such target that would be legal, and the cast was reversed | 601.2e, 601.3, 601.3b | beginning it that way takes a target of that kind that's legal now or once the card has left its zone (`spell_costs::could_be_proposed_with`) | `flash_for_a_target_is_offered_only_where_there_is_such_a_target`, `flash_for_a_permanent_you_control_is_offered_only_with_one_that_can_be_a_target`, `flash_for_a_target_counts_one_that_may_be_a_target_once_the_card_has_left_its_zone` |
+| actions (9), the review of deep-review-dec25-2, on random decks of cards with permissions to cast: a fault of the check | An Aura cast with disturb (Katilda, Dawnhart Martyr) that has no creature to enchant, as the only one there had protection from white, was reported as unexplained: the check read the front face's text | 303.4a, 601.2c, 702.16b, 702.146a | the back face's characteristics are read (`exact.rs`, `candidates`) | `exact.rs`, `an_aura_spell_cast_with_disturb_isnt_missed_without_a_creature_to_enchant` |
+| actions (9), the review of deep-review-dec25-2: a fault of the check | A face-down Exit Specialist that can't be turned face up under Humility, as it would have no disguise ability face up, was reported as unexplained | 116.2b, 702.37e, 702.168d | something that takes abilities is a possible reason (`exact.rs`) | `exact.rs`, `a_creature_that_loses_its_disguise_isnt_missed_as_one_to_turn_face_up` |
+| actions (9), the review of deep-review-dec25-2: a fault of the check | Flash Photography ("as though it had flash if it targets a permanent you control"), with a few permanents of its player's among about thirty, was reported as offered though it can't be cast: none of the tries chose one of those few | 601.2c, 601.3b | what's offered and none of the tries completed is tried with each candidate as its first target, as the protocol does (`legal.rs`, `can_take`) | `exact.rs`, `a_spell_that_only_one_of_many_targets_lets_be_cast_isnt_reported_as_impossible` |
 
 Not bugs in the rules, but found and handled by the properties:
 
@@ -686,6 +703,10 @@ Not bugs in the rules, but found and handled by the properties:
   of `--random-decks`, never pays an optional additional cost (kicker, buyback) that the
   spell can do without: kicked spells come from properties 1–4's agent, the every-card
   sweep's (also with `--exact`), property 11 and the tests.
+* **Numbers asked for.** `RandomAgent` also leaves every `Decision::ChooseNumber` to the
+  default, so in its games no other player pays anything for a spell with assist (CR 702.132a)
+  and Yume, Chronicler of Valor's "if another player spent mana to cast it" is never true:
+  that comes from properties 1–4's agent, the every-card sweep's and the tests.
 * **Combat damage** covers two players, blockers blocking several attackers only through
   bands, no "bands with other", no damage prevention or redirection, and no "assigns
   combat damage as though it weren't blocked".
@@ -764,6 +785,8 @@ those after it was merged in again, with engine-fixes-dec24-2 (Dec 26).
 | 14 | the review of that merge, with that corrected: the same boards again, and 200,000 more (seed 12500), 76,588 payable | nothing |
 | 9, 10 | the review of that merge: 60 games (seed 1200): 8,361 decisions, 453,940 things tried, 36,394 listed, of which the default choices completed 36,293; 657,390 objects recomputed | Timely Ward offered at instant speed with no commander to target (in the table, fixed); no layer difference |
 | 14 | the review of that merge, on boards of its own with what the others leave out (mana abilities that cost mana, energy, counters, permanents or cards; convoke, improvise, delve, harmonize and assist; costs with other parts), each spell judged by trying every payment: 55,000 boards of the final code, 29,351 payable | the default X one too small on two of them, with more than five permanents to tap for it (a limit in the register, `default-numbers`). What such boards had found before is in the table |
+| 9, 10 | the review of deep-review-dec25-2 (Dec 31), decks drawn from the 677 cards that permit casting, change what cards elsewhere are, or are cast in ways of their own (`--random-pool`): 80 games (seed 4): 11,407 decisions, 637,528 things tried, 50,537 listed, of which the default choices completed 50,511; 1,584,112 objects recomputed. Before that about 79 games (seed 3), stopped | with seed 4 two faults of the check, with seed 3 two (one of them the same) and the known gap about web-slinging with convoke (docs/agents/engine-gaps.md); no layer difference |
+| 11 | the review of rulings-notes-4 (Jan 1), permanent spells and every way to cast a card now included: every card, 60,726 abilities and 189,563 spells copied and resolved (1,844 left out), 13 minutes | the offspring and compleated bugs (in the table above), and nothing with them fixed |
 
 The reasons why things weren't listed in the every-card run, most frequent first: another
 player's ability (904,936), not at sorcery speed (670,277), its permanent is tapped (363,414),

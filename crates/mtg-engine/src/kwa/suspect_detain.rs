@@ -37,15 +37,18 @@ fn suspected_mods() -> Vec<Modification> {
     ]
 }
 
+/// Whether `obj` can become suspected: a phased-out creature can't be affected (CR 702.26b), a
+/// suspected one can't become suspected again (CR 701.60d), nor one that "can't become suspected".
+pub(crate) fn can_suspect(g: &Game, obj: ObjectId) -> bool {
+    on_battlefield(g, obj)
+        && !g.obj(obj).suspected
+        && !crate::kw::phasing::is_phased_out(g, obj)
+        && !crate::prohibitions::object_cant(g, obj, crate::ability::ObjectAction::Suspected)
+}
+
 /// Suspects `obj` (CR 701.60a, 701.60d). Returns true if it became suspected.
 pub fn suspect(g: &mut Game, obj: ObjectId) -> bool {
-    // A phased-out creature can't be affected (CR 702.26b).
-    if !on_battlefield(g, obj) || g.obj(obj).suspected || crate::kw::phasing::is_phased_out(g, obj)
-    {
-        return false;
-    }
-    // "can't become suspected".
-    if crate::prohibitions::object_cant(g, obj, crate::ability::ObjectAction::Suspected) {
+    if !can_suspect(g, obj) {
         return false;
     }
     g.objects[obj.0 as usize].suspected = true;

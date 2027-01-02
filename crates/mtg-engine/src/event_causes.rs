@@ -7,9 +7,11 @@
 //!   action has put them (a Saga's lore counter, CR 715.3c), or, for counters a permanent
 //!   enters with, the player the effect names (tribute's chosen opponent, CR 702.104a) or
 //!   else the permanent's controller. Only counters put by the effect of a spell or
-//!   ability are put "by an effect" (CR 609.1): not counters put as a cost ("those
-//!   counters are put on as a cost, not as an effect"), as the result of damage, or by a
-//!   turn-based or special action ([`CounterPut`], [`CounterOrigin`]).
+//!   ability are put "by an effect" (CR 609.1): not counters put as the cost of a spell or an
+//!   activated ability ("those counters are put on as a cost, not as an effect"), as the
+//!   result of damage, or by a turn-based or special action ([`CounterPut`],
+//!   [`CounterOrigin`]). A cost that a resolving spell or ability asks for is part of its
+//!   effect ([`Ctx::cost_is_part_of_an_effect`]).
 //! * Destroying (CR 701.8) and countering (CR 701.6): the spell or ability whose effect
 //!   did it, and its controller ([`Cause`]). A permanent destroyed by a state-based action
 //!   (lethal damage, CR 704.5g–h) has no cause. A replacement effect's modified event is
@@ -74,10 +76,21 @@ impl Cause {
 pub struct Performing {
     /// The spell or ability on the stack; `None` for a mana ability.
     pub obj: Option<ObjectId>,
-    /// Its controller.
-    pub by: PlayerId,
+    /// Its controller; `None` for the game rules ([`Performing::RULES`]).
+    pub by: Option<PlayerId>,
     /// Its cost is being paid; unset while a mana ability resolves.
     pub paying: bool,
+}
+
+impl Performing {
+    /// The game rules, while a spell or ability resolves: the life a player loses because
+    /// they were dealt damage (CR 120.3a) isn't lost because of the source of that damage, nor
+    /// of the spell or ability that had it dealt (release note on Sahir, Visitor in Darkness).
+    pub const RULES: Performing = Performing {
+        obj: None,
+        by: None,
+        paying: false,
+    };
 }
 
 /// What is [`Performing`] events now, and which of the events not yet checked for triggers
@@ -152,7 +165,7 @@ impl Game {
         if let Some(p) = self.performing.now {
             return Some(Cause {
                 obj: p.obj,
-                by: Some(p.by),
+                by: p.by,
             });
         }
         self.resolving.map(|r| Cause::of_source(self, Some(r)))
@@ -226,12 +239,16 @@ impl CounterPut {
         }
     }
 
-    /// Counters `p` puts to pay a cost of `source` (CR 118, 602.2b).
-    pub fn cost(p: PlayerId, source: Option<ObjectId>) -> CounterPut {
+    /// Counters `p` puts to pay a cost of `source` in the context `ctx` (CR 118, 602.2b): by an
+    /// effect only if the cost is part of one.
+    pub fn cost(p: PlayerId, source: Option<ObjectId>, ctx: &Ctx) -> CounterPut {
         CounterPut {
             source,
             by: Some(p),
-            origin: CounterOrigin::Cost,
+            origin: match ctx.cost_is_part_of_an_effect() {
+                true => CounterOrigin::Effect,
+                false => CounterOrigin::Cost,
+            },
         }
     }
 
@@ -400,6 +417,15 @@ pub fn recipient(i: &EventInfo) -> Option<Entity> {
     i.object
         .map(Entity::Object)
         .or(i.recipient.or(i.player).map(Entity::Player))
+}
+
+/// The recipient of each damage event of a batch `trigger` matched; none for other events.
+pub fn damaged(trigger: &TriggerCond, events: &[EventInfo]) -> Vec<Entity> {
+    if !matches!(trigger, TriggerCond::DealsDamage { .. }) {
+        return vec![];
+    }
+    let each: Option<Vec<Entity>> = events.iter().map(recipient).collect();
+    each.unwrap_or_default()
 }
 
 /// The counters a batch of events put, of every kind: those one "one or more counters"

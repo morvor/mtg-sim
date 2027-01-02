@@ -66,7 +66,7 @@ impl Renderer<'_> {
 
     /// A player-performed action: (who, verb phrase in base form, whether "you" stays as
     /// the subject when it's the controller, e.g. "you gain 3 life").
-    fn actor_vp(&mut self, e: &Effect) -> Option<(PlayerRef, String, bool)> {
+    pub(super) fn actor_vp(&mut self, e: &Effect) -> Option<(PlayerRef, String, bool)> {
         Some(match e {
             Effect::Draw { who, n } => {
                 let (c, w) = self.counted(n, "card");
@@ -525,6 +525,8 @@ impl Renderer<'_> {
         self.new_clause();
         if let Some(s) = (self.one_off_effect(e))
             .or_else(|| self.trek_effect(e))
+            .or_else(|| self.cast_if_the_spell_is(e))
+            .or_else(|| self.history7_effect(e))
             .or_else(|| self.enters_with_by_type(e))
         {
             return s;
@@ -3505,11 +3507,18 @@ impl Renderer<'_> {
                     && v.iter().any(|x| matches!(x, Filter::Commander))
                     && v.iter().any(|x| matches!(x, Filter::OwnedBy(PlayerRel::You)))
                     && v.iter().any(|x| matches!(x, Filter::Spell)));
-                let f = self.noun_det(spell_filter, Det::A);
+                // "To cast an Aura spell this turn" (`kw/history_7.rs`).
+                let (spell_filter, this_turn) = super::history_7::this_turn_only(spell_filter);
+                let f = self.noun_det(&spell_filter, Det::A);
                 let f = if f.contains("spell") {
                     f
                 } else {
                     format!("{f} spell")
+                };
+                let f = if this_turn {
+                    format!("{f} this turn")
+                } else {
+                    f
                 };
                 // "that spell can't be countered" (Boseiju, Who Shelters All).
                 let uncounterable = matches!(&body.effect, Effect::Modify {
@@ -5621,11 +5630,13 @@ impl Renderer<'_> {
                 .seq_per_owner(&v[i..])
                 .or_else(|| self.seq_rest_not_cast(v, i))
                 .or_else(|| self.rest_after_cast(v, i))
+                .or_else(|| self.if_that_card_isnt_cast(&v[i..]))
                 .or_else(|| self.same_name_search(v, i))
                 .or_else(|| self.named_seq(v, i))
                 .or_else(|| self.pairs_seq(v, i))
                 .or_else(|| self.cards7_seq(v, i))
                 .or_else(|| self.libraries7_seq(v, i))
+                .or_else(|| self.history7_seq(v, i))
                 .or_else(|| self.combat7_seq(&v[i..]))
             {
                 parts.push(s);
@@ -7936,11 +7947,11 @@ impl Renderer<'_> {
         }
         // "Return her to the battlefield under her owner's control with a +1/+1 counter on
         // her."
-        let d = match what {
-            Sel::This => d
-                .replace("under its owner's control", "under ~it's owner's control")
-                .replace(" on it", " on ~it"),
-            _ => d,
+        let d = if is_itself(what) {
+            d.replace("under its owner's control", "under ~it's owner's control")
+                .replace(" on it", " on ~it")
+        } else {
+            d
         };
         // Cards "return" what comes back from a graveyard, exile, or the battlefield,
         // and "put" what comes from a hand or library.
@@ -11252,18 +11263,30 @@ fn mandatory_choice(e: &Effect) -> bool {
     }
 }
 
+/// Whether an instruction's object is this one: `~`, or the object it became where the
+/// instruction looks for it ("return ~ from your graveyard").
+fn is_itself(what: &Sel) -> bool {
+    match what {
+        Sel::This => true,
+        Sel::All(Filter::And(f)) => f.iter().any(|x| {
+            matches!(x, Filter::Custom(n) if n == crate::kw::hand_graveyard_actions::SOURCE_OR_NEXT)
+        }),
+        _ => false,
+    }
+}
+
 /// Whether the object the last instruction moved or put counters on (`vars::IT`) is this one
 /// ("exile ~, then return it to the battlefield"); `None` if none of them did that.
 fn moved_itself(done: &[Effect]) -> Option<bool> {
     done.iter().rev().find_map(|e| match e {
         Effect::Exile { what, .. } | Effect::Move { what, .. } => match what {
             Sel::Var(v) if *v == vars::IT => None,
-            other => Some(matches!(other, Sel::This)),
+            other => Some(is_itself(other)),
         },
         // (The counters' object is "it" too: "put a +1/+1 counter on him. When you do, ...".)
         Effect::AddCounters { what, .. } => match what {
             Sel::Var(v) if *v == vars::IT => None,
-            other => Some(matches!(other, Sel::This)),
+            other => Some(is_itself(other)),
         },
         // What these do doesn't change which object that is.
         Effect::Modify { .. }

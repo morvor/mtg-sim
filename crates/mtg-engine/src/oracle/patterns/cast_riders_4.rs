@@ -19,7 +19,7 @@ fn ends_casting(e: &Effect) -> bool {
     match e {
         Effect::CastCard { .. } => true,
         Effect::WithPlayTerms { effect, .. } => ends_casting(effect),
-        // "... if it's a spell with mana value less than ..." (not cast otherwise).
+        // "If its mana value is odd, you may cast it ..." (not cast otherwise).
         Effect::If {
             then, otherwise, ..
         } => matches!(**otherwise, Effect::Noop) && ends_casting(then),
@@ -87,15 +87,21 @@ fn f_when_you_cast_that_spell(l: &str, prev: &mut Effect, b: &mut Builder) -> bo
     true
 }
 
-/// "If you don't cast it this way, you may cast it this turn." (Rashmi and Ragavan): after
-/// "you may cast it", "if you don't" (whether the spell was cast as the effect resolved).
+/// "If you don't cast it this way, you may cast it this turn." (Rashmi and Ragavan), "If you
+/// don't cast that card this way, put it into your hand." (Solstice Revelations): after "you
+/// may cast it", "if you don't" (whether the spell was cast as the effect resolved).
 fn f_if_you_dont_cast_it_this_way(l: &str, prev: &mut Effect, b: &mut Builder) -> bool {
     let l = end(l).trim();
-    let reworded = if let Some(r) = l.strip_prefix("if you don't cast it this way, ") {
-        format!("if you don't, {r}")
-    } else {
+    let Some(r) = [
+        "if you don't cast it this way, ",
+        "if you don't cast that card this way, ",
+        "if you don't cast it, ",
+    ]
+    .iter()
+    .find_map(|p| l.strip_prefix(p)) else {
         return false;
     };
+    let reworded = format!("if you don't, {r}");
     if !ends_casting(prev) {
         return false;
     }

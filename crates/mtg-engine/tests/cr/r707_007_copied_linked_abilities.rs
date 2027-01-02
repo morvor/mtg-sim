@@ -227,8 +227,9 @@ fn a_copy_of_a_siege_has_the_ability_chosen_for_it() {
     }
 }
 
-/// What the static abilities of copies say of the player, number, creature type, color or permanent
-/// chosen as they entered. Nothing was chosen for the permanents copied.
+/// What the static abilities of copies say of the player, creature type or permanent chosen as they
+/// entered. Nothing was chosen for the permanents copied. (Numbers, colors and card names:
+/// `rulings/wizards_full_text_and_kept_abilities.rs`.)
 #[test]
 fn a_copys_rules_go_by_the_choice_made_for_it() {
     cr!("707.7", "607.2d", "614.12a");
@@ -241,7 +242,6 @@ fn a_copys_rules_go_by_the_choice_made_for_it() {
         t.settle();
         t
     };
-    let option = |i| (DecisionKind::Option, Answer::Index(i));
 
     // Cursed Rack: "The chosen player's maximum hand size is four."
     let p2 = Answer::Entities(vec![Entity::Player(P2)]);
@@ -256,37 +256,15 @@ fn a_copys_rules_go_by_the_choice_made_for_it() {
     let most = [P0, P1, P2].map(|p| t.g.player(p).max_hand_size);
     assert_eq!(most, [Some(7), Some(7), Some(4)]);
 
-    // Sanctum Prelate: "Noncreature spells with mana value equal to the chosen number can't be
-    // cast."
-    let one = Answer::Number(1);
-    let mut t = copying(2, "Clone", "Sanctum Prelate", DecisionKind::Number, one);
-    let (shock, spear) = (t.hand(P0, "Shock"), t.hand(P0, "Searing Spear"));
-    t.lands(P0, "Mountain", 2);
-    assert!(!can_cast(&mut t, P0, shock));
-    assert!(can_cast(&mut t, P0, spear));
-
     // Urza's Incubator: "Creature spells of the chosen type cost {2} less to cast."
     let types = &mtg_engine::types::subtype_lists().creature;
-    let (kind, elf) = option(types.iter().position(|s| s == "Elf").unwrap());
-    let mut t = copying(2, "Sculpting Steel", "Urza's Incubator", kind, elf);
+    let elf = Answer::Index(types.iter().position(|s| s == "Elf").unwrap());
+    let option = DecisionKind::Option;
+    let mut t = copying(2, "Sculpting Steel", "Urza's Incubator", option, elf);
     let (visionary, bears) = (t.hand(P0, "Elvish Visionary"), t.hand(P0, "Grizzly Bears"));
     t.lands(P0, "Forest", 1);
     assert!(can_cast(&mut t, P0, visionary));
     assert!(!can_cast(&mut t, P0, bears));
-
-    // Teferi's Moat: "Creatures of the chosen color without flying can't attack you."
-    let red = (mtg_engine::types::Color::ALL.iter()).position(|c| c.word() == "red");
-    let (kind, red) = option(red.unwrap());
-    let mut t = copying(2, "Copy Enchantment", "Teferi's Moat", kind, red);
-    let (giant, bears) = (
-        t.battlefield(P1, "Hill Giant"),
-        t.battlefield(P1, "Grizzly Bears"),
-    );
-    t.advance_to(P1, Step::BeginningOfCombat);
-    let options = combat::attack_options(&t.g);
-    let can_attack = |id| (options.iter()).any(|(c, whom)| *c == id && !whom.is_empty());
-    assert!(!can_attack(giant));
-    assert!(can_attack(bears));
 
     // Scheming Fence: "As this creature enters, you may choose a nonland permanent." and
     // "Activated abilities of the chosen permanent can't be activated."

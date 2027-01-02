@@ -754,6 +754,7 @@ fn playing_a_land_triggers_but_putting_one_onto_the_battlefield_doesnt() {
         "Horn of Greed",
         "Playing a land will trigger it, but putting a land onto the battlefield as part of an effect will not."
     );
+    release_note!("Horn of Greed", "6de90f96");
     ruling!(
         "Burgeoning",
         "Playing a land will trigger it, but putting a land onto the battlefield as part of an effect will not."

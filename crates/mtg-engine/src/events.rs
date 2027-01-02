@@ -92,11 +92,12 @@ pub struct CounterShare {
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum CounterOrigin {
     /// The effect of a spell or ability (CR 609.1), including the counters a permanent
-    /// enters with (CR 122.6, 614.1c).
+    /// enters with (CR 122.6, 614.1c) and those that pay a cost a resolving spell or ability
+    /// asks for ([`crate::eval::Ctx::cost_is_part_of_an_effect`]).
     #[default]
     Effect,
-    /// Paying a cost (CR 118, 602.2b): "those counters are put on as a cost, not as an
-    /// effect".
+    /// Paying the cost of a spell, an activated ability or a special action (CR 118, 602.2b):
+    /// "those counters are put on as a cost, not as an effect".
     Cost,
     /// The result of damage dealt by a source with wither or infect, or of combat damage
     /// dealt by a creature with toxic (CR 120.3b, 120.3d, 702.80a, 702.90b–c, 702.164c).
@@ -341,6 +342,9 @@ pub enum Event {
         /// The value of X chosen for the cycling ability's cost, if it has an X, which
         /// abilities that trigger on the cycling refer to (CR 107.3e).
         x: Option<i32>,
+        /// The cycling ability on the stack.
+        #[serde(default)]
+        ability: Option<ObjectId>,
     },
     TurnedFaceUp {
         obj: ObjectId,
@@ -457,9 +461,10 @@ pub enum Event {
         spell: ObjectId,
         player: PlayerId,
     },
-    /// An activated mana ability of `obj` resolved and added `mana` to `player`'s mana pool
-    /// (CR 605.1b: "Whenever a land's ability causes you to add one or more mana ...").
-    ManaAbilityAdded {
+    /// An ability of `obj`, an activated mana ability or one that used the stack, resolved and
+    /// added `mana` to `player`'s mana pool (CR 605.1b: "Whenever a land's ability causes you
+    /// to add one or more mana ..."). Not emitted for triggered mana abilities.
+    AbilityAddedMana {
         obj: ObjectId,
         player: PlayerId,
         mana: Vec<crate::mana::ManaType>,

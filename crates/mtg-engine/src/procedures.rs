@@ -169,6 +169,16 @@ impl Procedure {
         matches!(self, Procedure::EnterAsCopyOfOneExiled { .. })
     }
 
+    /// Whether the procedure only chooses who performs an instruction, or what it's performed
+    /// for, again and again: each is an action of its own (`trigger_timing::is_sequencing`).
+    /// The others that have steps call [`Game::sequential_step`] between them.
+    pub fn is_sequence(&self) -> bool {
+        matches!(
+            self,
+            Procedure::DifferentPlayers(_) | Procedure::CastOneOfEachPlayers { .. }
+        )
+    }
+
     /// The zone the cards the procedure leaves as `vars::IT` were moved to ("the exiled
     /// cards"), if it leaves any.
     pub fn moved_cards(&self) -> Option<ZoneKind> {
@@ -204,6 +214,7 @@ pub fn perform(g: &mut Game, p: &Procedure, ctx: &mut Ctx) {
         Procedure::CreateThenFightDifferent { create, prey } => {
             let prey = g.eval_sel(&Sel::All(prey.clone()), ctx);
             g.exec(create, ctx);
+            g.sequential_step();
             fight_different(g, &Sel::Var(vars::CREATED), prey, ctx)
         }
         Procedure::ExileTopThenDamageEach => exile_top_then_damage_each(g, ctx),
@@ -338,6 +349,7 @@ fn tap_to_save(g: &mut Game, tap: &Filter, per: u32, save: &Filter, ctx: &mut Ct
         .into_iter()
         .map(|(p, cs)| (p, cs.into_iter().filter(|c| g.tap(*c)).count() as u32))
         .collect();
+    g.sequential_step();
     let mut saved: Vec<ObjectId> = Vec::new();
     for (p, tapped) in quotas {
         if tapped == 0 {
@@ -496,6 +508,7 @@ fn doubling_coin_flips(g: &mut Game, opponent: &PlayerRef, stake: u32, ctx: &mut
     let mut stake = stake.max(1);
     loop {
         crate::dice::flip(g, &CoinFlip::new(), ctx);
+        g.sequential_step();
         let won = ctx.nums.get(&crate::dice::WINS).copied().unwrap_or(0) > 0;
         let decider = if won {
             g.gain_life(you, stake);
@@ -1071,10 +1084,12 @@ fn exile_top_then_damage_each(g: &mut Game, ctx: &mut Ctx) {
             continue;
         };
         exiled.push(Entity::Object(card));
+        g.sequential_step();
         let mv = g.mana_value_of(card);
         if let Some(src) = ctx.source {
             if mv > 0 {
                 g.deal_damage(src, next, mv, false);
+                g.sequential_step();
             }
         }
     }
@@ -1314,11 +1329,20 @@ fn enter_as_copy_of_one_exiled(g: &mut Game, what: &Filter, counter: &CounterKin
         .filter(|c| exiled.contains(c))
         .unwrap_or(exiled[0]);
     let other = exiled.into_iter().find(|c| *c != copy).unwrap_or(copy);
-    let power = g.obj(other).power().max(0) as u32;
+    let power = g.obj(other).power();
+    // The counters go with the copy effect, as an exception's do: a copy effect applied after it
+    // undoes them (CR 707.9e; register `enters-with-if-it-copied-lost-to-a-later-copy-effect`).
+    let counters = crate::copy_rules::CopyExtra {
+        ctx: Ctx::new(ctx.source, you),
+        only_if: None,
+        mods: vec![],
+        effect: Effect::EnterWithCounters {
+            kind: counter.clone(),
+            n: Value::Const(power),
+        },
+    };
     if let Some(em) = ctx.entering.as_mut() {
         em.copy_of = Some(copy);
-        if power > 0 {
-            em.counters.push((counter.clone(), power));
-        }
+        em.copy_extras.push(counters);
     }
 }

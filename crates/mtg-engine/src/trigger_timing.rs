@@ -31,12 +31,12 @@
 //! changes it ([`Game::momentary_state`]).
 //!
 //! An atomic action that itself consists of steps the rules perform one after another
-//! (amass: create an Army, then put counters on it, CR 701.47a) calls
-//! [`Game::sequential_step`] between them. Conversely, code that performs several
+//! (amass: create an Army, then put counters on it, CR 701.47a; connive: draw, then discard,
+//! CR 701.50a) calls [`Game::sequential_step`] between them. Conversely, code that performs several
 //! instructions as one simultaneous event (each player doing something at the same time)
 //! runs them inside [`Game::atomically`], so that no trigger check happens between them.
 
-use crate::ability::{vars, Effect};
+use crate::ability::{vars, Effect, KeywordAction};
 use crate::game::Game;
 
 /// Bookkeeping for when trigger events are checked.
@@ -49,6 +49,10 @@ pub struct TriggerTiming {
     /// detected (by a triggered mana ability resolving right away, CR 605.4a) are checked
     /// once this check is done instead of in the middle of it.
     pub(crate) flushing: bool,
+    /// Set while triggers are detected for an event if nothing has happened since they were for
+    /// the event before it: every object is as it was (thousands of tokens entering at once are
+    /// as many events).
+    pub(crate) same_board: bool,
 }
 
 impl Clone for TriggerTiming {
@@ -60,6 +64,7 @@ impl Clone for TriggerTiming {
         TriggerTiming {
             atomic: self.atomic,
             flushing: false,
+            same_board: false,
         }
     }
 }
@@ -68,8 +73,14 @@ impl Clone for TriggerTiming {
 /// (CR 608.2c) rather than performing an action itself: the instructions inside it are
 /// separate actions, each checked for triggers when it's done.
 pub fn is_sequencing(e: &Effect) -> bool {
-    if let Effect::Seq(v) = e {
-        return !happens_together(v);
+    match e {
+        Effect::Seq(v) => return !happens_together(v),
+        // A villainous choice is between instructions, all of them performed for one player
+        // before the next faces it (CR 701.55a, 701.55d): the token one player chose to give
+        // entered while the next still had the creature they sacrifice.
+        Effect::KeywordActionEx(s) => return s.action == KeywordAction::VillainousChoice,
+        Effect::Procedure(p) => return p.is_sequence(),
+        _ => {}
     }
     matches!(
         e,
@@ -97,6 +108,11 @@ pub fn is_sequencing(e: &Effect) -> bool {
             // the battlefield ..., then exile them again": the returned creatures' enters
             // abilities trigger, Lae'zel's Acrobatics' rulings).
             | Effect::RollDice(_)
+            // A coin flip and what winning, losing, heads or tails does (CR 705.2): the flip is
+            // done before those instructions ("Flip a coin. If you win the flip, destroy all
+            // creatures with power 2 or less.": a creature with "whenever a player wins a coin
+            // flip" was still there when the flip was won).
+            | Effect::FlipCoins(_)
     )
 }
 
@@ -349,9 +365,10 @@ mod tests {
         let t = TriggerTiming {
             atomic: 2,
             flushing: true,
+            same_board: true,
         };
         let c = t.clone();
         assert_eq!(c.atomic, 2);
-        assert!(!c.flushing);
+        assert!(!c.flushing && !c.same_board);
     }
 }

@@ -15,6 +15,7 @@
 //! The global accessors ([`cards`], [`rulings`], [`comprehensive_rules`]) load lazily
 //! and cache for the lifetime of the process.
 
+pub mod card_votes;
 pub mod decisions;
 pub mod discrepancies;
 pub mod interpretations;

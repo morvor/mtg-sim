@@ -88,17 +88,10 @@ impl Game {
     /// chosen. The choice is made before other limits on untapping apply, which then
     /// combine with it.
     fn untap_only_chosen_types(&mut self, active: PlayerId, to_untap: &mut Vec<ObjectId>) {
-        let effects: Vec<(Option<ObjectId>, Vec<CardType>)> = self
-            .statics
-            .restrictions
-            .iter()
-            .map(|(s, _, r)| (Some(*s), r))
-            .chain(self.rule_effects.iter().map(|e| (e.source, &e.restriction)))
-            .filter_map(|(s, r)| match r {
-                Restriction::Custom(n) => Some((s, untap_only_types(n)?)),
-                _ => None,
-            })
-            .collect();
+        let effects: Vec<(Option<ObjectId>, Vec<CardType>)> =
+            crate::prohibitions::customs_on(self, &[active])
+                .filter_map(|(name, s, _)| Some((s, untap_only_types(name)?)))
+                .collect();
         for (source, types) in effects {
             let opts: Vec<String> = types.iter().map(|t| t.word().to_string()).collect();
             let i = self.ask_option(active, source, "Choose a type to untap", opts);

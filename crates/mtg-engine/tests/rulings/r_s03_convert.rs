@@ -283,6 +283,7 @@ fn more_than_meets_the_eye_is_an_alternative_cost_and_additional_costs_still_app
 #[test]
 fn a_copy_of_a_spell_cast_converted_has_the_back_face_characteristics() {
     cr!("707.10", "707.2", "702.78a", "111.13");
+    interp!("token-copy-with-its-back-face-up-has-its-front-faces-mana-value");
     ruling!(
         "Cyclonus, the Saboteur // Cyclonus, Cybertronian Fighter",
         "If you copy a permanent spell cast this way, the copy has the characteristics of the card's back face, even though it isn't itself a double-faced card."
@@ -313,6 +314,8 @@ fn a_copy_of_a_spell_cast_converted_has_the_back_face_characteristics() {
     assert_eq!(o.chars.name, FIGHTER);
     assert!(o.chars.has_subtype("Vehicle") && !o.is(CardType::Creature));
     assert_eq!((o.chars.power, o.chars.toughness), (Some(5), Some(5)));
+    // (Cyclonus, the Saboteur costs {2}{U}{B}.)
+    assert_eq!(t.g.mana_value_of(copy), 4);
     // It resolves into a token with those characteristics (a 5/5 flying Vehicle with
     // living metal: a creature during P0's turn).
     t.resolve();
@@ -323,6 +326,7 @@ fn a_copy_of_a_spell_cast_converted_has_the_back_face_characteristics() {
     assert!(o.chars.has_subtype("Vehicle"));
     assert!(o.chars.has_keyword(KeywordKind::LivingMetal));
     assert!(o.chars.has_keyword(KeywordKind::Flying));
+    assert_eq!(t.g.mana_value_of(token[0]), 4);
 }
 
 #[test]

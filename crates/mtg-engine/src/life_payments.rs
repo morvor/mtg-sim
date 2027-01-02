@@ -221,19 +221,35 @@ pub(crate) fn choose_first(
     amounts.iter().position(|n| Some(*n) == first).unwrap_or(0)
 }
 
-/// A way to pay a cost whose symbols are left to the automatic payment: its cost, in which mana
-/// pays for the symbols and the life for the others is a payment like others, and how many of
-/// those are Phyrexian symbols.
+/// A way to pay a cost whose symbols are left to the automatic payment.
 pub(crate) struct SymbolWay {
+    /// The cost, in which mana pays for some of the symbols, and the life for the others is a
+    /// payment like others.
     pub cost: Cost,
+    /// That life, and the life announced for other symbols that it's one payment with (if it's 0,
+    /// still a part of the cost).
+    pub life: u32,
+    pub announced: u32,
+    /// How many of those others are Phyrexian symbols.
     phyrexian: u32,
+}
+
+impl SymbolWay {
+    /// How the mana of its cost is spent.
+    pub fn spend(&self, spend: &SpendContext) -> SpendContext {
+        SpendContext {
+            life_settled: true,
+            life_permitted: spend.life_permitted || self.life > 2 * self.phyrexian,
+            ..spend.clone()
+        }
+    }
 }
 
 /// The ways to pay the symbols of `cost` that life can pay for (CR 107.4f; K'rrik, Son of
 /// Yawgmoth), the least life first, if the cost has another payment of life and it may matter in
 /// what order they're made, or one of life announced for other symbols of it
 /// ([`SpendContext::life_announced`]), which is the same payment. The mana of each is to be paid as
-/// [`settled`] says.
+/// [`SymbolWay::spend`] says.
 pub(crate) fn symbol_ways(
     g: &Game,
     p: PlayerId,
@@ -242,7 +258,13 @@ pub(crate) fn symbol_ways(
     ctx: &Ctx,
 ) -> Option<Vec<SymbolWay>> {
     let mana = cost.mana.as_ref()?;
-    let announced = spend.life_announced;
+    // (The life announced is the last payment of that amount written.)
+    let same = |v: &Value| v.as_const() == Some(spend.life_announced as i32);
+    let of_others = |part: &CostPart| matches!(part, CostPart::PayLife(v) if same(v));
+    let others = (spend.life_announced > 0)
+        .then(|| cost.parts.iter().rposition(of_others))
+        .flatten();
+    let announced = others.map_or(0, |_| spend.life_announced);
     let ordered = || !amounts(g, &cost.parts, ctx).is_empty() && changed(g, p);
     if spend.life_settled || announced == 0 && !ordered() {
         return None;
@@ -274,32 +296,25 @@ pub(crate) fn symbol_ways(
             ..mana.clone()
         });
         if paid > 0 {
-            // (One payment with the life announced for others, the last of that amount written.)
-            let same = |v: &Value| announced > 0 && v.as_const() == Some(announced as i32);
-            let of_others = |part: &CostPart| matches!(part, CostPart::PayLife(v) if same(v));
-            let others = cost.parts.iter().rposition(of_others);
-            let with = others.map_or(0, |i| {
+            if let Some(i) = others {
                 cost.parts.remove(i);
-                announced
-            });
-            let life = Value::c((with + paid) as i32);
+            }
+            let life = Value::c((announced + paid) as i32);
             cost.parts.push(CostPart::PayLife(life));
         }
-        SymbolWay { cost, phyrexian }
+        SymbolWay {
+            cost,
+            life: paid,
+            announced,
+            phyrexian,
+        }
     };
     Some(ways.into_iter().map(way).collect())
 }
 
-/// How the mana of a [`SymbolWay`]'s cost is spent.
-pub(crate) fn settled(spend: &SpendContext) -> SpendContext {
-    SpendContext {
-        life_settled: true,
-        ..spend.clone()
-    }
-}
-
 /// The way in which `p` pays `cost`, the total cost of `src`, if that's to be settled before any
-/// of it is paid ([`symbol_ways`]): with the least life for its symbols with which it can be paid.
+/// of it is paid ([`symbol_ways`]): one that costs no more than permanents tapped for mana, or the
+/// one they choose ([`crate::mana_abilities::life_for_symbols`]).
 pub(crate) fn settle_symbols(
     g: &mut Game,
     p: PlayerId,
@@ -309,13 +324,22 @@ pub(crate) fn settle_symbols(
     ctx: &Ctx,
 ) -> Option<(Cost, SpendContext)> {
     let mut ways = symbol_ways(g, p, cost, spend, ctx)?;
-    let spend = settled(spend);
-    let payable = |w: &SymbolWay| g.mana_payable(p, &w.cost, src, &spend, ctx);
-    // (If none is, paying with mana for all of them fails. Life for them wouldn't be a payment of
-    // its own beside the life announced for others.)
+    let chosen = if crate::kwa::bending::waterbends(cost) {
+        // (What's tapped for that isn't among what the payments cost: the least life that does.)
+        let payable = |w: &SymbolWay| g.mana_payable(p, &w.cost, src, &w.spend(spend), ctx);
+        ways.iter().position(payable)
+    } else {
+        let planned = g.ways_with_life(p, &ways, src, spend, ctx);
+        let (at, planned): (Vec<usize>, Vec<_>) = planned.into_iter().unzip();
+        let mana = cost.mana.as_ref()?;
+        let chosen = crate::mana_abilities::life_for_symbols::choose(g, p, mana, &planned);
+        chosen.map(|k| at[k])
+    };
+    // (If it can be paid in none, paying with mana for all of them fails. Life for them wouldn't be
+    // a payment of its own beside the life announced for others.)
     let none = (spend.life_announced > 0).then_some(0);
-    let way = ways.iter().position(payable).or(none)?;
-    let way = ways.swap_remove(way);
+    let way = ways.swap_remove(chosen.or(none)?);
+    let spend = way.spend(spend);
     // (As when it's paid with the mana, `mana_abilities::pay_mana`.)
     if let (true, Some(spell), true) = (spend.is_spell, spend.source, way.phyrexian > 0) {
         crate::kw::compleated::record_phyrexian_life(g, spell, way.phyrexian);

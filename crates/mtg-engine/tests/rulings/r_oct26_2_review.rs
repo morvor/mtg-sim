@@ -234,6 +234,7 @@ fn looks(t: &TestGame, id: ObjectId) -> (String, (i32, i32), i64, ColorSet) {
 #[test]
 fn infiltrating_creatures_that_arent_what_their_cards_say() {
     cr!("707.2", "707.9a", "708.2a", "712.6d", "707.8a", "731.2a", "702.140e", "719.3d");
+    interp!("token-copy-with-its-back-face-up-has-its-front-faces-mana-value");
     let blue = ColorSet::single(Color::Blue);
     let black = ColorSet::single(Color::Black);
     let green = ColorSet::single(Color::Green);
@@ -251,7 +252,8 @@ fn infiltrating_creatures_that_arent_what_their_cards_say() {
     assert_eq!(looks(&t, token), (String::new(), (2, 2), 0, ColorSet::NONE));
     assert!(changeling(&t, token) && !t.obj(token).face_down);
     assert!(!has_kw(&t, token, KeywordKind::Flying));
-    // Insectile Aberration: a double-faced token with its back face up, whose mana value is 0.
+    // Insectile Aberration: a double-faced token with its back face up, whose mana value is
+    // its front face's (the register entry).
     // Moonmist ("Transform all Humans.") turns both to Delver of Secrets, a changeling still.
     let mut t = TestGame::new(2);
     let delver = t.battlefield(P1, "Delver of Secrets");
@@ -259,7 +261,7 @@ fn infiltrating_creatures_that_arent_what_their_cards_say() {
     t.settle();
     let token = infiltrate(&mut t, delver);
     let aberration = "Insectile Aberration".to_string();
-    assert_eq!(looks(&t, token), (aberration, (3, 2), 0, blue));
+    assert_eq!(looks(&t, token), (aberration, (3, 2), 1, blue));
     assert!(changeling(&t, token) && has_kw(&t, token, KeywordKind::Flying));
     cast_resolve(&mut t, P0, "Moonmist", &[]);
     let front = ("Delver of Secrets".to_string(), (1, 1), 1, blue);

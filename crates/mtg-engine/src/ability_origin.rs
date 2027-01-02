@@ -7,30 +7,25 @@
 //! ([`crate::object::GameObject::activations_this_turn`] and the maps beside it), which stays
 //! the same while the ability is gone and comes back: a printed ability keeps its own, one an
 //! effect gives has one for each giver and origin (`layers::acquired_ability`,
-//! `ability_grants`), one of a copy effect one for each copy effect (`layers::copied_ability`).
+//! `ability_grants`), one of a copy effect one for each copy effect (`layers::copied_ability`),
+//! one had with a card's full text one for each card (`ability_grants::in_text_of`).
 //! Where a uid alone would say something else, this module does:
 //!
 //! * An ability whose text is changed (CR 612) has another uid, but is the same ability: its
 //!   uses are counted under the uid it had before ([`counted_as`]). So are those of the ability
 //!   a static ability gives with its text changed.
-//! * The abilities an object has with "the full text of" a card are that card's
-//!   ([`of_card`]): another card with the same name gives others, with links of their own (CR
-//!   607.5a: what was chosen for the first card's abilities isn't chosen for these).
-//! * An exchange of text boxes gives each object new abilities ([`acquired_text`]), linked only to
-//!   each other as well.
-//! * What the static ability of a copy, or one had with a card's text, gives is new for each copy
-//!   effect or card, as that static ability is ([`renewed`]): the abilities it gives (Dionus,
-//!   Elvish Archdruid), and what it lets a player do once each turn (Gisa and Geralf).
+//! * A copy effect, the full text of a card and an exchange of text boxes give other abilities than
+//!   an object had, though they may read the same (register
+//!   `full-text-of-another-card-gives-new-abilities`): so is what their static abilities give,
+//!   and what these let a player do once each turn ([`anew`]: Dionus, Elvish Archdruid; Gisa and
+//!   Geralf).
 //!
 //! So is everything else that's kept for an ability while its object has it: the modes chosen for
 //! it (`modal_history`), its activations (exhaust, power-up), and that it has triggered on a
 //! state (CR 603.8). The tables are shared by the whole process, like those the uids come from.
 
 use crate::ability::*;
-use crate::acquired_links::{self, LinkKey};
-use crate::game::Game;
-use crate::object::Characteristics;
-use crate::types::{ObjectId, Timestamp};
+use crate::mana::ManaType;
 use serde_json::Value as J;
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -72,15 +67,13 @@ fn same_as(new: u64, first: u64) {
 }
 
 /// What gives an object an ability made of another ([`given`]).
-#[derive(Clone, Copy, PartialEq, Eq, Hash)]
+#[derive(Clone, PartialEq, Eq, Hash)]
 pub(crate) enum Giver {
     /// `layers::acquired_ability`: the object whose effect gives it, and its link.
     Effect(u32, u16),
     /// `ability_grants`: the object whose effect gives it, the object it's from, its link, and
-    /// how often it may be activated.
-    AbilitiesOf(u32, u32, u16, Option<u32>),
-    /// [`of_card`]: the card, and the ability's link.
-    Card(u32, u16),
+    /// how often it may be activated and with what mana.
+    AbilitiesOf(u32, u32, u16, Option<u32>, Option<Vec<ManaType>>),
 }
 
 /// The ability `new` has just been made of the ability `of` for `giver`: it's the one this giver
@@ -92,59 +85,16 @@ pub(crate) fn given(new: u64, of: u64, giver: Giver) {
     same_as(new, first);
 }
 
-/// Ability `a` of the card `card`, as had by an object with that card's full text (CR 612.6):
-/// the same each time it has it from that card. `link` is its link on that object.
-fn of_card(a: &Ability, card: ObjectId, link: u16) -> Ability {
-    static CACHE: OnceLock<Mutex<HashMap<(u64, ObjectId, u16), Ability>>> = OnceLock::new();
-    let cache = CACHE.get_or_init(Default::default);
-    if let Some(made) = locked(cache).get(&(a.uid, card, link)) {
-        return made.clone();
+/// The ability `a` for an object that has it anew, by `what`, with a uid of its own: an effect has
+/// the object be a copy, or have the text of a card or of another object (`layers::copied_ability`,
+/// `ability_grants::in_text_of` and `in_exchanged_text`). What's counted in a static ability is
+/// counted anew too ([`renewed_static`]).
+pub(crate) fn anew(a: &AbilityDef, what: &str) -> AbilityDef {
+    AbilityDef {
+        uid: next_ability_uid(),
+        kind: renewed_static(a, what).unwrap_or_else(|| a.kind.clone()),
+        ..a.clone()
     }
-    let kind = renewed_static(a, &format!("card {}", card.0));
-    let kind = kind.unwrap_or_else(|| a.kind.clone());
-    let made = AbilityDef::with_link(kind, a.text.clone(), link);
-    given(made.uid, a.uid, Giver::Card(card.0, link));
-    // (The first one made, if another thread made one meanwhile.)
-    let mut cache = locked(cache);
-    cache.entry((a.uid, card, link)).or_insert(made).clone()
-}
-
-/// The abilities in `c`, just taken from the card `card` whose full text the object `target` has,
-/// are the ones it has from that card: linked to each other as the card's are, and to no others
-/// (CR 607.5), whatever the object chose or exiled with the text of another card.
-pub(crate) fn abilities_of_card(
-    g: &Game,
-    c: &mut Characteristics,
-    target: ObjectId,
-    card: ObjectId,
-) {
-    for a in c.abilities.iter_mut() {
-        let key = LinkKey::FullText { card, link: a.link };
-        *a = of_card(a, card, acquired_links::link(g, target, key));
-    }
-}
-
-/// The abilities of an object's rules text, as another object gets them from the effect that began
-/// at `began` and exchanges their text boxes (CR 612.5): acquired from it, they're others than
-/// those it has with the same words (CR 602.5c), linked to each other as they are there and to no
-/// others (CR 607.5).
-pub(crate) fn acquired_text(g: &mut Game, abilities: &[Ability], began: Timestamp) -> Vec<Ability> {
-    let mut links: HashMap<u16, u16> = HashMap::new();
-    let acquired = |a: &Ability| {
-        let link = *links
-            .entry(a.link)
-            .or_insert_with(|| crate::ability_grants::one_fresh_link(g));
-        let kind = renewed_static(a, &format!("text {began:?}"));
-        let kind = kind.unwrap_or_else(|| a.kind.clone());
-        AbilityDef::with_link(kind, a.text.clone(), link)
-    };
-    abilities.iter().map(acquired).collect()
-}
-
-/// The kind of the ability `a` for the copy effect numbered `effect`: what's counted in a static
-/// ability is counted anew ([`renewed_static`]).
-pub(crate) fn renewed(a: &AbilityDef, effect: u32) -> AbilityKind {
-    renewed_static(a, &format!("copy {effect}")).unwrap_or_else(|| a.kind.clone())
 }
 
 /// The kind of the static ability `a` for an object that has it anew, by `what`: the abilities

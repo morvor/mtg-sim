@@ -323,6 +323,7 @@ fn a_blocker_whose_other_attacker_left_combat_assigns_all_its_damage_to_the_one_
 #[test]
 fn dazzling_beauty_blocks_a_trampler_that_then_assigns_everything_to_the_player() {
     cr!("509.1h", "702.19d", "510.1c");
+    rulesguru!(4189);
     ruling!(
         "Dazzling Beauty",
         "Trample damage comes through as if a zero toughness creature blocked the Trampler"

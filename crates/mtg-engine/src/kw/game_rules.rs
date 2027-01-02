@@ -128,20 +128,7 @@ impl KeywordRules for GameRules {
         let AbilityKind::Activated(act) = &a.kind else {
             return true;
         };
-        let statics = g
-            .statics
-            .restrictions
-            .iter()
-            .filter_map(|(s, c, r)| match r {
-                Restriction::Custom(n) => Some((n.as_str(), Some(*s), *c)),
-                _ => None,
-            });
-        let effects = g.rule_effects.iter().filter_map(|e| match &e.restriction {
-            Restriction::Custom(n) => Some((n.as_str(), e.source, e.controller)),
-            _ => None,
-        });
-        !statics
-            .chain(effects)
+        !crate::prohibitions::customs_on(g, &[p])
             .any(|(n, s, c)| activation_forbidden(g, n, s, c, p, act))
     }
 

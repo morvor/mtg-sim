@@ -504,7 +504,13 @@ fn change_targets_among_inner(
 /// or counters are kept (CR 115.7f). A target reselected as the one it was is unchanged:
 /// it doesn't become a target again (interpretation `random-reselection-same-target`).
 /// Returns true if a target changed.
-pub fn reselect_at_random(g: &mut Game, id: ObjectId, except: &[Entity]) -> bool {
+/// `selected` goes up by the number of targets selected at random, changed or not.
+pub fn reselect_at_random(
+    g: &mut Game,
+    id: ObjectId,
+    except: &[Entity],
+    selected: &mut usize,
+) -> bool {
     if !g.is_live(id) || g.obj(id).zone != Zone::Stack {
         return false;
     }
@@ -534,7 +540,7 @@ pub fn reselect_at_random(g: &mut Game, id: ObjectId, except: &[Entity]) -> bool
             continue;
         };
         let ctx = ctx_at(g, id, &cur, *i);
-        let cands: Vec<Entity> = g
+        let mut cands: Vec<Entity> = g
             .legal_target_candidates(spec, &ctx, id)
             .into_iter()
             .filter(|c| *c != Entity::Object(id) && !except.contains(c))
@@ -548,7 +554,9 @@ pub fn reselect_at_random(g: &mut Game, id: ObjectId, except: &[Entity]) -> bool
         if cands.is_empty() {
             continue;
         }
+        g.sort_apnap(&mut cands);
         let k = g.random_range(0, cands.len() as u32 - 1) as usize;
+        *selected += 1;
         cur[i.cm].targets[i.slot][i.pos] = cands[k];
         retype(g, &body, &mut cur[i.cm], &orig[i.cm]);
     }

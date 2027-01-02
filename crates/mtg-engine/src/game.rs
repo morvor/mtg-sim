@@ -195,6 +195,10 @@ pub struct Player {
     /// (with shared team turns, each player on the active team takes the turn, CR 805.4).
     #[serde(default)]
     pub turns_taken: u32,
+    /// The number of extra turns this player has begun this game (CR 500.7), counted as
+    /// `turns_taken` is: not those skipped (CR 614.10).
+    #[serde(default)]
+    pub extra_turns_begun: u32,
     pub speed_increased_this_turn: bool,
     /// Commander(s) owned by this player (the card objects' current ids are tracked by
     /// `is_commander` on objects).
@@ -252,6 +256,7 @@ impl Player {
             mulligans: 0,
             speed: None,
             turns_taken: 0,
+            extra_turns_begun: 0,
             speed_increased_this_turn: false,
             commander_names: vec![],
             commander_damage: BTreeMap::new(),
@@ -325,6 +330,13 @@ pub struct ContinuousEffect {
     pub layer1: Option<Layer1>,
     /// Turn number the effect was created (for "until your next turn").
     pub created_turn: u32,
+}
+
+impl ContinuousEffect {
+    /// Whether it's a copy effect (CR 707).
+    pub(crate) fn copies(&self) -> bool {
+        matches!(self.layer1, Some(Layer1::Copy { .. }))
+    }
 }
 
 /// A rule-modifying effect from a resolved spell/ability (CR 613.11).
@@ -691,9 +703,11 @@ pub struct ActiveStatics {
     /// and resolved effects' (see `game_rules.rs`).
     pub rules: Vec<crate::game_rules::ActiveRule>,
     pub other: Vec<(ObjectId, PlayerId, StaticEffect)>,
-    /// Timestamps of `other` entries (by index) that differ from their source's: a Room
-    /// door's abilities, unlocked after it entered (`rooms::door_timestamp`).
-    pub other_ts: std::collections::BTreeMap<usize, Timestamp>,
+    /// The place in timestamp order (`Game::static_timestamp`) of `other` entries (by index)
+    /// that isn't simply their source's timestamp: a Room door's abilities, unlocked after it
+    /// entered (`rooms::door_timestamp`), and those an effect gave it, a copy effect among them
+    /// (CR 613.7a).
+    pub other_ts: std::collections::BTreeMap<usize, (Timestamp, Timestamp)>,
     /// Alternative costs other objects offer for the spells players cast ("You may pay
     /// {W}{U}{B}{R}{G} rather than pay the mana cost for spells you cast"), with the
     /// once-each-turn use each is: see `kw/offered_costs.rs`.
@@ -713,6 +727,9 @@ pub struct Game {
     pub ante: Vec<ObjectId>,
     pub turn: TurnState,
     pub combat: Option<CombatState>,
+    /// An effect affected cards in libraries when characteristics were last computed: their
+    /// cards are computed again next time ([`Game::live_objects`]).
+    pub(crate) libraries_reached: bool,
     pub effects: Vec<ContinuousEffect>,
     pub rule_effects: Vec<RuleEffect>,
     pub player_effects: Vec<PlayerEffect>,
@@ -814,15 +831,14 @@ pub struct Game {
     /// (`Game::rider_scope`).
     pub rider_floor: usize,
     /// While simultaneous damage events are being replaced: the additional instructions of
-    /// the prevention effects applied to them, one per prevention effect (keyed as in
-    /// `prevention::damage_prevented`), for all the damage it was applied to, whether or not
-    /// it could be prevented (CR 615.5, 615.12a, 615.13).
-    pub prevention_followups: Option<Vec<(u64, crate::eval::Ctx, Effect)>>,
+    /// the prevention effects applied to them, one per prevention effect, for all the damage it
+    /// was applied to, whether or not it could be prevented (CR 615.5, 615.12a, 615.13).
+    pub prevention_followups: Option<Vec<crate::prevention::Followup>>,
     /// While simultaneous damage events are being replaced: how much damage each
     /// [`ReplacementAction::PreventPerSource`] effect (keyed as in
-    /// `prevention::damage_prevented`) has prevented from each source so far, and how much
-    /// each static [`ReplacementAction::PreventAndThen`] with a bound has prevented to each
-    /// recipient so far.
+    /// `prevention::damage_prevented`) has prevented from each source so far, and how much of
+    /// its bound each static [`ReplacementAction::PreventAndThen`] with one has used up for each
+    /// recipient so far (by damage that can't be prevented too).
     pub prevented_per_source: Vec<(u64, ObjectId, u32)>,
     /// While simultaneous damage events are being replaced: how the controller of each
     /// [`ReplacementAction::PreventPerSource`] effect divided X of a source's damage among
@@ -844,6 +860,9 @@ pub struct Game {
     pub play_grants: Vec<crate::casting::PlayGrant>,
     /// The permanent whose mana ability is resolving (for "tapped for mana" triggers).
     pub mana_ability_resolving: Option<ObjectId>,
+    /// The mana each player has added because of the ability on the stack that is resolving
+    /// (`kw/mana_ability_added.rs`).
+    pub resolving_ability_mana: Vec<(PlayerId, Vec<crate::mana::ManaType>)>,
     /// The spell or ability resolving, while its events are performed and the triggers
     /// they cause are detected ("whenever a spell or ability causes a player to shuffle
     /// their library": see `kw/trigger_events.rs`).
@@ -903,6 +922,10 @@ pub struct Game {
     /// `kw/mill_until.rs`): a card's owner can't choose the replacement effect that puts it
     /// back into the library over one that puts it elsewhere.
     pub(crate) must_not_return_to_library: bool,
+    /// A resolving spell, and the replacement effect its controller has chosen to apply to its
+    /// move to a graveyard, among those and the effects applied outside the pipeline
+    /// (`keyword_impls::choose_resolved_spell_destination`), until that move is replaced.
+    pub(crate) chosen_for_resolved_spell: Option<(ObjectId, crate::replacement::ReplKey)>,
     /// Whether a card moved since this was last cleared whose owner could choose between
     /// those two kinds of effects.
     pub(crate) library_return_was_a_choice: bool,
@@ -912,15 +935,19 @@ pub struct Game {
     /// While tokens are being created "attached to" an object or player: what they enter
     /// attached to (`Some(None)`: an undefined object or player), CR 303.4f–i, 301.5e.
     pub token_attach: Option<Option<Entity>>,
+    /// Whether the instruction being performed is paying a cost that isn't part of an effect
+    /// (`Ctx::paying_cost`): tokens it creates aren't created by an effect (CR 118, 614.16).
+    pub(crate) tokens_as_cost: bool,
     /// While tokens are being created that "enter with" counters (incubate, CR 701.53a):
     /// the counters each of them enters with (CR 122.6).
     pub token_counters: Vec<(CounterKind, u32)>,
     /// While tokens are being created attacking ("tapped and attacking"; myriad's
     /// "attacking that player or a planeswalker they control", CR 702.116a): what each of
     /// them may attack, chosen by its controller separately for each token as it's
-    /// created (CR 508.4), also for tokens an effect such as Parallel Lives adds. The
-    /// first is the default. Empty otherwise.
-    pub token_attack_options: Vec<Entity>,
+    /// created (CR 508.4), also for tokens an effect such as Parallel Lives adds. A token
+    /// may attack what's listed with what its creation says it attacks, the default (myriad
+    /// has a list for each opponent). Empty otherwise.
+    pub token_attack_options: Vec<Vec<Entity>>,
     /// State kept by keyword actions (CR 701): see `kwa/`.
     pub kwa: crate::kwa::KwaState,
     /// State kept by keyword abilities' rules (CR 702): see `kw/keyword_state.rs`.
@@ -1045,6 +1072,7 @@ impl Game {
             turn: TurnState::new(PlayerId(0)),
             combat: None,
             effects: vec![],
+            libraries_reached: false,
             rule_effects: vec![],
             player_effects: vec![],
             replacements: vec![],
@@ -1095,6 +1123,7 @@ impl Game {
             saved_ctx: BTreeMap::new(),
             play_grants: vec![],
             mana_ability_resolving: None,
+            resolving_ability_mana: Vec::new(),
             resolving: None,
             performing: Default::default(),
             losing_simultaneously: false,
@@ -1113,9 +1142,11 @@ impl Game {
             entering: vec![],
             entering_chars: None,
             must_not_return_to_library: false,
+            chosen_for_resolved_spell: None,
             library_return_was_a_choice: false,
             process_pass: None,
             token_attach: None,
+            tokens_as_cost: false,
             token_counters: vec![],
             token_attack_options: vec![],
             kwa: Default::default(),
@@ -1446,6 +1477,7 @@ impl Game {
         let id = ObjectId(self.objects.len() as u32);
         obj.id = id;
         obj.timestamp = self.new_timestamp();
+        obj.created_at = obj.timestamp;
         obj.control_since = obj.timestamp;
         obj.entered_turn = self.turn.number;
         self.objects.push(obj);
@@ -1974,13 +2006,14 @@ impl Game {
         self.log(|_g| format!("{p} loses the game"));
         self.players[p.idx()].has_lost = true;
         self.emit(Event::PlayerLost { player: p });
-        // CR 603.10f: abilities that trigger when a player loses the game look back in
-        // time, before the player's objects leave the game (CR 800.4a).
-        self.flush_events();
-        // Players losing at the same time leave together, once all have lost.
+        // Players losing at the same time leave together, once all have lost
+        // ([`Game::finish_leaving`]).
         if self.losing_simultaneously {
             self.end.leaving.push(p);
         } else {
+            // CR 603.10f: abilities that trigger when a player loses the game look back in
+            // time, before the player's objects leave the game (CR 800.4a).
+            self.flush_events();
             self.after_player_leaves(p);
         }
         self.on_player_lost(p);

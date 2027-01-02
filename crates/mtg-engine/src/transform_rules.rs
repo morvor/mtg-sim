@@ -50,7 +50,7 @@ fn transforming_layout(l: Layout) -> bool {
     l.is_double_faced()
 }
 
-/// Whether the permanent `id` can transform now (CR 701.27a, 701.27d, 701.27e).
+/// Whether the permanent `id` can transform now (CR 701.27a, 701.27d, 701.27e, 731.2i).
 pub fn can_transform(g: &Game, id: ObjectId) -> bool {
     can_transform_by(g, id, false)
 }
@@ -70,6 +70,10 @@ pub fn can_transform_by(g: &Game, id: ObjectId, day_night: bool) -> bool {
     // "Can't transform" (and so can't convert, CR 701.28g).
     if crate::kwa::convert::cant_transform(g, id) {
         return false;
+    }
+    // CR 731.2i: a merged permanent isn't double-faced, but its components may be.
+    if crate::merge::is_merged(g, id) {
+        return !crate::merge::transforming_components(g, id).is_empty();
     }
     let Some(card) = o.card.as_ref() else {
         return false;

@@ -301,6 +301,70 @@ fn a_copy_of_a_double_faced_permanent_spell_is_double_faced() {
     assert_eq!(t.obj(token).chars.name.as_str(), "Insectile Aberration");
 }
 
+/// "The characteristics of its front and back face are determined by the copiable values of the
+/// same face of the spell it is a copy of, as modified by any other copy effects": the exception
+/// of Double Major ("except it isn't legendary") holds for both faces, on the stack and as a
+/// token, for a copy of the copy, and for a token copy of the token (707.3, 707.8a).
+#[test]
+fn an_exception_holds_for_both_faces_of_a_copy_of_a_double_faced_spell() {
+    cr!("707.10g", "707.9b", "707.3", "707.8a", "111.13");
+    let mut t = TestGame::new(2);
+    t.lands(P0, "Forest", 4);
+    t.lands(P0, "Island", 1);
+    let hydra = t.hand(P0, "Polukranos Reborn");
+    let spell = t.cast(P0, hydra).go();
+    let major = t.hand(P0, "Double Major");
+    t.cast(P0, major).target(spell).go();
+    t.resolve();
+    let copy = *t.g.stack.last().unwrap();
+    assert!(!is_legendary(&t, copy) && is_legendary(&t, spell));
+    copy_spell(&mut t, P0, copy, false);
+    t.resolve_all();
+    let hydras = t.named_on_battlefield("Polukranos Reborn");
+    let tokens: Vec<ObjectId> = (hydras.iter().copied())
+        .filter(|id| t.obj(*id).kind == ObjKind::Token)
+        .collect();
+    assert_eq!((hydras.len(), tokens.len()), (3, 2));
+    for token in tokens {
+        let front = ("Polukranos Reborn", (4, 5));
+        let back = ("Polukranos, Engine of Ruin", (6, 6));
+        assert_eq!((t.obj(token).chars.name.as_str(), t.pt(token)), front);
+        assert!(mtg_engine::dfc::transform(&mut t.g, token));
+        t.g.recompute();
+        // It has the back face's own two keywords and its ability.
+        assert_eq!((t.obj(token).chars.name.as_str(), t.pt(token)), back);
+        assert!(!is_legendary(&t, token));
+        assert_eq!(t.obj(token).chars.abilities.len(), 3);
+        // A token copy of it enters with the same face up, and turns to the other.
+        let before = t.g.battlefield.clone();
+        let make = Effect::CreateTokenCopy {
+            of: Sel::Target(0),
+            count: Value::c(1),
+            controller: PlayerRef::You,
+            tapped: false,
+            attacking: false,
+            mods: vec![],
+        };
+        run_with(&mut t, P0, make, &[Entity::Object(token)], &[]);
+        t.settle();
+        let made =
+            *t.g.battlefield
+                .iter()
+                .find(|x| !before.contains(x))
+                .unwrap();
+        for side in [back, front] {
+            assert_eq!((t.obj(made).chars.name.as_str(), t.pt(made)), side);
+            assert!(!is_legendary(&t, made));
+            assert!(mtg_engine::dfc::transform(&mut t.g, made));
+            t.g.recompute();
+        }
+    }
+}
+
+fn is_legendary(t: &TestGame, id: ObjectId) -> bool {
+    t.obj(id).chars.has_supertype(Supertype::Legendary)
+}
+
 #[test]
 fn an_effect_referring_to_a_permanent_by_name_still_tracks_it() {
     cr!("707.11");

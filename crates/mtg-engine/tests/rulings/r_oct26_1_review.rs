@@ -657,19 +657,19 @@ fn avatar_of_will_doesnt_count_itself_in_an_opponents_hand() {
 }
 
 /// Leonardo, Sewer Samurai: "During your turn, you may cast creature spells with power or
-/// toughness 1 or less from your graveyard." It's the resulting spell that must have that
-/// power (CR 406.3b says so of cards in exile; Thundermane Dragon's ruling, "if the resulting
-/// spell is a creature spell with power 4 or greater"), and on the stack Boneyard Wurm and
-/// Tarmogoyf don't count themselves.
+/// toughness 1 or less from your graveyard." The permission is judged as the player begins to
+/// cast the card, where it is (CR 601.3): in the graveyard Boneyard Wurm and Tarmogoyf count
+/// themselves (CR 604.3), though on the stack they don't.
 #[test]
-fn a_permission_for_small_creature_spells_judges_the_resulting_spell() {
+fn a_permission_for_small_creature_spells_judges_the_card_as_casting_begins() {
     cr!("601.2a", "601.3", "604.3");
     interp!("permission-judges-defined-power-on-the-stack");
     for (card, others, pt) in [
         ("Boneyard Wurm", vec![], Some((0, 0))),
-        ("Boneyard Wurm", vec!["Grizzly Bears"], Some((1, 1))),
+        ("Boneyard Wurm", vec!["Grizzly Bears"], None),
         ("Boneyard Wurm", vec!["Grizzly Bears", "Hill Giant"], None),
-        ("Tarmogoyf", vec!["Island"], Some((1, 2))),
+        ("Tarmogoyf", vec![], Some((0, 1))),
+        ("Tarmogoyf", vec!["Island"], None),
         ("Tarmogoyf", vec!["Island", "Grizzly Bears"], None),
     ] {
         let mut t = TestGame::new(2);

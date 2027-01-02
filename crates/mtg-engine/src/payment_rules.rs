@@ -43,6 +43,17 @@ pub fn spell_rules(chars: &Characteristics) -> Vec<CostRule> {
         .collect()
 }
 
+/// Whether an ability is an alternative cost of the spell that has it ("You may ... rather than
+/// pay this spell's mana cost").
+pub(crate) fn is_own_alternative_cost(a: &Ability) -> bool {
+    matches!(&a.kind, AbilityKind::Static(s) if matches!(&s.effect,
+    StaticEffect::CostModifier(CostModifier {
+        applies_to: CostTarget::ThisSpell,
+        change: CostChange::AlternativeCost(_) | CostChange::AlternativeCostWithFlash(_),
+        ..
+    })))
+}
+
 /// [`spell_rules`] for a spell cast with `method`: the rules that apply only when it's cast
 /// a particular way ([`CostRule::CastThisWay`]) are included when it's cast that way.
 pub fn spell_rules_for(
@@ -51,15 +62,10 @@ pub fn spell_rules_for(
 ) -> Vec<CostRule> {
     use crate::object::CastMethod;
     let own_alt = |uid: u64| {
-        chars.abilities.iter().any(|a| {
-            a.uid == uid
-                && matches!(&a.kind, AbilityKind::Static(s) if matches!(&s.effect,
-                    StaticEffect::CostModifier(CostModifier {
-                        applies_to: CostTarget::ThisSpell,
-                        change: CostChange::AlternativeCost(_) | CostChange::AlternativeCostWithFlash(_),
-                        ..
-                    })))
-        })
+        chars
+            .abilities
+            .iter()
+            .any(|a| a.uid == uid && is_own_alternative_cost(a))
     };
     spell_rules(chars)
         .into_iter()

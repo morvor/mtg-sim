@@ -351,6 +351,9 @@ impl Renderer<'_> {
         if let Some(r) = self.triggers_memory_event(t) {
             return Some(r);
         }
+        if let Some(r) = self.history7_event(t, det) {
+            return Some(r);
+        }
         let TriggerCond::Where { trigger, cond } = t else {
             return None;
         };

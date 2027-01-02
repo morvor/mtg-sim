@@ -158,15 +158,7 @@ fn main() {
             }
             "--random-pool" => {
                 let f = value(i, "--random-pool");
-                let text =
-                    std::fs::read_to_string(&f).unwrap_or_else(|e| panic!("can't read {f}: {e}"));
-                random_pool = Some(
-                    text.lines()
-                        .map(str::trim)
-                        .filter(|l| !l.is_empty() && !l.starts_with('#'))
-                        .map(String::from)
-                        .collect(),
-                );
+                random_pool = Some(decks::read_pool(&f));
                 random_pool_file = Some(f);
             }
             "--random-decks" => {

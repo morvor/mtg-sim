@@ -1017,13 +1017,18 @@ fn effects_cant_attach_equipment_where_it_cant_legally_be_attached() {
 
 #[test]
 fn cass_cant_return_an_aura_that_cant_enchant_the_target() {
-    cr!("303.4i", "702.16b", "702.16c", "613.1e");
+    cr!("303.4i", "702.16b", "702.16c", "613.1e", "608.2d");
     ruling!(
         "Cass, Hand of Vengeance",
         "You can’t return Aura cards that can’t legally be attached to the target creature. For example, if the target creature has protection from red, you can’t return Grim Reaper’s Sprint to the battlefield with Cass’s last ability."
     );
-    // A black Aura and a target with protection from black: the Aura stays in the
-    // graveyard; the Equipment is still attached.
+    interp!("unenterable-aura-not-chosen");
+    // A black Aura and a target with protection from black: the Aura isn't offered and stays in
+    // the graveyard (CR 608.2d); the Equipment is still attached.
+    let was_offered = |t: &TestGame, from: usize, card: ObjectId| {
+        let choices = crate::r_p017_common::choice_candidates(t, from);
+        choices.iter().any(|c| c.contains(&obj(card)))
+    };
     let mut t = TestGame::new(2);
     t.battlefield(P0, "Cass, Hand of Vengeance");
     let bears = t.battlefield(P0, "Grizzly Bears");
@@ -1031,14 +1036,14 @@ fn cass_cant_return_an_aura_that_cant_enchant_the_target() {
     let aura = attach_new(&mut t, P0, "Unholy Strength", bears);
     let sword = attach_new(&mut t, P0, "Bonesplitter", bears);
     t.answer_targets(P0, &[obj(knight)]);
-    // Choose to return the Aura card anyway, and the Equipment.
-    t.answer_choose_moved(P0, &[obj(aura)]);
     t.answer_choose(P0, &[obj(sword)]);
     destroy(&mut t, bears);
     assert_eq!(t.stack_len(), 1);
     let aura_card = t.g.current(aura);
     assert_eq!(t.zone(aura_card), Zone::Graveyard(P0));
+    let from = t.asked().len();
     t.resolve_all();
+    assert!(was_offered(&t, from, sword) && !was_offered(&t, from, aura_card));
     // The card never left the graveyard (it wasn't returned, then put back by the state-based
     // action for an Aura attached illegally).
     assert!(t.g.is_live(aura_card));
@@ -1069,12 +1074,13 @@ fn cass_cant_return_an_aura_that_cant_enchant_the_target() {
     let sprint = attach_new(&mut t, P0, "Grim Reaper's Sprint", bears);
     let sword = attach_new(&mut t, P0, "Bonesplitter", bears);
     t.answer_targets(P0, &[obj(walker)]);
-    t.answer_choose_moved(P0, &[obj(sprint)]);
     t.answer_choose(P0, &[obj(sword)]);
     destroy(&mut t, bears);
     assert_eq!(t.stack_len(), 1);
     let sprint_card = t.g.current(sprint);
+    let from = t.asked().len();
     t.resolve_all();
+    assert!(was_offered(&t, from, sword) && !was_offered(&t, from, sprint_card));
     assert!(t.g.is_live(sprint_card));
     assert_eq!(t.zone(sprint_card), Zone::Graveyard(P0));
     assert_eq!(attached_to(&t, sword), Some(obj(walker)));

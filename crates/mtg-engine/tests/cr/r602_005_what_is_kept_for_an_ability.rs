@@ -1,9 +1,10 @@
 //! CR 602.5b–c, 603.8, 700.2b, 702.142a, 702.193a: what the game keeps for an ability while its
 //! object has it, besides the uses counted in `r602_005_once_each_turn_which_ability.rs`: the
 //! modes chosen for it, that a power-up ability has been activated, that it has triggered on a
-//! state. Changed words don't make it another ability, a text box that comes from another object
-//! does (register `ability-with-changed-text-is-the-same-ability`); so does a new copy effect
-//! (register `once-each-turn-the-same-ability-again`).
+//! state. Changed words don't make it another ability (register
+//! `ability-with-changed-text-is-the-same-ability`); the text of another card (register
+//! `full-text-of-another-card-gives-new-abilities`) or a new copy effect (register
+//! `once-each-turn-the-same-ability-again`) does.
 
 use crate::r300_common::can_cast;
 use crate::r602_005_once_each_turn_which_ability::*;
@@ -123,38 +124,11 @@ fn a_state_trigger_whose_text_is_changed_is_still_on_the_stack() {
     assert_eq!(t.stack_len(), 0);
 }
 
-const PUMP: &str = "gets +2/+2";
-
-#[test]
-fn an_exchange_of_text_boxes_gives_the_other_creatures_ability() {
-    cr!("602.5c", "612.5");
-    interp!("ability-with-changed-text-is-the-same-ability");
-    supported("Exchange of Words");
-    let mut t = TestGame::new(2);
-    let used = t.battlefield(P0, "Basking Rootwalla");
-    let other = t.battlefield(P0, "Basking Rootwalla");
-    t.lands(P0, "Forest", 8);
-    assert!(uses(&mut t, P0, used, PUMP));
-    // Exchange of Words: "When this enchantment enters, choose two target creatures. For as long
-    // as this enchantment remains on the battlefield, exchange the text boxes of those creatures."
-    t.answer_targets(P0, &[Entity::Object(used), Entity::Object(other)]);
-    let words = t.enter(P0, "Exchange of Words");
-    t.resolve_all();
-    assert!(uses(&mut t, P0, used, PUMP), "the other creature's ability");
-    assert!(!uses(&mut t, P0, used, PUMP));
-    // The exchange over, each has its own ability again.
-    t.g.destroy(words, None);
-    t.settle();
-    assert!(!uses(&mut t, P0, used, PUMP), "its own, used this turn");
-    assert!(uses(&mut t, P0, other, PUMP), "its own, not used yet");
-    assert_eq!((t.pt(used), t.pt(other)), ((5, 5), (3, 3)));
-}
-
 /// What a static ability had from a card gives is that card's too.
 #[test]
 fn volraths_shapeshifter_has_the_static_ability_of_each_card() {
     cr!("612.6");
-    interp!("once-each-turn-the-same-static-ability-grants-again");
+    interp!("full-text-of-another-card-gives-new-abilities");
     let mut t = TestGame::new(2);
     // Dionus, Elvish Archdruid: "Elves you control have "Whenever this creature becomes tapped
     // during your turn, untap it and put a +1/+1 counter on it. This ability triggers only once

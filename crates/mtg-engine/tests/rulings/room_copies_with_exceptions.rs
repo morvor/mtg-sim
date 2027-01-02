@@ -261,3 +261,45 @@ fn sakashima_and_impossible_man_copying_a_room_keep_their_names() {
     );
     assert!(returns(&t));
 }
+
+#[test]
+fn absorbing_man_keeps_his_unlocked_doors_as_he_becomes_another_room() {
+    // The unlocked designations are the permanent's (709.5c), not part of what's copied or of
+    // what a copy effect replaces: a door he unlocked as one Room is unlocked as the next one he
+    // becomes, whose own doors may be locked.
+    cr!("709.5", "709.5c", "707.2", "707.9b");
+    interp!("room-copy-exceptions-belong-to-no-door");
+    let mut t = TestGame::new(2);
+    let man = absorbing_man(&mut t);
+    let looks = |t: &TestGame| {
+        let c = &t.obj_now(man).chars;
+        let has = |text: &str| c.abilities.iter().any(|a| a.text.contains(text));
+        let doors = [
+            has("draw a card"),
+            has("6/6 black Demon"),
+            has("have convoke"),
+            has("untap step"),
+        ];
+        let cost = c.mana_cost.as_ref().map_or(0, |m| m.mana_value());
+        (c.name.to_string(), i64::from(cost), c.colors, doors)
+    };
+    let name = || "Absorbing Man".to_string();
+    let none = [false; 4];
+    assert_eq!(looks(&t), (name(), 0, ColorSet::NONE, none));
+    unlock(&mut t, man, 0);
+    let black = colors(&[Color::Black]);
+    assert_eq!(looks(&t), (name(), 3, black, [true, false, false, false]));
+    // On P0's next turn he becomes a copy of a Room with both doors locked.
+    let theater = t.battlefield(P0, THEATER);
+    t.advance_to(P1, Step::Upkeep);
+    t.answer_targets(P0, &[obj(theater)]);
+    t.advance_to(P0, Step::PrecombatMain);
+    t.resolve_all();
+    t.g.recompute();
+    assert!(t.obj_now(theater).chars.name.is_empty());
+    let white = colors(&[Color::White]);
+    assert_eq!(looks(&t), (name(), 4, white, [false, false, true, false]));
+    // The other one is still locked, and can be unlocked.
+    unlock(&mut t, man, 1);
+    assert_eq!(looks(&t), (name(), 7, white, [false, false, true, true]));
+}

@@ -14,7 +14,7 @@ fn static_ability(effect: StaticEffect, text: &str) -> Ability {
 /// "sources with the chosen name", "spells with the chosen name", "creature spells of the
 /// chosen type": an object phrase referring to a choice, whose head may be "source(s)"
 /// (any object).
-fn chosen_object_phrase(s: &str) -> Option<Filter> {
+pub(super) fn chosen_object_phrase(s: &str) -> Option<Filter> {
     let s = s.trim();
     let probe;
     let (s, any_source) = match s

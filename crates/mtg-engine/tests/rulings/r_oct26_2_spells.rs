@@ -291,7 +291,7 @@ fn increases_come_before_reductions_and_the_mana_value_stays() {
     // Sphere and without it.
     type Setup = fn(&mut TestGame);
     // (card, setup, generic and colored mana of the total cost without the Sphere, mana value)
-    let cases: [(&str, Setup, u32, (ManaType, u32), i64); 8] = [
+    let cases: [(&str, Setup, u32, (ManaType, u32), i64); 9] = [
         // {3}{G}, affinity for Vulcans.
         (
             "Amanda Grayson, Logic's Link",
@@ -374,6 +374,18 @@ fn increases_come_before_reductions_and_the_mana_value_stays() {
             2,
             (R, 2),
             6,
+        ),
+        // Steel Golem, {3}, with the undaunted that Võx gives the next artifact creature spell:
+        // {1} less for each of two opponents.
+        (
+            "Steel Golem",
+            |t| {
+                t.enter(P0, "Võx, Child of the Collective");
+                t.resolve_all();
+            },
+            1,
+            (C, 0),
+            3,
         ),
     ];
     for (card, setup, generic, colored, mv) in cases {

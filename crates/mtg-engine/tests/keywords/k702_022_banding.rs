@@ -2,6 +2,7 @@
 
 use crate::common_k702_011_017::*;
 use crate::common_k702_018_026::*;
+use mtg_engine::decision::Decision;
 use mtg_engine::keywords::KeywordKind;
 use mtg_engine::kw::banding::{band_mates, has_banding};
 use mtg_engine::testing::*;
@@ -406,4 +407,62 @@ fn multiple_instances_of_banding_are_redundant() {
     attack_in_band(&mut t, ayula, &[fynn], Entity::Player(P1), &[]);
     assert!(band_of(&t, ayula).is_some());
     assert_eq!(band_of(&t, fynn), band_of(&t, ayula));
+}
+
+/// The creatures offered for a band with each creature asked about, in the order asked, when
+/// all of `attackers` attack P1 and P0 declares no band.
+fn offered_for_bands(t: &mut TestGame, attackers: &[ObjectId]) -> Vec<Vec<ObjectId>> {
+    let from = t.asked().len();
+    let attack = attackers.iter().map(|a| (*a, Entity::Player(P1)));
+    attack_with(t, &attack.collect::<Vec<_>>());
+    assert!(attackers.iter().all(|a| band_of(t, *a).is_none()));
+    let asked = t.asked();
+    let offered = asked[from..].iter().filter_map(|(_, d)| match d {
+        Decision::ChooseEntities { candidates, .. } => {
+            Some(candidates.iter().filter_map(|e| e.object()).collect())
+        }
+        _ => None,
+    });
+    offered.collect()
+}
+
+/// The attacking player is asked about each creature with banding or "bands with other", and
+/// offered the creatures that one of the bands it can be in could have.
+#[test]
+fn only_creatures_a_legal_band_could_have_are_offered_for_it() {
+    cr!("508.1e", "702.22c", "702.22d");
+    for with_fynn in [false, true] {
+        let mut t = TestGame::new(2);
+        t.battlefield(P0, "Adventurers' Guildhouse"); // (for green legendary creatures)
+        let custom = [
+            ("Bear Queen", "Legendary Creature — Bear", "Bears."),
+            ("Bear", "Creature — Bear", "Bears."),
+            ("Herald", "Creature — Human", "legendary creatures."),
+        ];
+        let [queen, bear, herald] = custom.map(|(name, types, other)| {
+            let text = format!("Bands with other {other}");
+            let def = custom_card(name, types, Some((2, 2)), &text);
+            let id = t.custom(P0, def, object::Zone::Battlefield);
+            assert_eq!(keyword_count(&t, id, KeywordKind::Banding), 1, "{text}");
+            id
+        });
+        let isamaru = t.battlefield(P0, "Isamaru, Hound of Konda");
+        let giant = t.battlefield(P0, "Hill Giant");
+        let hero = t.battlefield(P0, "Benalish Hero");
+        // Isamaru is legendary, as the Queen is, but neither has "bands with other legendary
+        // creatures", and the Herald, which has it, isn't legendary: no band has them both,
+        // unless Fynn is in it. The Herald can only be in a band with the Hero.
+        let mut attackers = vec![queen, bear, herald, isamaru, giant, hero];
+        let mut expected = vec![vec![bear, hero], vec![queen, hero], vec![]];
+        expected[2] = vec![queen, bear, herald, isamaru, giant];
+        if with_fynn {
+            let fynn = t.battlefield(P0, "Fynn, the Fangbearer");
+            attackers.push(fynn);
+            expected[0] = vec![bear, isamaru, hero, fynn];
+            expected[2].push(fynn);
+            expected.push(vec![queen, isamaru, hero]);
+        }
+        let offered = offered_for_bands(&mut t, &attackers);
+        assert_eq!(offered, expected, "with Fynn: {with_fynn}");
+    }
 }

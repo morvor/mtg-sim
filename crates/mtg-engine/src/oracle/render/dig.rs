@@ -91,11 +91,11 @@ impl Renderer<'_> {
                 each_of,
                 count,
                 up_to,
+                one_or_more,
                 random,
                 reveal,
                 to,
                 chooser,
-                ..
             } => {
                 if !matches!(chooser, PlayerRef::You) {
                     return self.gap("another player who chooses the cards");
@@ -143,7 +143,8 @@ impl Renderer<'_> {
                             with_article(&n)
                         })
                         .collect();
-                    join_list(&names, "and/or")
+                    let all = !*up_to && !*one_or_more;
+                    join_list(&names, if all { "and" } else { "and/or" })
                 } else {
                     // "up to two instant and/or sorcery cards": several, of either kind.
                     let saved = self.alt_and;

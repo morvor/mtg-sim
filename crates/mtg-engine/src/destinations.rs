@@ -44,8 +44,9 @@ pub(crate) struct PreparedDestination {
     /// Enters attacking: each object's controller chooses what it attacks (CR 508.4).
     attacking: bool,
     with_mods: Option<EntersAs>,
-    /// `Some(None)`: attached to something undefined (CR 303.4i).
-    attach_to: Option<Option<Entity>>,
+    /// What the destination says it enters attached to: nothing if that's undefined (CR
+    /// 303.4i), several if its controller is to choose one of them (CR 301.5c, 303.4d).
+    attach_to: Option<Vec<Entity>>,
     /// "In any order": who arranges the cards put into a library position together.
     arranged_by: Option<PlayerId>,
 }
@@ -136,7 +137,7 @@ impl Game {
             only_if: to.with_mods_if.clone(),
         });
         let attach_to = match (&to.attached_to, battlefield) {
-            (Some(sel), true) => Some(self.resolve_sel(sel, ctx).first().copied()),
+            (Some(sel), true) => Some(self.resolve_sel(sel, ctx)),
             _ => None,
         };
         let pos = if to.position_choice.len() > 1 && to.zone == ZoneKind::Library {
@@ -287,8 +288,12 @@ impl PreparedDestination {
             if self.with_mods.is_some() {
                 etb.with_mods = self.with_mods.clone();
             }
-            if let Some(a) = self.attach_to {
-                etb.attach_to = a;
+            if let Some(hosts) = &self.attach_to {
+                etb.attach_to = hosts.first().copied();
+                etb.attach_options = match hosts.len() {
+                    0 | 1 => vec![],
+                    _ => hosts.clone(),
+                };
                 etb.attach_specified = true;
             }
         }

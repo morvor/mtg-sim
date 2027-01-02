@@ -8,8 +8,7 @@
 //! anew each time characteristics are computed, so the links it gives must be the same
 //! each time. They're allocated per object that acquires them: the first time an object
 //! acquires ability link `l` from a given source (and, for "has all activated abilities
-//! of", a given granter; for "has the full text of", from that card), it gets the object's
-//! next link from [`ACQUIRED_LINK_BASE`]
+//! of", a given granter), it gets the object's next link from [`ACQUIRED_LINK_BASE`]
 //! (0x8000 to 0xbfff), which it keeps for as long as it's that object (CR 400.7: a new
 //! object starts over). Abilities acquired together with the same link stay linked to
 //! each other; acquired from another source, or by another effect, they get another link.
@@ -45,9 +44,6 @@ pub enum LinkKey {
         from: ObjectId,
         link: u16,
     },
-    /// An ability with link `link` of the card `card`, whose full text the object has
-    /// (`Modification::FullTextOf`, `ability_origin`).
-    FullText { card: ObjectId, link: u16 },
 }
 
 #[derive(Clone, Debug, Default)]
@@ -106,6 +102,40 @@ pub fn link(g: &Game, target: ObjectId, key: LinkKey) -> u16 {
     };
     t.links.insert((target, key), l);
     l
+}
+
+/// The object `old` has become `new` as it entered the battlefield. The links it had as it
+/// would exist there (CR 614.12) are the permanent's, so that the choices made for its
+/// abilities before it entered are found by the abilities linked to them (CR 607.2d).
+pub(crate) fn entered(g: &Game, old: ObjectId, new: ObjectId) {
+    let same = |o: ObjectId| if o == old { new } else { o };
+    let mut t = g.acquired_links.table();
+    let Some(issued) = t.issued.get(&old).copied() else {
+        return;
+    };
+    let of_old: Vec<(LinkKey, u16)> = (t.links.iter())
+        .filter(|((o, _), _)| *o == old)
+        .map(|((_, k), l)| (*k, *l))
+        .collect();
+    for (key, l) in of_old {
+        let key = match key {
+            LinkKey::Given { source, link } => LinkKey::Given {
+                source: same(source),
+                link,
+            },
+            LinkKey::Gained {
+                granter,
+                from,
+                link,
+            } => LinkKey::Gained {
+                granter: granter.map(same),
+                from: same(from),
+                link,
+            },
+        };
+        t.links.insert((new, key), l);
+    }
+    t.issued.insert(new, issued);
 }
 
 /// The links `id` has an ability with or keeps data under.

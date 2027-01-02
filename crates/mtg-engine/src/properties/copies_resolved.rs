@@ -1,21 +1,24 @@
-//! A copy of an ability or of an instant or sorcery spell does what the original does (CR
-//! 707.10, 707.10b; `docs/PROPERTIES.md`, property 11).
+//! A copy of an ability or of a spell does what the original does (CR 707.10, 707.10b,
+//! 707.10f; `docs/PROPERTIES.md`, property 11).
 //!
 //! [`check_card`] puts each ability of a card on the stack that it can in a small fixture:
 //! its activated abilities (activated from the battlefield, the hand and the graveyard,
 //! with plenty of mana), and the triggered abilities that trigger as it enters, as spells
-//! are cast, as it attacks, as turns begin and as it dies. An instant or sorcery is cast,
-//! several times with other choices. Whenever such an ability or the spell is on top of the
-//! stack, the game goes on twice from there: once the original resolves, once a copy of it
-//! (`copy::copy_spell`, what Strionic Resonator, Lithoform Engine, Rings of Brighthearth and
-//! Twincast do, with its targets unchanged) resolves in its place, the original having been
-//! taken off the stack. The agents choose alike in both, and both boards must come out the
-//! same.
+//! are cast, as it attacks, as turns begin and as it dies. A card that isn't a land is cast in
+//! each way it can be from the hand and the graveyard (normally, as another of its faces, for
+//! an alternative cost), several times with other choices. Whenever such an ability or the
+//! spell is on top of the stack, the game goes on twice from there: once the original
+//! resolves, once a copy of it (`copy::copy_spell`, what Strionic Resonator, Lithoform Engine,
+//! Rings of Brighthearth and Twincast do, with its targets unchanged) resolves in its place,
+//! the original having been taken off the stack. The agents choose alike in both, and both
+//! boards must come out the same: once it has resolved, and for a permanent spell again as
+//! the next turn begins.
 //!
 //! What the rules make different is left out: the card of the original spell (a copy has
-//! none, CR 707.10), and spells and abilities whose text asks how they were cast or
-//! activated or what mana was spent (a copy isn't cast or activated, CR 707.10; see
-//! [`about_the_casting`]).
+//! none, CR 707.10), spells and abilities whose text asks how they were cast or activated or
+//! what mana was spent (a copy isn't cast or activated, CR 707.10; see [`about_the_casting`]),
+//! and what comes out differently for a permanent whose text tells the token that a copy
+//! becomes from the card ([`tells_a_token_apart`]).
 
 use super::copies::{board, enter, fill_pool, is_instant_or_sorcery, is_permanent_card};
 use super::copies::{spell_fixture, vanilla};
@@ -37,7 +40,8 @@ pub struct Checked {
     /// Copies of the card's abilities and spells whose outcome was compared.
     pub abilities: u64,
     pub spells: u64,
-    /// Not compared, for the reason the text gives ([`about_the_casting`]).
+    /// Not compared, or come out differently, for the reason the text gives
+    /// ([`about_the_casting`], [`tells_a_token_apart`]).
     pub exempt: u64,
     pub differences: Vec<String>,
 }
@@ -110,9 +114,50 @@ fn about_the_casting(text: &str) -> bool {
         "cast another",
         "other spells you've cast",
         "other instant and sorcery spell you've cast",
+        "first spell you've cast",
     ];
     asked.iter().chain(&when).any(|w| t.contains(w))
         || (t.contains("\"this token") && t.contains("graveyard"))
+}
+
+/// Whether the text of a permanent spell gives a reason for the token that a copy of it becomes to
+/// fare otherwise than the permanent the original becomes (asked once it has): that it was cast,
+/// when, from where (escaping is being cast from a graveyard, CR 702.138b) and after which other
+/// spells (CR 707.10); that it's a token (CR 111.1); that it comes back to the battlefield or is
+/// exiled to be cast again, which only a card does (CR 111.8, 702.88a); or, once it has left
+/// (`gone`), that it looks at the cards of a graveyard.
+fn tells_a_token_apart(text: &str, gone: bool) -> bool {
+    let mut t = crate::oracle::strip_reminder(text).to_lowercase();
+    let cast = [
+        "you cast it",
+        "you cast him",
+        "you cast her",
+        "you cast them",
+        "was cast",
+        "were cast",
+        "wasn't cast",
+        "weren't cast",
+        "didn't cast",
+        "when you cast this spell",
+        "cast this card from your graveyard",
+        "it escaped",
+        "escapes with",
+        "other spell cast this turn",
+        "rebound",
+    ];
+    if cast.iter().any(|w| t.contains(w)) || (gone && t.contains("graveyard")) {
+        return true;
+    }
+    let comes_back = |s: &str| s.contains("return") && s.contains("to the battlefield");
+    if t.split('.').any(comes_back) {
+        return true;
+    }
+    // The tokens it creates are created by both.
+    while let Some(from) = t.find("create") {
+        let to = t[from..].find("token").map_or(t.len(), |i| from + i + 5);
+        t.replace_range(from..to, "");
+    }
+    t.contains("token")
 }
 
 fn text_of(g: &Game, id: ObjectId) -> String {
@@ -139,6 +184,19 @@ fn play_out(mut g: Game, rest: usize) -> Game {
     g
 }
 
+/// A keyword without the ids of the objects it names ("... This effect doesn't remove #103.").
+fn without_ids(s: &str) -> String {
+    let mut out = String::with_capacity(s.len());
+    let mut id = false;
+    for c in s.chars() {
+        id = c == '#' || (id && c.is_ascii_digit());
+        if c == '#' || !id {
+            out.push(c);
+        }
+    }
+    out
+}
+
 /// What [`board`] leaves out: the permanents' colors, types and abilities, the cards in hands
 /// and libraries, and how many effects and delayed triggered abilities there are. `skip`: the
 /// card of the original spell.
@@ -147,7 +205,7 @@ fn lasting(g: &Game, skip: ObjectId) -> String {
     for id in &g.battlefield {
         let c = &g.obj(*id).chars;
         let ability = |a: &Ability| match &a.kind {
-            AbilityKind::Keyword(k) => without_ability_uids(|| format!("{k:?}")),
+            AbilityKind::Keyword(k) => without_ids(&without_ability_uids(|| format!("{k:?}"))),
             _ => a.text.clone(),
         };
         let mut abilities: Vec<String> = c.abilities.iter().map(ability).collect();
@@ -170,10 +228,11 @@ fn lasting(g: &Game, skip: ObjectId) -> String {
     }
     // (Only the original, cast from the hand, rebounds: CR 702.88a.)
     let rebound = |d: &&DelayedTrigger| {
-        d.ctx
-            .vars
-            .get(&vars::IT)
-            .is_some_and(|v| v[..] == [Entity::Object(skip)])
+        g.obj(skip).zone == Zone::Exile
+            && d.ctx
+                .vars
+                .get(&vars::IT)
+                .is_some_and(|v| v[..] == [Entity::Object(skip)])
     };
     let delayed = g.delayed_triggers.iter().filter(|d| !rebound(d));
     let mut delayed: Vec<u8> = delayed.map(|d| d.controller.0).collect();
@@ -216,23 +275,46 @@ fn compare(g: &Game, what: &str, out: &mut Checked) {
             b.objects[top.0 as usize].zone = Zone::Nowhere;
         } else {
             // Another object now (CR 400.7), so that it's still known as a spell that was cast,
-            // and where no card counts cards ("cards you own in exile and in your graveyard").
+            // and where no card counts cards ("cards you own in exile and in your graveyard"):
+            // from exile too, where a spell cast with flashback goes instead.
             b.move_object(top, Zone::Command, MoveCause::Effect, None);
+            let gone = b.current(top);
+            if b.obj(gone).zone != Zone::Command {
+                b.move_object(gone, Zone::Command, MoveCause::Effect, None);
+            }
         }
         // That the copy was made isn't what's compared ("whenever you copy a spell").
         b.events.truncate(events);
         b.dirty = true;
         b.recompute();
-        let a = play_out(a, rest);
-        let b = play_out(b, rest);
-        let outcome = |g: &Game| board(g, Some(g.current(top))) + &lasting(g, g.current(top));
-        let (x, y) = (outcome(&a), outcome(&b));
+        let mut a = play_out(a, rest);
+        let mut b = play_out(b, rest);
         if ability {
             out.abilities += 1;
         } else {
             out.spells += 1;
         }
-        if x != y {
+        let outcome = |g: &Game| board(g, Some(g.current(top))) + &lasting(g, g.current(top));
+        // What a permanent spell became, once more when the turn has ended: "at the beginning
+        // of the next end step", "until end of turn".
+        let permanent = !ability && g.obj(top).chars.card_types.has_permanent_type();
+        for later in [false, true] {
+            if later {
+                if !permanent {
+                    break;
+                }
+                a = next_turn(a);
+                b = next_turn(b);
+            }
+            let (x, y) = (outcome(&a), outcome(&b));
+            if x == y {
+                continue;
+            }
+            let gone = a.obj(a.current(top)).zone != Zone::Battlefield;
+            if permanent && tells_a_token_apart(&text_of(g, top), gone) {
+                out.exempt += 1;
+                return;
+            }
             let diff: Vec<String> = x
                 .lines()
                 .zip(y.lines())
@@ -242,13 +324,24 @@ fn compare(g: &Game, what: &str, out: &mut Checked) {
                 .collect();
             let lengths = (x.lines().count(), y.lines().count());
             out.differences.push(format!(
-                "{what}, {:?}: the copy's outcome differs (choices {seed}; {lengths:?} lines):\n{}",
+                "{what}, {:?}: the copy's outcome differs (choices {seed}; {lengths:?} lines{}):\n{}",
                 text_of(g, top),
+                if later { "; the next turn" } else { "" },
                 diff.join("\n")
             ));
             return;
         }
     }
+}
+
+/// The game as the next turn begins, nobody acting on the way.
+fn next_turn(mut g: Game) -> Game {
+    let turn = g.turn.number;
+    g.run_until(3000, |g| {
+        g.turn.number > turn && g.turn.stage == Stage::Priority
+    });
+    g.recompute();
+    g
 }
 
 /// Resolves everything on the stack above `rest` objects, comparing each ability of
@@ -453,49 +546,73 @@ impl Agent for Attacks {
     }
 }
 
-fn check_spell(def: &Arc<CardDef>, out: &mut Checked) {
-    let mut t = spell_fixture();
-    for p in [P0, P1] {
-        for c in [
-            "Forest",
-            "Shock",
-            "Grizzly Bears",
-            "Sol Ring",
-            "Island",
-            "Pacifism",
-        ] {
-            t.library_top(p, c);
+/// The ways P0 could cast the card now, each once: normally, as another of its faces, for an
+/// alternative cost, from its graveyard, ... Not face down: a copy of a face-down spell is face up
+/// (register `a-copy-of-a-face-down-spell-is-face-up`).
+fn ways_to_cast(g: &mut Game, card: ObjectId) -> Vec<CastMethod> {
+    g.turn.priority = Some(P0);
+    let mut ways: Vec<CastMethod> = Vec::new();
+    for a in g.legal_actions(P0) {
+        match a {
+            Action::Cast { card: c, method }
+                if c == card
+                    && !matches!(method, CastMethod::FaceDown(_))
+                    && !ways.contains(&method) =>
+            {
+                ways.push(method);
+            }
+            _ => {}
         }
     }
-    let id = t.custom(P0, (**def).clone(), Zone::Hand(P0));
-    fill_pool(&mut t, P0);
-    for instant_speed in [true, false] {
-        if !instant_speed {
-            t.resolve_all();
-            t.g.turn.priority = Some(P0);
-        }
-        let mut cast = false;
-        for seed in 0..3 {
-            let mut g = t.g.clone();
-            g.set_agents(agents(seed));
-            let Ok(spell) = g.cast_spell(P0, id, CastMethod::Normal) else {
-                continue;
-            };
-            cast = true;
-            g.flush_events();
-            g.settle();
-            let mut guard = 0;
-            while g.stack.last() != Some(&spell) && g.stack.contains(&spell) && guard < 20 {
-                g.resolve_top();
-                g.settle();
-                guard += 1;
-            }
-            if g.stack.last() == Some(&spell) {
-                compare(&g, "cast", out);
+    ways
+}
+
+/// Casts the card in each way it can be, from the hand and the graveyard.
+fn check_spell(def: &Arc<CardDef>, out: &mut Checked) {
+    for zone in [Zone::Hand(P0), Zone::Graveyard(P0)] {
+        let mut t = spell_fixture();
+        for p in [P0, P1] {
+            for c in [
+                "Forest",
+                "Shock",
+                "Grizzly Bears",
+                "Sol Ring",
+                "Island",
+                "Pacifism",
+            ] {
+                t.library_top(p, c);
             }
         }
-        if cast {
-            break;
+        let id = t.custom(P0, (**def).clone(), zone);
+        fill_pool(&mut t, P0);
+        for instant_speed in [true, false] {
+            if !instant_speed {
+                t.resolve_all();
+            }
+            let ways = ways_to_cast(&mut t.g, id);
+            for way in &ways {
+                for seed in 0..3 {
+                    let mut g = t.g.clone();
+                    g.set_agents(agents(seed));
+                    let Ok(spell) = g.cast_spell(P0, id, way.clone()) else {
+                        continue;
+                    };
+                    g.flush_events();
+                    g.settle();
+                    let mut guard = 0;
+                    while g.stack.last() != Some(&spell) && g.stack.contains(&spell) && guard < 20 {
+                        g.resolve_top();
+                        g.settle();
+                        guard += 1;
+                    }
+                    if g.stack.last() == Some(&spell) {
+                        compare(&g, &format!("cast ({way:?})"), out);
+                    }
+                }
+            }
+            if !ways.is_empty() {
+                break;
+            }
         }
     }
 }
@@ -507,6 +624,9 @@ pub fn check_card(def: &Arc<CardDef>) -> Checked {
         check_spell(def, &mut out);
     } else if is_permanent_card(def) && def.characteristics(FaceState::Front).is_permanent_type() {
         check_permanent(def, &mut out);
+        if !def.front().chars.is(CardType::Land) {
+            check_spell(def, &mut out);
+        }
     }
     for d in &mut out.differences {
         *d = format!("{}: {d}", def.name);

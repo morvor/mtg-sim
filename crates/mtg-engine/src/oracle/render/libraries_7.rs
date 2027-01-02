@@ -277,7 +277,7 @@ impl Renderer<'_> {
         let [what, Filter::ControlledBy(PlayerRel::Iterated)] = f.as_slice() else {
             return None;
         };
-        if !part.up_to || !spec.for_each || !matches!(among.as_ref(), Sel::Var(x) if x == var) {
+        if !spec.for_each || !part.up_to || !matches!(among.as_ref(), Sel::Var(x) if x == var) {
             return None;
         }
         let noun = self.noun_det(what, nouns::Det::A);

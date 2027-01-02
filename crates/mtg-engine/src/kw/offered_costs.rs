@@ -446,10 +446,11 @@ impl KeywordRules for OfferedCosts {
             return Some(false);
         };
         let want = paid_name(cost, src);
-        // A spell on the stack, or one entering the battlefield as it resolves.
+        // A spell on the stack, or one entering the battlefield as it resolves. It was paid for a
+        // copy of the spell too (CR 707.10).
         let o = g.obj(id);
         let cast = o.stack.as_ref().map(|si| &si.cast).or(o.cast.as_deref());
-        Some(cast.is_some_and(|c| c.was_cast && c.paid.iter().any(|x| *x == want)))
+        Some(cast.is_some_and(|c| c.paid.iter().any(|x| *x == want)))
     }
 
     /// [`PAID_OFFERED_AMOUNT`]: how many times the spell `ctx.cast` describes (the one a

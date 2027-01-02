@@ -8,7 +8,7 @@ use crate::eval::Ctx;
 use crate::events::Event;
 use crate::game::*;
 use crate::object::*;
-use crate::replacement::ReplEvent;
+use crate::replacement::{ReplEvent, ReplKey};
 use crate::types::*;
 
 /// The damage a prevention effect's additional instruction refers to as "that damage" /
@@ -112,6 +112,66 @@ pub fn about_an_amount(e: &ReplacementEvent) -> bool {
         }
         _ => false,
     }
+}
+
+/// What a prevention effect does besides preventing the damage dealt at the same time that it's
+/// applied to (CR 615.5), once for all of it.
+#[derive(Clone, Debug)]
+pub struct Followup {
+    /// The effect.
+    pub key: ReplKey,
+    /// The effect as the player who chooses among them is shown it.
+    pub text: String,
+    /// The player whose choice it was to apply it, for the first of that damage (CR 616.1).
+    pub chooser: PlayerId,
+    /// The effects applied before it to some of that damage.
+    pub after: Vec<ReplKey>,
+    pub ctx: Ctx,
+    pub effect: Effect,
+}
+
+/// What `followups` do, in the order they do it (register `rider-order`): that in which the
+/// effects were applied (CR 616.1f). Where one player's permanents or they themselves are dealt
+/// damage at the same time, that order is the player's only for effects applied to the same
+/// damage. Which of the others was applied first depends on nothing but the order the damage was
+/// given in, which means nothing (CR 510.2), so that player chooses if one of them deals damage:
+/// what another did by then may matter to that (removed the recipient's last shield counter).
+pub(crate) fn in_order(g: &mut Game, followups: Vec<Followup>) -> Vec<(Ctx, Effect)> {
+    let players: Vec<PlayerId> = followups.iter().map(|f| f.chooser).collect();
+    let mut left = followups;
+    let mut out = Vec::new();
+    for p in players {
+        let own = || (left.iter().enumerate()).filter(|(_, f)| f.chooser == p);
+        let waits = |f: &Followup| own().any(|(_, other)| f.after.contains(&other.key));
+        let mut next: Vec<usize> = (own().filter(|(_, f)| !waits(f))).map(|(i, _)| i).collect();
+        if next.is_empty() {
+            next.extend(own().map(|(i, _)| i).take(1));
+        }
+        let matters = own().any(|(_, f)| deals_damage(&f.effect));
+        let i = if matters && next.len() > 1 {
+            let texts = next.iter().map(|i| {
+                let f = &left[*i];
+                (&*f.text, f.ctx.source, f.ctx.controller)
+            });
+            let options = crate::prompts::told_apart(&texts.collect::<Vec<_>>());
+            let prompt = "Choose which of these effects does the rest of what it says first";
+            next[g.ask_option(p, None, prompt, options)]
+        } else {
+            next[0]
+        };
+        let f = left.remove(i);
+        out.push((f.ctx, f.effect));
+    }
+    out
+}
+
+/// Whether a prevention effect's additional instruction deals damage itself (not an ability it
+/// has trigger: "When damage is prevented this way, ...").
+fn deals_damage(e: &Effect) -> bool {
+    serde_json::to_string(e).is_ok_and(|s| {
+        let deals = ["\"DealDamage", "\"DealDividedDamage"];
+        deals.iter().any(|d| s.contains(d)) && !s.contains("\"Reflexive\"")
+    })
 }
 
 /// Replaces references to chosen objects in a filter (targets, variables, "a source of
@@ -294,7 +354,10 @@ pub fn lock_damage_history(g: &Game, f: &Filter, ctx: &Ctx) -> Filter {
     }
 }
 
-/// Locks the filters of a replacement definition (see [`lock_filter`]).
+/// Locks the filters of a replacement definition (see [`lock_filter`]). "Creatures" as sources
+/// of damage are creature permanents here (CR 109.2): only the effects of static abilities apply
+/// to other sources with that property (CR 609.7c; register
+/// `creatures-as-sources-for-resolved-effects`).
 pub fn lock_def(g: &Game, d: &ReplacementDef, ctx: &Ctx) -> ReplacementDef {
     let lf = |f: &Filter| lock_filter(g, f, ctx);
     let event = match &d.event {
@@ -314,7 +377,7 @@ pub fn lock_def(g: &Game, d: &ReplacementDef, ctx: &Ctx) -> ReplacementDef {
             to_objects,
             combat_only,
         } => ReplacementEvent::Damage {
-            source: lf(source),
+            source: lf(source).said_of_permanents(),
             to_players: to_players.as_ref().map(|p| lock_players(g, p, ctx)),
             to_objects: to_objects.as_ref().map(lf),
             combat_only: *combat_only,
@@ -324,7 +387,7 @@ pub fn lock_def(g: &Game, d: &ReplacementDef, ctx: &Ctx) -> ReplacementDef {
             to_players,
             to_objects,
         } => ReplacementEvent::NoncombatDamage {
-            source: lf(source),
+            source: lf(source).said_of_permanents(),
             to_players: to_players.as_ref().map(|p| lock_players(g, p, ctx)),
             to_objects: to_objects.as_ref().map(lf),
         },
@@ -614,30 +677,47 @@ pub fn exec_choose_source(g: &mut Game, who: &PlayerRef, filter: &Filter, var: V
         .insert(var, chosen.into_iter().map(Entity::Object).collect());
 }
 
-/// Whether damage can't be prevented right now (CR 615.12).
-pub fn damage_cant_be_prevented(g: &Game) -> bool {
+/// Whether an effect says that no damage can be prevented (CR 615.12), for damage `source` would
+/// deal to `target`. With a limited range of influence, that's damage whose source and recipient
+/// are both within range of the player whose effect it is, as for an effect that prevents damage
+/// and names neither (CR 801.10, 801.13b; register `unpreventable-damage-within-range`).
+pub fn damage_cant_be_prevented(g: &Game, source: ObjectId, target: Entity) -> bool {
+    use crate::multiplayer::range::{sees_object, sees_player};
+    let applies = |from: Option<ObjectId>, by: PlayerId, r: &Restriction| {
+        matches!(r, Restriction::DamageCantBePrevented)
+            && sees_object(g, by, from, source)
+            && match target {
+                Entity::Player(p) => sees_player(g, by, from, p),
+                Entity::Object(o) => sees_object(g, by, from, o),
+            }
+    };
     g.cant_effects()
         .iter()
-        .any(|(_, _, r)| matches!(r, Restriction::DamageCantBePrevented))
+        .any(|(s, c, r)| applies(Some(*s), *c, r))
         || g.rule_effects
             .iter()
-            .any(|e| matches!(e.restriction, Restriction::DamageCantBePrevented))
+            .any(|e| applies(e.source, e.controller, &e.restriction))
 }
 
-/// Whether damage `source` would deal can't be prevented (CR 615.12): all damage, or
-/// damage from that source.
-pub fn damage_from_cant_be_prevented(g: &Game, source: ObjectId) -> bool {
-    damage_cant_be_prevented(g)
+/// Whether damage `source` would deal to `target` can't be prevented (CR 615.12): all damage,
+/// or damage from that source.
+pub fn damage_from_cant_be_prevented(g: &Game, source: ObjectId, target: Entity) -> bool {
+    damage_cant_be_prevented(g, source, target)
         || g.restricted_obj(source, |r| match r {
             Restriction::SourceDamageCantBePrevented(f) => Some(f),
             _ => None,
         })
 }
 
-/// Whether a damage event from `source` can't be prevented (CR 615.12): all damage, damage
-/// from that source, or combat damage ("combat damage can't be prevented").
-pub fn damage_event_cant_be_prevented(g: &Game, source: ObjectId, combat: bool) -> bool {
-    damage_from_cant_be_prevented(g, source)
+/// Whether a damage event from `source` to `target` can't be prevented (CR 615.12): all damage,
+/// damage from that source, or combat damage ("combat damage can't be prevented").
+pub fn damage_event_cant_be_prevented(
+    g: &Game,
+    source: ObjectId,
+    target: Entity,
+    combat: bool,
+) -> bool {
+    damage_from_cant_be_prevented(g, source, target)
         || (combat
             && g.restricted_obj(source, |r| match r {
                 Restriction::CombatDamageCantBePrevented(f) => Some(f),
@@ -774,7 +854,7 @@ pub fn divide_shields(g: &mut Game, events: &[(ObjectId, Entity, u32)], combat: 
                         combat,
                     },
                 ) && !damage_cant_be_prevented_or_redirected(g, source, target)
-                    && !(prevention && damage_event_cant_be_prevented(g, source, combat))
+                    && !(prevention && damage_event_cant_be_prevented(g, source, target, combat))
             })
             .collect();
         // Each recipient, with the damage the shield could apply to.
@@ -864,6 +944,40 @@ pub fn order_for_shields(g: &mut Game, events: &mut [(ObjectId, Entity, u32)], c
     }
 }
 
+/// Whether a static effect prevents each 1 damage dealt to a permanent only as long as counters
+/// on it last ("For each 1 damage that would be dealt to ~, if it has a +1/+1 counter on it,
+/// remove a +1/+1 counter from it and prevent that 1 damage.", Rock Hydra), and which of
+/// `damage`, dealt to it at the same time, it prevents can matter: there's more than the
+/// counters are for, or another effect applies too. The permanent's controller chooses, as for a
+/// shield (register `counters-that-prevent-each-1-damage-chosen-like-a-shield`).
+fn counters_run_out(g: &Game, damage: &[ReplEvent]) -> bool {
+    use crate::replacement::{event_amount, CandScope};
+    let limit = |d: &ReplacementDef| match &d.action {
+        ReplacementAction::PreventAndThen(v, _) => v.clone(),
+        _ => None,
+    };
+    if !(g.statics.replacements.iter()).any(|r| limit(&r.4).is_some()) {
+        return false;
+    }
+    let effects: Vec<_> = (damage.iter())
+        .map(|ev| g.replacement_candidates(ev, &[], CandScope::All))
+        .collect();
+    let mut static_ones = effects.iter().flatten().filter(|c| c.instance.is_none());
+    static_ones.any(|c| {
+        let Some(limit) = limit(&c.def) else {
+            return false;
+        };
+        let counters = g.eval_value(&limit, &Ctx::new(c.source, c.controller));
+        let on: Vec<usize> = (0..damage.len())
+            .filter(|i| effects[*i].iter().any(|x| x.key == c.key))
+            .collect();
+        let amounts = on.iter().filter_map(|i| event_amount(&damage[*i]));
+        let total: i64 = amounts.map(i64::from).sum();
+        let others = on.iter().any(|i| effects[*i].len() > 1);
+        on.len() > 1 && counters > 0 && (total > counters || others)
+    })
+}
+
 /// The order in which a shield is applied to `damage`, which `to` would be dealt at the same
 /// time, as that player or the permanent's controller chooses ([`order_for_shields`]). `None` if
 /// there's no shield that would apply to two or more of the events.
@@ -879,7 +993,7 @@ pub(crate) fn order_of_damage(
                 .count()
                 >= 2
     });
-    if !shielded {
+    if !shielded && !counters_run_out(g, damage) {
         return None;
     }
     let chooser = match to {

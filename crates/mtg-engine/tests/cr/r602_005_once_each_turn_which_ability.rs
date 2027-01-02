@@ -2,13 +2,15 @@
 //! only once each turn" count for, when a permanent loses the ability and has it again in the
 //! same turn (register `once-each-turn-the-same-ability-again`). The ability itself coming back
 //! is the same one; one an effect makes anew (a copy effect, a resolved ability, a new object's
-//! static ability) is another. Copying a card twice with Likeness Looter and Volrath, the
-//! Shapestealer, and gaining an ability twice with Quicksilver Elemental, are tested with those
-//! cards' rulings (`rulings/r_s26_this_ability.rs`, `rulings/r_p022_volrath.rs`,
-//! `cr/r613_ability_grants.rs`). Also an ability the same static ability gives again (register
-//! `once-each-turn-the-same-static-ability-grants-again`) and one with changed words (register
-//! `ability-with-changed-text-is-the-same-ability`). What else is kept for an ability:
-//! `r602_005_what_is_kept_for_an_ability.rs`.
+//! static ability) is another. Copying a card twice with Likeness Looter, Volrath, the
+//! Shapestealer, and Mimeoplasm, Revered One, and gaining an ability twice with Quicksilver
+//! Elemental, are tested with those cards' rulings (`rulings/r_s26_this_ability.rs`,
+//! `rulings/r_p022_volrath.rs`, `rulings/wizards_speed.rs`, `cr/r613_ability_grants.rs`), and Koh,
+//! the Face Stealer, Volrath's Shapeshifter and exchanged text boxes in
+//! `rulings/wizards_full_text_and_kept_abilities.rs`. Also an ability the same static ability
+//! gives again (register `once-each-turn-the-same-static-ability-grants-again`) and one with
+//! changed words (register `ability-with-changed-text-is-the-same-ability`). What else is kept for
+//! an ability: `r602_005_what_is_kept_for_an_ability.rs`.
 
 use crate::r300_common::mana_for;
 use crate::r603_audit_common::supported;
@@ -308,83 +310,6 @@ fn an_ability_a_new_copys_static_ability_grants_is_new() {
     }
 }
 
-/// Koh has the abilities of the card chosen last. (Matt Tabak, for Wizards, Nov 18, 2025:
-/// https://bsky.app/profile/wotcmatt.bsky.social/post/3m5wbgvfgkk2z.)
-#[test]
-fn koh_choosing_the_same_card_again_has_the_same_abilities_again() {
-    cr!("602.5c", "607.2d", "613.1f");
-    interp!("once-each-turn-the-same-ability-again");
-    supported("Koh, the Face Stealer");
-    let mut t = TestGame::new(2);
-    let koh = t.battlefield(P0, "Koh, the Face Stealer");
-    t.lands(P0, "Forest", 10);
-    // Two cards worded alike, exiled with Koh.
-    for _ in 0..2 {
-        let r = t.battlefield(P1, "Basking Rootwalla");
-        t.g.destroy(r, None);
-        t.answer_yes(P0, true);
-        t.resolve_all();
-    }
-    let exiled = t.g.find_in_zone(Zone::Exile, "Basking Rootwalla");
-    let [a, b] = exiled[..] else {
-        panic!("two cards exiled")
-    };
-    let choose = |t: &mut TestGame, c: ObjectId| {
-        t.answer_choose(P0, &[Entity::Object(c)]);
-        assert!(uses(t, P0, koh, "Choose a creature card"));
-    };
-    choose(&mut t, a);
-    assert!(uses(&mut t, P0, koh, PUMP));
-    assert!(!uses(&mut t, P0, koh, PUMP));
-    choose(&mut t, b);
-    assert!(uses(&mut t, P0, koh, PUMP), "another card's ability");
-    choose(&mut t, a);
-    assert!(!uses(&mut t, P0, koh, PUMP), "the first card's again");
-    choose(&mut t, b);
-    assert!(!uses(&mut t, P0, koh, PUMP));
-    assert_eq!(t.pt(koh), (10, 10));
-}
-
-/// So it is with an ability that can be activated only once at all. Mimeoplasm, Revered One: "As
-/// Mimeoplasm enters, exile up to X creature cards from your graveyard. It enters with three +1/+1
-/// counters on it for each creature card exiled this way." and "{2}: Mimeoplasm becomes a copy of
-/// target creature card exiled with it, except it's 0/0 and has this ability." (Matt Tabak, for
-/// Wizards, Jan 30, 2025: https://bsky.app/profile/wotcmatt.bsky.social/post/3lgygpv72kk2y.)
-#[test]
-fn an_exhaust_ability_copied_again_can_be_activated_again() {
-    cr!("702.177a", "707.2", "113.2c");
-    interp!("once-each-turn-the-same-ability-again");
-    supported("Mimeoplasm, Revered One");
-    supported("Skystreak Engineer");
-    let mut t = TestGame::new(2);
-    let engineer = t.graveyard(P0, "Skystreak Engineer");
-    let bears = t.graveyard(P0, "Grizzly Bears");
-    t.lands(P0, "Forest", 1);
-    t.lands(P0, "Swamp", 1);
-    t.lands(P0, "Island", 21);
-    let card = t.hand(P0, "Mimeoplasm, Revered One");
-    t.answer(P0, DecisionKind::X, Answer::Number(2));
-    t.answer_choose(P0, &[Entity::Object(engineer), Entity::Object(bears)]);
-    t.cast(P0, card).go();
-    t.resolve_all();
-    let mimeoplasm = t.named_on_battlefield("Mimeoplasm, Revered One")[0];
-    assert_eq!(t.counters(mimeoplasm, counters::PLUS1), 6);
-    let copies = |t: &mut TestGame, name: &str| {
-        let card = t.g.find_in_zone(Zone::Exile, name)[0];
-        t.answer_targets(P0, &[Entity::Object(card)]);
-        assert!(uses(t, P0, mimeoplasm, "becomes a copy"));
-    };
-    // Skystreak Engineer: "Exhaust — {4}{U}: Put two +1/+1 counters on this creature."
-    for activated in 1..=2 {
-        copies(&mut t, "Skystreak Engineer");
-        assert!(uses(&mut t, P0, mimeoplasm, "Exhaust"));
-        assert!(!uses(&mut t, P0, mimeoplasm, "Exhaust"));
-        assert_eq!(t.counters(mimeoplasm, counters::PLUS1), 6 + 2 * activated);
-        copies(&mut t, "Grizzly Bears");
-        assert_eq!(has(&mut t, mimeoplasm, "Exhaust"), 0);
-    }
-}
-
 /// Taskmaster, Mercenary Mimic: "At the beginning of your first main phase, until your next turn,
 /// Taskmaster becomes a copy of up to one target creature on the battlefield or creature card in a
 /// graveyard, except ..." Nick Fury's power-up ability, "{W}{U}{B}{R}{G}: Put two +1/+1 counters on
@@ -415,55 +340,6 @@ fn a_power_up_ability_copied_again_can_be_activated_again() {
         assert_eq!(t.counters(taskmaster, counters::PLUS1), 2 * turn);
         assert!(!uses(&mut t, P0, fury, "Power-up"));
     }
-}
-
-/// Koh, on the other hand, has the abilities of a card it had before: an exhaust ability that was
-/// activated, and one that has triggered this turn. (Tabak, Nov 7, 2025:
-/// https://bsky.app/profile/wotcmatt.bsky.social/post/3m52pxwboc22z and
-/// https://bsky.app/profile/wotcmatt.bsky.social/post/3m52mek5tt22z.)
-#[test]
-fn koh_choosing_a_card_again_resets_neither_exhaust_nor_a_limited_trigger() {
-    cr!("702.177a", "602.5c", "613.1f");
-    interp!("once-each-turn-the-same-ability-again");
-    supported("Baron Bertram Graywater");
-    let mut t = TestGame::new(2);
-    let koh = t.battlefield(P0, "Koh, the Face Stealer");
-    t.lands(P0, "Island", 5);
-    t.lands(P0, "Plains", 4);
-    let mut exiled = |name: &str| {
-        let creature = t.battlefield(P1, name);
-        t.g.destroy(creature, None);
-        t.answer_yes(P0, true);
-        t.resolve_all();
-        t.g.find_in_zone(Zone::Exile, name)[0]
-    };
-    let engineer = exiled("Skystreak Engineer");
-    // Baron Bertram Graywater: "Whenever one or more tokens you control enter, create a 1/1 black
-    // Vampire Rogue creature token with lifelink. This ability triggers only once each turn."
-    let baron = exiled("Baron Bertram Graywater");
-    let choose = |t: &mut TestGame, c: ObjectId| {
-        t.answer_choose(P0, &[Entity::Object(c)]);
-        assert!(uses(t, P0, koh, "Choose a creature card"));
-    };
-    let tokens = |t: &TestGame, name: &str| {
-        let on = |name: &str| t.named_on_battlefield(name).len();
-        on(name) + on(&format!("{name} Token"))
-    };
-    choose(&mut t, engineer);
-    assert!(uses(&mut t, P0, koh, "Exhaust"));
-    choose(&mut t, engineer);
-    assert!(!uses(&mut t, P0, koh, "Exhaust"));
-    for _ in 0..2 {
-        choose(&mut t, baron);
-        // Raise the Alarm: "Create two 1/1 white Soldier creature tokens."
-        let alarm = t.hand(P0, "Raise the Alarm");
-        t.cast(P0, alarm).go();
-        t.resolve_all();
-        assert_eq!(tokens(&t, "Vampire Rogue"), 1);
-        choose(&mut t, engineer);
-        assert!(!uses(&mut t, P0, koh, "Exhaust"), "another card in between");
-    }
-    assert_eq!(tokens(&t, "Soldier"), 4);
 }
 
 #[test]
@@ -569,42 +445,13 @@ pub fn exile(t: &mut TestGame, card: ObjectId) {
     moves(t, card, Zone::Exile);
 }
 
-/// (Tabak on the same card, Jan 1, 2026: https://bsky.app/profile/wotcmatt.bsky.social/post/3mbfggeq37c2s;
-/// Jess Dunks, also for Wizards, on another one or a new object, Feb 4, 2026:
-/// https://bsky.app/profile/wotcjess.bsky.social/post/3me2xekzf6c2i.)
-#[test]
-fn volraths_shapeshifter_with_the_same_card_on_top_again() {
-    cr!("602.5c", "612.6");
-    interp!("once-each-turn-the-same-static-ability-grants-again");
-    let mut t = TestGame::new(2);
-    // Volrath's Shapeshifter: "As long as the top card of your graveyard is a creature card,
-    // this creature has the full text of that card ..."
-    let s = t.battlefield(P0, "Volrath's Shapeshifter");
-    t.lands(P0, "Forest", 10);
-    let first = t.graveyard(P0, "Basking Rootwalla");
-    assert!(uses(&mut t, P0, s, PUMP));
-    assert!(!uses(&mut t, P0, s, PUMP));
-    // Another card with the same name on top: other abilities.
-    let second = t.graveyard(P0, "Basking Rootwalla");
-    assert!(uses(&mut t, P0, s, PUMP), "another card's ability");
-    assert!(!uses(&mut t, P0, s, PUMP));
-    // The first one on top again: its ability, already used.
-    exile(&mut t, second);
-    assert_eq!(has(&mut t, s, PUMP), 1);
-    assert!(!uses(&mut t, P0, s, PUMP), "the same card's ability");
-    // The first card leaves and returns: a new object.
-    exile(&mut t, first);
-    assert_eq!(has(&mut t, s, PUMP), 0);
-    moves(&mut t, first, Zone::Graveyard(P0));
-    assert!(uses(&mut t, P0, s, PUMP), "a new object's ability");
-}
-
-/// So it is with a boast ability: Fearless Liberator's "Boast — {2}{R}: Create a 2/1 red Dwarf
-/// Berserker creature token. (...)"
+/// Volrath's Shapeshifter ("As long as the top card of your graveyard is a creature card, this
+/// creature has the full text of that card ...") has each card's own boast ability: Fearless
+/// Liberator's "Boast — {2}{R}: Create a 2/1 red Dwarf Berserker creature token. (...)"
 #[test]
 fn volraths_shapeshifter_has_the_boast_ability_of_each_card() {
     cr!("602.5c", "612.6", "702.142a");
-    interp!("once-each-turn-the-same-static-ability-grants-again");
+    interp!("full-text-of-another-card-gives-new-abilities");
     let mut t = TestGame::new(2);
     let s = t.battlefield(P0, "Volrath's Shapeshifter");
     t.lands(P0, "Mountain", 12);

@@ -82,6 +82,101 @@ fn json_omitted_filters_match_anything() {
 }
 
 #[test]
+fn json_huge_life_totals_and_counters_dont_panic() {
+    cr!("119.5");
+    // Life totals at the ends of their range, with a gain, a loss and a payment of the largest
+    // amount; "your life total becomes 3", as near as one gain or loss gets; and a permanent that
+    // enters with the most counters of two kinds.
+    let most = i64::from(u32::MAX);
+    for (before, after, near_3) in [
+        (i64::MAX, i64::MAX - 2 * most, i64::MAX - most),
+        (i64::MIN, i64::MIN, i64::MIN + most),
+        (0, -most, 3),
+    ] {
+        let mut s = S::new(2);
+        s.player(P0).life = before;
+        let amount = u32::MAX;
+        s.step(vec![Event::GainLife {
+            player: P0,
+            amount,
+            source: None,
+        }]);
+        s.step(vec![Event::LoseLife {
+            player: P0,
+            amount,
+            from_damage: false,
+        }]);
+        s.step(vec![Event::PayLife { player: P0, amount }]);
+        assert_eq!(life(&s.run(), P0), after);
+        s.input.steps = vec![vec![Event::SetLife {
+            player: P0,
+            amount: 3,
+            source: None,
+        }]];
+        assert_eq!(life(&s.run(), P0), near_3);
+    }
+    let mut s = S::new(2);
+    s.add(10, P0, Zone::Stack, creature_chars("Hydra", 1, 1));
+    let mut ev = Event::resolve_permanent(10, P0);
+    if let Event::ZoneChange(z) = &mut ev {
+        for kind in ["+1/+1", "charge"] {
+            z.enter.counters.insert(kind.into(), u32::MAX);
+        }
+    }
+    assert_eq!(ev.amount(), u32::MAX);
+    s.step(vec![ev]);
+    let out = s.run();
+    assert_eq!(entered(&out, 10).enter.counters["charge"], u32::MAX);
+}
+
+#[test]
+fn json_huge_changes_of_counters_dont_panic() {
+    cr!("122.6", "614.16");
+    // A permanent enters with the most counters of a kind, which one or two players put, and an
+    // effect gives it one more. Another changes their number, by numbers at the ends of their
+    // ranges. To divide by 0 is to divide by 1.
+    let most = u32::MAX;
+    for (multiply, divide, add, n) in [
+        (2, 1, 0, most),
+        (1, 0, 0, most),
+        (most, 0, i64::MAX, most),
+        (0, most, 5, 5),
+        (2, 1, i64::MIN, 0),
+    ] {
+        for players in [&[][..], &[P0], &[P0, P1]] {
+            let mut s = S::new(2);
+            s.add(10, P0, Zone::Stack, creature_chars("Hydra", 1, 1));
+            let mut ev = Event::resolve_permanent(10, P0);
+            if let Event::ZoneChange(z) = &mut ev {
+                z.enter.counters.insert("charge".into(), most);
+                let parts = players.iter().map(|p| CounterPart::new(*p, most));
+                z.enter
+                    .counter_parts
+                    .insert("charge".into(), parts.collect());
+            }
+            s.step(vec![ev]);
+            let one_more = Action::EnterWithCounters {
+                counter: "charge".into(),
+                amount: 1,
+            };
+            let any = Pattern::enters(ObjFilter::any());
+            s.eff(Effect::resolved(1, None, P0, any, one_more));
+            let change = Action::ModifyCount {
+                multiply,
+                divide,
+                add,
+            };
+            let any = Pattern::counters(RecipientFilter::any(), None);
+            s.eff(Effect::resolved(2, None, P0, any, change));
+            let out = s.run();
+            assert_eq!(out.applied(), vec![1, 2]);
+            let on_it = &out.state.obj(10).unwrap().counters;
+            assert_eq!(on_it.get("charge").copied().unwrap_or(0), n);
+        }
+    }
+}
+
+#[test]
 fn json_huge_numbers_dont_panic() {
     cr!("614.5");
     // Amounts and ids at the top of their range saturate instead of overflowing: two
@@ -370,4 +465,78 @@ fn json_forms_of_instructions_in_order_and_of_removing_counters() {
     let out: serde_json::Value = serde_json::from_str(&out).unwrap();
     assert_eq!(out["state"]["players"][0]["life"], 10);
     assert_eq!(out["state"]["objects"][0]["zone"], "exile");
+}
+
+/// The README's JSON: its `json` blocks, and the code that begins like an object or a list, but
+/// for what only shows a form (`{"effect": id}`, `{"kind": "reveal", "filter": {...}}`).
+fn json_of_the_readme() -> Vec<(String, serde_json::Value)> {
+    let mut found = vec![];
+    for (i, text) in include_str!("../../README.md").split("```").enumerate() {
+        if i % 2 == 1 {
+            let block = text.strip_prefix("json").map(str::trim);
+            // One is a field by itself.
+            found.extend(block.map(|b| match b.starts_with('"') {
+                true => format!("{{{b}}}"),
+                false => b.to_owned(),
+            }));
+        } else {
+            let code = text.split('`').skip(1).step_by(2);
+            found.extend(
+                code.filter(|c| c.starts_with(['{', '[']))
+                    .map(str::to_owned),
+            );
+        }
+    }
+    let parsed = found.into_iter().filter_map(|text| {
+        let value = serde_json::from_str(&text);
+        let form = ["...", ": <", " | "].iter().any(|m| text.contains(m));
+        let example = text.contains(r#""kind""#) && !form;
+        assert!(value.is_ok() || !example, "{text}: {value:?}");
+        Some((text, value.ok()?))
+    });
+    parsed.collect()
+}
+
+/// Whether `v` is a `T`, with no field that a `T` doesn't have.
+fn is<T: serde::Serialize + serde::de::DeserializeOwned>(v: &serde_json::Value) -> bool {
+    fn within(part: &serde_json::Value, whole: &serde_json::Value) -> bool {
+        if let (Some(p), Some(w)) = (part.as_object(), whole.as_object()) {
+            p.iter()
+                .all(|(k, v)| w.get(k).is_some_and(|w| within(v, w)))
+        } else if let (Some(p), Some(w)) = (part.as_array(), whole.as_array()) {
+            p.len() == w.len() && p.iter().zip(w).all(|(p, w)| within(p, w))
+        } else {
+            part == whole
+        }
+    }
+    let typed = serde_json::from_value::<T>(v.clone());
+    typed.is_ok_and(|t| within(v, &serde_json::to_value(t).unwrap()))
+}
+
+#[test]
+fn json_examples_in_the_readme_are_in_the_format() {
+    let examples = json_of_the_readme();
+    assert!(examples.len() > 40, "{}", examples.len());
+    for (text, v) in &examples {
+        let forms = [
+            is::<Input>(v),
+            is::<Effect>(v),
+            is::<Restriction>(v),
+            is::<Pattern>(v),
+            is::<Action>(v),
+            is::<Template>(v),
+            is::<Condition>(v),
+            is::<Event>(v),
+            is::<Vec<Event>>(v),
+            is::<EnterStatus>(&v["enter"]),
+            is::<Vec<Zone>>(v),
+            is::<Decision>(v),
+            is::<Answer>(v),
+            is::<OptionValue>(v),
+        ];
+        assert!(forms.contains(&true), "{text}");
+    }
+    // A field that the format doesn't have is found.
+    let typo = serde_json::json!({"kind": "mill", "player": 0, "number": 1, "count": 1});
+    assert!(!is::<Event>(&typo));
 }

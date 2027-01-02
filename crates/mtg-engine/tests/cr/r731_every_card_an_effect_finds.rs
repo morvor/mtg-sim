@@ -703,3 +703,92 @@ fn what_is_done_otherwise_is_done_with_the_other_cards() {
     let t = returned("If it's a Spirit, you gain 1 life. Otherwise, you lose 3 life.");
     assert_eq!(t.life(P0), 21);
 }
+
+/// The permanent with that name.
+fn the_one(t: &TestGame, name: &str) -> ObjectId {
+    let all = t.named_on_battlefield(name);
+    assert_eq!(all.len(), 1, "{name}");
+    all[0]
+}
+
+/// "That creature", to which Gift of Immortality goes back at the next end step, is both
+/// cards of a melded creature: only the creature card of the two can be enchanted by it.
+#[test]
+fn an_aura_goes_back_to_the_card_of_a_melded_creature_it_can_enchant() {
+    cr!("713.8c", "303.4d", "303.4i");
+    let mut t = TestGame::new(2);
+    let whole = township(&mut t, P0);
+    let gift = t.battlefield(P0, "Gift of Immortality");
+    assert!(t.g.attach(gift, Entity::Object(whole)));
+    t.g.destroy(whole, None);
+    t.resolve_all();
+    let garrison = the_one(&t, "Hanweir Garrison");
+    the_one(&t, "Hanweir Battlements");
+    t.advance_to_step(Step::End);
+    t.resolve_all();
+    let gift = the_one(&t, "Gift of Immortality");
+    assert_eq!(t.g.obj(gift).attached_to, Some(Entity::Object(garrison)));
+}
+
+/// Of a mutated creature's cards it may enchant either: its controller chooses.
+#[test]
+fn an_aura_goes_back_to_either_card_of_a_mutated_creature() {
+    cr!("731.3c", "303.4d");
+    for choice in ["Gemrazer", "Grizzly Bears"] {
+        let mut t = TestGame::new(2);
+        let whole = gemrazer_over_bears(&mut t, P0);
+        let gift = t.battlefield(P0, "Gift of Immortality");
+        assert!(t.g.attach(gift, Entity::Object(whole)));
+        t.g.destroy(whole, None);
+        t.resolve_all();
+        let chosen = the_one(&t, choice);
+        t.advance_to_step(Step::End);
+        t.answer_choose(P0, &[Entity::Object(chosen)]);
+        t.resolve_all();
+        let gift = the_one(&t, "Gift of Immortality");
+        assert_eq!(t.g.obj(gift).attached_to, Some(Entity::Object(chosen)));
+    }
+}
+
+/// Flickerform has every Aura that was on a melded creature come back attached to "that
+/// creature": each goes to one of the two cards that it can enchant, and the player who
+/// controls an Aura, not the effect, chooses when it can enchant both. (So a judge of the
+/// rules forum answered for Flickerform: apps.magicjudges.org/forum/topic/36124, 2017.)
+#[test]
+fn each_aura_goes_back_to_the_card_its_own_controller_chooses() {
+    cr!("713.8c", "303.4d", "303.4i");
+    for choice in ["Hanweir Garrison", "Hanweir Battlements"] {
+        let mut t = TestGame::new(2);
+        let whole = township(&mut t, P0);
+        let form = t.battlefield(P0, "Flickerform");
+        // "Enchant permanent": it could enchant the land too.
+        let fetters = t.battlefield(P1, "Faith's Fetters");
+        for aura in [form, fetters] {
+            assert!(t.g.attach(aura, Entity::Object(whole)));
+        }
+        t.lands(P0, "Plains", 4);
+        t.activate(P0, form, 0, &[]).unwrap();
+        t.resolve_all();
+        assert_eq!(count(&t, Zone::Exile, "Flickerform"), 1);
+        let card = (t.g.exile.iter().copied())
+            .find(|c| &*t.g.obj(*c).chars.name == choice)
+            .unwrap();
+        t.advance_to_step(Step::End);
+        let from = t.asked().len();
+        t.answer_choose_moved(P1, &[Entity::Object(card)]);
+        t.resolve_all();
+        let [garrison, chosen] = ["Hanweir Garrison", choice].map(|n| the_one(&t, n));
+        let on = |t: &TestGame, aura: &str| t.g.obj(the_one(t, aura)).attached_to;
+        assert_eq!(on(&t, "Flickerform"), Some(Entity::Object(garrison)));
+        assert_eq!(on(&t, "Faith's Fetters"), Some(Entity::Object(chosen)));
+        assert_eq!(t.g.obj(the_one(&t, "Faith's Fetters")).controller, P1);
+        // One question, to the player whose Aura it is.
+        let asked: Vec<_> = (t.asked().split_off(from).into_iter())
+            .filter_map(|(p, d)| match d {
+                Decision::ChooseEntities { candidates, .. } => Some((p, candidates.len())),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(asked, [(P1, 2)]);
+    }
+}

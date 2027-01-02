@@ -235,3 +235,72 @@ fn spells_given_prowl_can_be_cast_for_that_prowl_cost() {
     let giant = t.hand(P0, "Hill Giant");
     assert!(!can_cast(&mut t, P0, giant, PROWL));
 }
+
+/// Puts `card` onto the battlefield under P0's control with the creature type `ty` chosen.
+fn enter_naming(t: &mut TestGame, card: &str, ty: &str) {
+    assert_supported(card);
+    let types = &mtg_engine::types::subtype_lists().creature;
+    let i = types.iter().position(|s| s == ty).unwrap();
+    t.answer(P0, DecisionKind::Option, Answer::Index(i));
+    t.enter(P0, card);
+}
+
+/// Muldrotha lets Earwig Squad, a Goblin Rogue, be cast from the graveyard. "Any of this spell's
+/// creature types": Ashes of the Fallen ("Each creature card in your graveyard has the chosen
+/// creature type in addition to its other types.") makes a Zombie of the card there, not of the
+/// spell it is once it's on the stack; Arcane Adaptation ("The same is true for creature spells
+/// you control and creature cards you own that aren't on the battlefield.") does.
+#[test]
+fn a_creature_type_the_card_has_only_in_the_graveyard_isnt_one_of_the_spells() {
+    cr!("702.76a", "601.2a");
+    ruling!(
+        "Hunting Velociraptor",
+        "Prowl compares the creature types of the spell with the creature types of the creatures that dealt combat damage to players this turn."
+    );
+    assert_supported("Earwig Squad");
+    for (attacker, types, prowls) in [
+        ("Bane Alley Blackguard", None, true),
+        ("Walking Corpse", None, false),
+        ("Walking Corpse", Some("Ashes of the Fallen"), false),
+        ("Walking Corpse", Some("Arcane Adaptation"), true),
+    ] {
+        let mut t = TestGame::new(2);
+        t.battlefield(P0, "Muldrotha, the Gravetide");
+        if let Some(c) = types {
+            enter_naming(&mut t, c, "Zombie");
+        }
+        let attacking = t.battlefield(P0, attacker);
+        t.lands(P0, "Swamp", 5);
+        let squad = t.graveyard(P0, "Earwig Squad");
+        hit(&mut t, attacking);
+        let what = format!("{attacker} dealt combat damage, with {types:?}");
+        assert!(
+            can_cast(&mut t, P0, squad, CastMethod::Normal),
+            "{what}: for its mana cost"
+        );
+        assert_eq!(can_cast(&mut t, P0, squad, PROWL), prowls, "{what}");
+        let spell = t.cast(P0, squad).method(PROWL).try_go();
+        assert_eq!(spell.is_ok(), prowls, "{what}");
+    }
+}
+
+/// Hunting Velociraptor: "Dinosaur spells you cast have prowl {2}{R}." Hill Giant, a Dinosaur
+/// only while it's in the graveyard, isn't one.
+#[test]
+fn a_spell_is_given_prowl_for_the_types_it_has_on_the_stack() {
+    cr!("702.76a", "601.2a");
+    for (types, prowls) in [("Ashes of the Fallen", false), ("Arcane Adaptation", true)] {
+        let mut t = TestGame::new(2);
+        t.battlefield(P0, "Muldrotha, the Gravetide");
+        t.battlefield(P0, "Hunting Velociraptor");
+        enter_naming(&mut t, types, "Dinosaur");
+        let attacking = t.battlefield(P0, "Hill Giant");
+        t.lands(P0, "Mountain", 4);
+        let giant = t.graveyard(P0, "Hill Giant");
+        hit(&mut t, attacking);
+        assert!(can_cast(&mut t, P0, giant, CastMethod::Normal), "{types}");
+        assert_eq!(can_cast(&mut t, P0, giant, PROWL), prowls, "{types}");
+        let spell = t.cast(P0, giant).method(PROWL).try_go();
+        assert_eq!(spell.is_ok(), prowls, "{types}");
+    }
+}

@@ -133,7 +133,7 @@ pub fn from_top(
     for _ in 0..n {
         // Each card is manifested by its own event: "whenever one or more creatures
         // enter" triggers once per card (CR 701.40e, 603.2c).
-        g.end_event_batch();
+        g.sequential_step();
         let Some(top) = g.library_top(p) else {
             break;
         };
@@ -167,6 +167,8 @@ pub fn manifest_dread(g: &mut Game, p: PlayerId, source: Option<ObjectId>) -> Op
             .unwrap_or(first)
         };
         manifested = put_face_down(g, pick, p, MANIFESTED, source);
+        // It entered while the other card was still in the library (CR 603.4, 608.2c).
+        g.sequential_step();
         let rest: Vec<MoveEv> = cards
             .iter()
             .map(|c| crate::zones::revealed_again(g, *c))
@@ -206,6 +208,18 @@ impl KeywordActionRules for Manifest {
         ]
     }
 
+    /// "You may manifest the top card of your library" (Primordial Mist): not while there's no
+    /// card there (CR 608.2d). Manifesting dread is always possible (CR 701.62b).
+    fn can_choose(&self, g: &Game, a: &Args, ctx: &Ctx) -> bool {
+        let players = g.eval_players(a.who, ctx);
+        let library = |p: &PlayerId| !g.player(*p).library.is_empty();
+        a.action == KeywordAction::ManifestDread
+            || !matches!(a.what, Sel::None)
+            || number(g, a.n, ctx) == 0
+            || players.is_empty()
+            || players.iter().any(library)
+    }
+
     /// "[Player] manifests / cloaks the top N cards of their library" (`what` is
     /// `Sel::None`), "manifest / cloak [cards]", and "manifest dread [N times]".
     fn perform(&self, g: &mut Game, a: &Args, ctx: &mut Ctx) {
@@ -221,7 +235,7 @@ impl KeywordActionRules for Manifest {
                 (KeywordAction::ManifestDread, _) => {
                     for _ in 0..n {
                         // "Manifest dread X times": one event each (CR 701.40e, 603.2c).
-                        g.end_event_batch();
+                        g.sequential_step();
                         out.extend(manifest_dread(g, p, ctx.source));
                     }
                 }
@@ -244,7 +258,7 @@ impl KeywordActionRules for Manifest {
                     }
                     for c in cards {
                         // One at a time (CR 701.40e, 701.58e).
-                        g.end_event_batch();
+                        g.sequential_step();
                         let c = crate::zones::revealed_again(g, c);
                         out.extend(put_face_down_entering(g, c, p, kind, ctx.source, tapped));
                     }

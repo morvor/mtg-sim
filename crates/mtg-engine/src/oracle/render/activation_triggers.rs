@@ -260,6 +260,15 @@ impl Renderer<'_> {
                     ));
                 }
                 let kind = ability_kind(cond)?;
+                // (A mana ability can have {X} in its cost too. Cards that leave those out may say
+                // so: Glava, Five-Advents Mage does, and Magus Lucea Kane, which copies the
+                // ability, doesn't.)
+                let with_x = "an ability with {X} in its activation cost";
+                let kind = if kind == with_x && !*include_mana {
+                    "an ability with {X} in its activation cost {opt:that isn't a mana ability}"
+                } else {
+                    kind
+                };
                 let vp = match source {
                     Filter::Any | Filter::Permanent => format!("activate {kind}"),
                     Filter::Source => {

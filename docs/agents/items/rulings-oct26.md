@@ -43,13 +43,8 @@ Read first:
 
 None: all 160 notes of N01 and N02 are cited.
 
-Three small things the review saw next to its fixes of what is offered (register `impossible-choice-options-not-offered`), and left, since only the
-question is needless and nothing goes wrong:
-
-- "You may exile it" (or return, or destroy it) is asked although it's already gone (Containment Construct when the discarded card has left the
-  graveyard, Moonstone); nothing happens then, and "if you do" is false.
-- Forgotten Ancient asks how many counters go on each other creature, one that can't have them included (none is moved).
-- "Any number of counters" is asked as a number from 0 to 1,000,000 (Forgotten Ancient, Scrounging Bandar), not up to how many there are.
+The three small things the review saw next to its fixes of what is offered (a "you may exile it" about what's gone, and the numbers asked when
+counters are moved) are done: rulings-notes-3, register `impossible-choice-options-not-offered`.
 
 One note's words don't match its card: Bruce Banner // The Incredible Hulk, `3b3c2076`. It speaks of several +1/+1 counters where the Oracle text (and
 the card's text in the same release notes) puts one on him. It looks like a leftover of an earlier version of the card. What it is about (the Hulk is
@@ -57,10 +52,38 @@ gone, so he gets no counters, and the additional combat phase comes all the same
 test there has him get one counter. `docs/RULING_DISCREPANCIES.md` takes only rulings that are in `data/`, quoted verbatim, so the note goes there once
 Scryfall has it.
 
+## Left open by rulings-notes-2
+
+None: all 159 open notes of N03 and N04 are cited.
+
+## Left open by rulings-notes-3
+
+None: of the 157 notes of N05 and N06 that were open, 154 are cited and 3 exempt.
+
+Two kinds of question are still asked though nothing can come of them, and were left, since nothing goes wrong (register
+`impossible-choice-options-not-offered`; played out on Jan 1):
+
+- "You may cast" what can't be cast, where the effect does something before the casting: Tinybones, the Pickpocket (mana of any type can be spent on
+  it) and Extract Brain. `can_offer` (`draw_rules.rs`) judges only an offer that is the casting alone; for Tinybones it would have to be judged with
+  that mana.
+- An instruction about all of something when there is none: Absorb Identity without Shapeshifters, Fell Shepherd without such creature cards. They
+  count as possible, as the exiling of an empty hand does (Moonring Mirror, Duplicity: then "if you do" holds).
+
+## Left open by rulings-notes-4
+
+Of the 82 notes of N07 and N08 that were open, 80 are cited, 1 is exempt (`92d79c51`, where Tsagan was first released) and 1 stays open:
+
+- Pearl Collector, `6d0b4fcc`: how long a perpetual change lasts. "Perpetually" is deferred (`docs/DEFERRED.md`), and the Collector's last ability is the
+  one part of it that isn't supported. Its other notes are tested. Whoever supports "perpetually" plays this one: a creature given lifelink by that ability
+  still has it after it was discarded, died, returned to hand, or was exiled and came back.
+
+Two cards are named Joven and Chandler: the note `a1524012` is about the Mystery Booster one, which `card("Joven and Chandler")` gives, not the playtest card of
+the set `unk` (backup 2), whose text a search of `data/oracle_cards.jsonl.gz` by name finds as well.
+
 ## Left open by rulings-oct26-2
 
-3 texts of two cards that aren't supported yet, both of cards7-history; whoever makes the card playable takes its rulings. The results to expect, worked
-out from the rulings and the CR before any run:
+3 texts of two cards that weren't supported yet, both of cards7-history. **Cited by cards7-history (Dec 31), whose tests play the results below and the row
+for Võx.** The results to expect, worked out from the rulings and the CR before any run:
 
 - All Good Things... (2 texts). The chapter IV ability looks at the cards exiled with this Saga (607.2a) that are still in exile as it resolves:
   - 10 life with no card, with one, and with two or three that have one card type in common (Grizzly Bears, Memnite and Dryad Arbor: creature); 0 for
@@ -84,3 +107,11 @@ Resistance; its mana value stays 3.
 
 - Peace in Our Time (cards7-combat): 2 texts, the intervening "if" checked at the beginning of the upkeep and again on resolution, and the counters it had
   when it was last on the battlefield if it left in response. **Cited by cards7-combat (Dec 31).**
+
+## Left open by rulings-oct26-4
+
+Nothing of its own. Star Trek Commander's texts are all cited (Merciful Mandate's and U.S.S. Defiant's by cards7-combat, with further situations in
+`tests/rulings/r_oct26_4_mandate.rs`), and so is Oracle of the Alpha's joke about Yargle. The review found the cards' neighbours less right than the cards:
+copies of merged, flipped and double-faced permanents (`tests/cr/r731_merging_and_copying.rs`, `tests/rulings/r_oct26_4_review.rs`), of Rooms (a door unlocked later) and with a Room or a flip card under another
+component (`card_parts.rs`), and cards revealed instead of a draw (`tests/actions/a701_020_reveal.rs`). The 6 texts still OPEN are older ones, each with its
+reason in `docs/rulings-uncovered.tsv`: Attempted Murder, Clown Car, Drop Tower, Invoke the Firemind, Lore Seeker and Tenacious Pup.

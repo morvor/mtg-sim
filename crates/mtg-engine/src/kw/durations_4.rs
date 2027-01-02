@@ -18,13 +18,10 @@ impl KeywordRules for Durations4 {
         &[]
     }
 
-    fn activation_allowed(&self, g: &Game, _p: PlayerId, _src: ObjectId, a: &Ability) -> bool {
-        if !crate::kw::power_up::is_power_up(a) {
-            return true;
-        }
-        let blocked = |r: &Restriction| matches!(r, Restriction::Custom(n) if n.as_str() == POWER_UP_CANT_BE_ACTIVATED);
-        !(g.rule_effects.iter().any(|e| blocked(&e.restriction))
-            || g.statics.restrictions.iter().any(|(_, _, r)| blocked(r)))
+    fn activation_allowed(&self, g: &Game, p: PlayerId, _src: ObjectId, a: &Ability) -> bool {
+        !crate::kw::power_up::is_power_up(a)
+            || !crate::prohibitions::customs_on(g, &[p])
+                .any(|(name, ..)| name == POWER_UP_CANT_BE_ACTIVATED)
     }
 }
 
