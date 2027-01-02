@@ -595,6 +595,9 @@ struct Frame {
     /// Whether this player's instructions set `prev_value` (an amount they lost, ...).
     prev_set: bool,
     prev_affected: Vec<Entity>,
+    /// How many times over this player's last instruction was carried out, for their "when they
+    /// do" (CR 603.12a): one player's Doubling Season doubles that player's tokens alone.
+    reflexive_times: Option<crate::eval::TimesDone>,
     /// The value of X this player's instructions defined ("..., then loses life equal to
     /// the result": each player's own roll).
     x: i32,
@@ -685,6 +688,7 @@ impl Frames {
                     prev_value: ctx.prev_value(),
                     prev_set: false,
                     prev_affected: ctx.prev_affected.clone(),
+                    reflexive_times: ctx.reflexive_times.clone(),
                     x: ctx.x,
                     x_defined: ctx.x_defined,
                 }
@@ -756,6 +760,7 @@ impl Frames {
         // a part setting it to the value it had still counts.
         let outer_set = std::mem::replace(&mut ctx.prev_value_set, false);
         ctx.prev_affected = f.prev_affected.clone();
+        ctx.reflexive_times = f.reflexive_times.clone();
         ctx.x = f.x;
         ctx.x_defined = f.x_defined;
         Snapshot {
@@ -775,6 +780,7 @@ impl Frames {
         f.prev_value = ctx.prev_value();
         ctx.prev_value_set |= before.prev_value_set;
         f.prev_affected = ctx.prev_affected.clone();
+        f.reflexive_times = ctx.reflexive_times.clone();
         f.x = ctx.x;
         f.x_defined = ctx.x_defined;
         if shared {
@@ -2218,6 +2224,8 @@ fn perform_instruction(
             Some(Plan::Exec(e)) => frames.run(g, i, &e, ctx),
             Some(plan) => {
                 let before = frames.enter(i, ctx);
+                // (Of this instruction, not an earlier one, as in `Game::exec`.)
+                ctx.reflexive_times = None;
                 record(g, plan, outcome, ctx);
                 frames.leave(i, ctx, before, false);
             }
@@ -2995,24 +3003,12 @@ fn record(g: &mut Game, plan: Plan, outcome: Outcome, ctx: &mut Ctx) {
                 // the ones a replacement effect creates instead (Ajani, Nacatl Avenger's
                 // ruling), and twice as many is creating them twice (CR 603.12a); "if you
                 // do" holds whatever tokens were created (CR 118.12).
-                let as_specified = outcome
-                    .created
-                    .iter()
-                    .filter(|t| {
-                        let o = &g.obj(**t).copiable;
-                        tokens.iter().any(|(_, tc, ..)| {
-                            o.name == tc.chars.name
-                                && o.card_types == tc.chars.card_types
-                                && o.subtypes == tc.chars.subtypes
-                        })
-                    })
-                    .count() as u32;
+                let specified: Vec<_> = tokens.iter().map(|t| &t.1.chars).collect();
+                let n = tokens.iter().fold(0u32, |n, t| n.saturating_add(t.2));
+                let (any, times) = crate::tokens::times_created(g, &outcome.created, &specified, n);
                 ctx.set_prev_value(outcome.created.len() as i64);
-                ctx.set_done(as_specified > 0, tokens.iter().any(|(_, _, n, _)| *n > 0));
-                ctx.reflexive_times = match tokens.as_slice() {
-                    [(_, _, n, _)] if *n > 0 => Some(as_specified / n),
-                    _ => None,
-                };
+                ctx.set_done(any, n > 0);
+                ctx.reflexive_times = times.filter(|_| tokens.len() == 1);
             }
             // As `Effect::CreateTokenCopy` records them: "tokens created with ~" (CR
             // 607.1d), "the exiled card" of an ability the exceptions gave them, and

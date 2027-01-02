@@ -255,6 +255,17 @@ fn a_transformed_permanent_has_its_front_faces_mana_value_and_a_copy_of_it_has_0
     assert_eq!(t.g.mana_value_of(clone), 0);
     assert!(!emerge_gryff(&mut t, clone, 4));
     assert!(t.on_battlefield(clone));
+    // A token created as a copy of it is double-faced (707.8a) and has its front face's.
+    interp!("token-copy-with-its-back-face-up-has-its-front-faces-mana-value");
+    let mut t = TestGame::new(2);
+    let abomination = put_transformed(&mut t);
+    let token = crate::r_s17_common::token_copy(&mut t, P0, abomination)[0];
+    assert!(!emerge_gryff(&mut t, token, 2));
+    let mut t = TestGame::new(2);
+    let abomination = put_transformed(&mut t);
+    let token = crate::r_s17_common::token_copy(&mut t, P0, abomination)[0];
+    assert!(emerge_gryff(&mut t, token, 3));
+    assert!(!t.on_battlefield(token) && t.on_battlefield(abomination));
     // Chittering Host, melded from Graf Rats ({1}{B}) and Midnight Scavengers ({4}{B}), has
     // mana value 7: sacrificing it reduces {5}{U} to {U}.
     supported("Graf Rats");

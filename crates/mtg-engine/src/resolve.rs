@@ -1237,19 +1237,11 @@ impl Game {
                 // instead (Divine Visitation's Angels) aren't (Ajani, Nacatl Avenger
                 // ruling). Twice as many (Doubling Season) is creating them twice, so the
                 // reflexive ability triggers twice (CR 603.12a, the same ruling).
-                let as_specified = created
-                    .iter()
-                    .filter(|t| {
-                        let o = &self.obj(**t).copiable;
-                        o.name == specified.name
-                            && o.card_types == specified.card_types
-                            && o.subtypes == specified.subtypes
-                    })
-                    .count() as u32;
+                let (any, times) = crate::tokens::times_created(self, &created, &[&specified], n);
                 // "If you do" asks only whether the player created tokens at all, whatever a
                 // replacement effect made of them (CR 118.12; Turntimber Ranger).
-                ctx.set_done(as_specified > 0, n > 0 && creates);
-                ctx.reflexive_times = (one_controller && n > 0).then(|| as_specified / n);
+                ctx.set_done(any, n > 0 && creates);
+                ctx.reflexive_times = times.filter(|_| one_controller);
                 ctx.set_var(
                     vars::CREATED,
                     created.into_iter().map(Entity::Object).collect(),
@@ -1293,11 +1285,13 @@ impl Game {
                     attach.push(None);
                 }
                 let players = self.eval_players(controller, ctx);
+                let specified = crate::tokens::token_characteristics_in(self, spec, ctx);
+                let asked_for = n.saturating_mul((players.len() * attach.len()) as u32);
                 let mut created = Vec::new();
                 for p in players {
                     for a in &attach {
                         let tc = TokenCreate {
-                            chars: crate::tokens::token_characteristics_in(self, spec, ctx),
+                            chars: specified.clone(),
                             card: crate::tokens::predefined_card(spec),
                             tapped: false,
                             attacking: None,
@@ -1309,8 +1303,11 @@ impl Game {
                 }
                 self.link_to_creator(ctx, &created);
                 ctx.set_prev_value(created.len() as i64);
-                // "Create a ... token. When you do, ...": whether one was created.
+                // "Create a ... token. When you do, ...": whether one was created, and how many
+                // times (as `Effect::CreateToken`).
                 ctx.prev_happened = !created.is_empty();
+                ctx.reflexive_times =
+                    crate::tokens::times_created(self, &created, &[&specified], asked_for).1;
                 // "Create a Monster Role token attached to target creature you control.
                 // When you do, that creature fights ..." (Curse of the Werefox): "it" /
                 // "that creature" is what the tokens were created attached to.
@@ -2481,7 +2478,9 @@ impl Game {
                 // count is used up here, not carried into the ability's own resolution.
                 // Fewer than N of N counters put is no time at all
                 // (`reflexive-per-counters-put`).
-                let times = ctx.reflexive_times.take().unwrap_or(1);
+                let done = ctx.reflexive_times.take();
+                let times = done.as_ref().map_or(1, |d| d.times);
+                let tokens = done.map(|d| d.tokens).unwrap_or_default();
                 let mut saved = ctx.clone();
                 saved.resolving_controller = None;
                 saved.arrived_meanwhile = None;
@@ -2506,13 +2505,17 @@ impl Game {
                     if i > 0 {
                         self.trigger_order += 1;
                     }
+                    let mut saved = saved.clone();
+                    if let Some(created) = tokens.get(i as usize) {
+                        saved.set_var(vars::CREATED, created.clone());
+                    }
                     self.pending_triggers.push(PendingTrigger {
                         source: src.unwrap_or(ObjectId(0)),
                         controller,
                         ability: ability.clone(),
                         event: event.clone(),
                         source_lki: src.map(|s| Box::new(self.obj(s).chars.clone())),
-                        saved: Some(saved.clone()),
+                        saved: Some(saved),
                         body: Some(body.clone()),
                         order: self.trigger_order,
                     });

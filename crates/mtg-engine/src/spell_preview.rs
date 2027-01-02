@@ -85,6 +85,7 @@ fn on_the_stack(g: &Game, p: PlayerId, card: ObjectId, opt: &CastOption) -> Char
             chosen_values: Default::default(),
             source_attached_to: None,
             window: Default::default(),
+            spliced: vec![],
         }));
     }
     h.stack.push(id);

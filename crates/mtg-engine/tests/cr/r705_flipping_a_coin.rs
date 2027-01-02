@@ -71,6 +71,7 @@ fn a_coin_has_two_equally_likely_sides_heads_and_tails() {
 #[test]
 fn the_flipper_calls_the_flip_and_only_they_win_or_lose() {
     cr!("705.2");
+    rulesguru!(1022);
     ruling!(
         "Chance Encounter",
         "You can only win a coin flip if you are the player flipping the coin. Your opponent losing a flip does not count as you winning one."

@@ -5,8 +5,9 @@
 //! counted by [`crate::mana::ManaSymbol::mana_value`] (CR 202.3f, 202.3g); split cards
 //! get their combined or half's mana cost from their characteristics (CR 202.3d).
 
+use crate::ability::Modification;
 use crate::card::Layout;
-use crate::game::{Affected, Game, Layer1};
+use crate::game::{Game, Layer1};
 use crate::object::{Characteristics, FaceState, GameObject, ObjKind, Zone};
 use crate::types::ObjectId;
 
@@ -24,12 +25,21 @@ fn x_for(g: &Game, o: &GameObject) -> u32 {
     }
 }
 
-/// Whether a copy effect (CR 707) currently sets the object's copiable values: the object
+/// Whether a copy effect (CR 707), of a resolved spell or ability or of a static one
+/// (`static_copy.rs`), sets the object's copiable values, or did as it last existed: the object
 /// is a copy of something else rather than its own card.
 pub fn is_copying(g: &Game, id: ObjectId) -> bool {
-    g.effects.iter().any(|e| {
-        matches!(e.layer1, Some(Layer1::Copy { .. }))
-            && matches!(&e.affected, Affected::Objects(v) if v.contains(&id))
+    let changes = g.obj(id).copiable_changes.as_deref();
+    changes.is_some_and(|c| c.is_copy)
+}
+
+/// Whether the copy effect that made `o`, a double-faced copy, gave both its faces no mana
+/// cost (CR 707.9b).
+fn copied_without_mana_cost(o: &GameObject) -> bool {
+    let changes = o.copiable_changes.iter().flat_map(|c| &c.changes);
+    changes.into_iter().any(|change| match change {
+        Layer1::FaceExceptions(mods) => mods.iter().any(|m| matches!(m, Modification::NoManaCost)),
+        _ => false,
     })
 }
 
@@ -42,9 +52,9 @@ pub fn mana_value_with(g: &Game, id: ObjectId, c: &Characteristics) -> u32 {
         return mc.mana_value_with_x(x);
     }
     // CR 202.3a: no mana cost means 0, except for the back face of a nonmodal
-    // double-faced card and a melded permanent. A copy of either has mana value 0 (CR
+    // double-faced object and a melded permanent. A copy of either has mana value 0 (CR
     // 202.3b, 202.3c), even if the object representing the copy is itself such a card.
-    if o.kind != ObjKind::Card || o.face_down || is_copying(g, id) {
+    if o.face_down || is_copying(g, id) {
         return 0;
     }
     let Some(card) = &o.card else {
@@ -52,10 +62,17 @@ pub fn mana_value_with(g: &Game, id: ObjectId, c: &Characteristics) -> u32 {
     };
     // CR 202.3b, 712.6b, 712.6d: the back face of a nonmodal double-faced card (up on the
     // battlefield or the stack, or the face a spell would have as it's cast transformed,
-    // CR 601.3e) uses the mana cost of its front face.
+    // CR 601.3e) uses the mana cost of its front face. So does that of a copy that is itself
+    // double-faced, each of its faces having what the same face of the original has (a token,
+    // CR 707.8a; a copy of a permanent spell, CR 707.10g; register
+    // `token-copy-with-its-back-face-up-has-its-front-faces-mana-value`), unless both faces
+    // were copied without a mana cost (CR 707.9b).
     let nonmodal_dfc =
         matches!(card.layout, Layout::Transform | Layout::Battle) && card.faces.len() > 1;
     if nonmodal_dfc && (o.face == FaceState::Back || c.name == card.faces[1].chars.name) {
+        if copied_without_mana_cost(o) {
+            return 0;
+        }
         return card
             .front()
             .chars

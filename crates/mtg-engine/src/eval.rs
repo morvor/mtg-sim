@@ -10,6 +10,15 @@ use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
+/// How many times over an instruction was carried out ([`Ctx::reflexive_times`]).
+#[derive(Clone, Debug, Default, Serialize, Deserialize)]
+pub struct TimesDone {
+    pub times: u32,
+    /// The tokens it created each time, if it created them more than once: "that token" of each
+    /// of the reflexive abilities is the one created that time (`tokens::times_created`).
+    pub tokens: Vec<Vec<Entity>>,
+}
+
 /// Context for evaluating and resolving abilities.
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
 pub struct Ctx {
@@ -100,7 +109,7 @@ pub struct Ctx {
     /// Doubling Season's putting more; Craig Boone, Novac Guard ruling; CR 603.12a).
     /// Cleared by every other instruction.
     #[serde(default)]
-    pub reflexive_times: Option<u32>,
+    pub reflexive_times: Option<TimesDone>,
     pub prev_affected: Vec<Entity>,
     pub cast: Option<CastInfo>,
     pub ability_uid: u64,
