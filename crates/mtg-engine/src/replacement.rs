@@ -559,8 +559,25 @@ pub(crate) struct Candidate {
     pub instance: Option<u32>,
 }
 
+impl Candidate {
+    /// The effect as the replacement log (`replace_log`) has it.
+    pub(crate) fn logged(&self) -> crate::replace_log::CandSnap {
+        crate::replace_log::CandSnap {
+            key: crate::replace_log::key_name(self.key),
+            source: self.source.map(|s| s.0),
+            controller: self.controller.0,
+            text: self.text.clone(),
+            class: self.class,
+            optional: self.def.optional,
+            def: crate::entering_counters::given_by_the_rules(self.key)
+                .then(|| serde_json::to_value(&self.def).unwrap_or_default()),
+            on_other_damage: false,
+        }
+    }
+}
+
 /// The object and the text of the static ability that generates the effect, if one does.
-fn ability_of(c: &Candidate) -> Option<(ObjectId, String)> {
+pub(crate) fn ability_of(c: &Candidate) -> Option<(ObjectId, String)> {
     match (c.key, c.source) {
         (ReplKey::Static(..), Some(s)) => Some((s, c.text.clone())),
         _ => None,
@@ -1330,14 +1347,14 @@ impl Game {
                     .unwrap_or(pick),
                 _ => pick,
             };
-            crate::damage_together::picked(self, &ev, &cands, pick, others);
+            let now = crate::damage_together::picked(self, &ev, &cands, pick, others);
             if crate::replace_log::enabled() {
                 self.log_step(&ev, (&cands, own), chooser, pick, asked, no_return);
                 if chosen_before {
                     crate::replace_log::chosen_before();
                 }
             }
-            if pick >= own {
+            if !now {
                 // (An effect on other damage comes first.)
                 crate::replace_log::declined();
                 continue;
@@ -1517,15 +1534,8 @@ impl Game {
             .iter()
             .enumerate()
             .map(|(i, c)| crate::replace_log::CandSnap {
-                key: crate::replace_log::key_name(c.key),
-                source: c.source.map(|s| s.0),
-                controller: c.controller.0,
-                text: c.text.clone(),
-                class: c.class,
-                optional: c.def.optional,
-                def: crate::entering_counters::given_by_the_rules(c.key)
-                    .then(|| serde_json::to_value(&c.def).unwrap_or_default()),
                 on_other_damage: i >= own,
+                ..c.logged()
             })
             .collect();
         crate::replace_log::step(self, ev, shown, chooser, pick, asked, no_return);

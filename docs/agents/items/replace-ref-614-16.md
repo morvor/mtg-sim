@@ -1,6 +1,6 @@
 # replace-ref-614-16: the end of CR 614.16 in the replacement reference
 
-**Done (Dec 31).** The reference has the end of 614.16, readings 25 and 26 as the user decided them, "that many", "once for" and life paid (`crates/mtg-replace-ref/README.md`, readings 5, 25, 26, 28, 32 and 33);
+**Done (Dec 31), all but the last section ("Also for the clean-room agent (from deep-review-dec30, Dec 31)"), which was written meanwhile.** The reference has the end of 614.16, readings 25 and 26 as the user decided them, "that many", "once for" and life paid (`crates/mtg-replace-ref/README.md`, readings 5, 25, 26, 28, 32 and 33);
 `mtg-replace-compare` states who puts counters and creates tokens, translates Enduring Angel, The Mindskinner, Hostility and effects on milling, has 30 more scenarios and no longer skips "if an effect would put" on
 what a cost, damage or a turn-based action puts (its README, "Since replace-ref-614-16"). Found on the way, all in the engine: tokens created as a cost were doubled by "if an effect would create"
 (`tests/cr/r614_016_tokens_created_as_a_cost.rs`; no card legal in some format has a spell or an activated ability with such a cost, and Varchild's War-Riders' upkeep cost is part of an effect), counters that
@@ -53,3 +53,26 @@ run `scripts/replace_compare.sh`.
 ## Also for the clean-room agent (from deep-review-dec25, Dec 25)
 Readings 25 and 26 of the reference (life gained on top of a replaced life total: 5; prevention once per opponent) differ from what the user decided for `life-total-reduced-by-an-event-replaced-once` (it ends at 3) and
 `prevention-of-a-sources-damage-happens-for-each` (once for each source and each opponent, each an event of its own): the coordinator or the worker states both in rules terms from the register before giving them to the clean-room agent.
+
+## Also for the clean-room agent (from deep-review-dec30, Dec 31)
+One opportunity for damage dealt at the same time (CR 614.5; reading 32 of the reference has the rest). A replacement effect that applies once to all the damage dealt to something at one time (Phytohydra: "If damage
+would be dealt to this creature, put that many +1/+1 counters on it instead.") and that its player applies first has had its one opportunity to affect the damage dealt at that time. If another effect then has other
+damage of that time dealt to the same thing instead of something else (Pariah on the Phytohydra: "All damage that would be dealt to you is dealt to enchanted creature instead."), the first one isn't applied to what
+comes. John Carter on Wizards' site, Nov 5, 2005 (https://archive.ormos.uk/en/articles/saturdayschool/2005/11-05-turning-of-the-leaves), on Pariah's Shield and Phytohydra in that order: the player's damage goes to
+the Hydra "(which the Hydra's replacement won't apply to)". A prevention effect used first is applied again to what comes (616.1f; 615.12a excepts only damage that can't be prevented), and so is a shield with
+something left (615.7). The opportunity is each player's, for the damage of which they make the choices (reading 32, "Recipients"): Crumbling Sanctuary's
+effect ("If damage would be dealt to a player, that player exiles that many cards from the top of their library instead."), applied by one player to theirs,
+can still be applied by another, also to what a redirection then has dealt to them.
+
+Tests: 3 damage to the player and 2 to the Phytohydra at the same time. Pariah's effect first: 5 counters and no damage; Phytohydra's first: 2 counters and 3 damage. Undergrowth Champion with two +1/+1 counters ("If
+damage would be dealt to this creature while it has a +1/+1 counter on it, prevent that damage and remove a +1/+1 counter from this creature.") in its place: nothing is dealt in either order. Two Palisade Giants
+("All damage that would be dealt to you and other permanents you control is dealt to this creature instead."), 3 damage to the player and 4 to one of them: all 7 are dealt to one Giant, the other than the one whose
+effect was put first. Crumbling Sanctuary, and Treacherous Link ("All damage that would be dealt to enchanted creature is dealt to its controller
+instead.") on the second player's creature: 2 damage to the first player and 3 to that creature: they exile 2 and 3 cards, whoever is active. Without the
+Link, 3 damage to the first player and 1 to the second, and the first player's Harm's Way ("The next 2 damage that a source of your choice would deal to
+you and/or permanents you control this turn is dealt to any target instead.") on the source's damage, with the second player as its target, put before the
+Sanctuary's effect: the second player exiles 3 cards if the first is active; if the second is, 1 card, and is then dealt 2 damage.
+
+Then (not clean-room): `Record::too_late` in `crates/mtg-engine/src/replace_log.rs`, `used_before_more_came` and `applies_to_what_comes` in
+`crates/mtg-replace-compare/src/compare.rs` and what its README says of them can go, and `a_replacement_effect_used_before_a_redirection_is_that_reading` and
+`a_redirection_used_before_another_brings_more_is_that_reading` in `tests/harness.rs` expect agreement.

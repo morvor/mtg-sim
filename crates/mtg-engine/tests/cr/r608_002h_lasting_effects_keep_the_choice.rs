@@ -229,6 +229,45 @@ fn zombie_boas_two_colors() {
     assert_eq!(there, [false, false, true]);
 }
 
+/// A green and white creature becomes blocking for both colors chosen, so it's destroyed twice:
+/// one regeneration shield doesn't save it, two do.
+#[test]
+fn zombie_boas_two_colors_destroy_a_watchwolf_twice() {
+    cr!("608.2h", "603.7b", "701.19a");
+    interp!("lasting-effect-keeps-the-choice-it-began-with");
+    supported("Zombie Boa");
+    supported("Mending Touch");
+    for (shields, survives) in [(1, false), (2, true)] {
+        let mut t = TestGame::new(2);
+        t.set_step(P0, Step::PrecombatMain);
+        let boa = t.battlefield(P0, "Zombie Boa");
+        t.lands(P0, "Swamp", 4);
+        let wolf = t.battlefield(P1, "Watchwolf");
+        for c in [Color::Green, Color::White] {
+            t.answer(P0, DecisionKind::Option, color(c));
+            activate_containing(&mut t, P0, boa, "Choose a color", &[]);
+        }
+        t.lands(P1, "Forest", shields);
+        for _ in 0..shields {
+            let touch = t.hand(P1, "Mending Touch");
+            t.g.turn.priority = Some(P1);
+            t.cast(P1, touch).target(wolf).go();
+            t.resolve();
+        }
+        t.answer(
+            P1,
+            DecisionKind::Blockers,
+            Answer::Blockers(vec![(wolf, boa)]),
+        );
+        attack(&mut t, &[boa]);
+        t.advance_to(P0, Step::DeclareBlockers);
+        t.settle();
+        assert_eq!(t.stack_len(), 2, "one trigger for each color");
+        t.resolve_all();
+        assert_eq!(t.on_battlefield(wolf), survives, "{shields}");
+    }
+}
+
 #[test]
 fn giant_slugs_own_choices() {
     cr!("608.2h", "603.7a", "702.14c");

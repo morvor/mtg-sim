@@ -18,14 +18,19 @@
 //! chooses for (CR 616.1). Which of two effects comes first is chosen once, for everything both
 //! apply to, so that in a round each of them is applied once: to every part it meets in it. Damage
 //! dealt to something else instead goes on in a later round (CR 616.1f), with the damage already
-//! dealt to that; so it's looked at before what that would be dealt itself.
+//! dealt to that; so it's looked at before what that would be dealt itself. A redirection of the
+//! damage to several recipients (Palisade Giant's) waits for those chosen to come before it, so
+//! that it's applied to all of the damage in one round. A replacement effect on all of the damage
+//! gets one opportunity to affect it (CR 614.5), for each player who chooses for some of it: used
+//! before one that has more of the damage dealt to that recipient, it isn't applied to what comes.
+//! (A prevention effect is: only unpreventable damage is excepted, CR 615.12a.)
 
 use crate::ability::{ReplacementAction, ReplacementDef, ReplacementEvent};
 use crate::counter_rules::counter_replacements;
 use crate::game::{Game, ReplacementInstance};
 use crate::multiplayer::range::replacement_in_range;
 use crate::replace_log::{self, Suspended};
-use crate::replacement::{CandScope, Candidate, PartsOf, ReplEvent, ReplKey};
+use crate::replacement::{ability_of, CandScope, Candidate, PartsOf, ReplEvent, ReplKey};
 use crate::types::*;
 use crate::zones::Instead;
 use std::collections::{BTreeMap, VecDeque};
@@ -129,12 +134,32 @@ struct Part {
     parts_of: Option<PartsOf>,
     /// The effect that had it, or some of it, dealt to this recipient, in the round before.
     moved_by: Option<(Application, Candidate)>,
+    /// The effects that had their opportunity to affect the damage to this recipient before this
+    /// was dealt to it (CR 614.5). They're in `applied`, too, while it's dealt to that.
+    missed: Vec<Application>,
+    /// It's looked at once more in the round, after the others ([`Round::back`]).
+    again: bool,
 }
 
 impl Part {
     /// Its damage, and the effects already applied to it.
     fn so_far(&self) -> (&ReplEvent, &[ReplKey]) {
         (&self.ev, &self.applied)
+    }
+
+    /// Notes that `effects` have had their opportunity to affect what it's dealt to, if they're
+    /// about that, and forgets those that aren't: all of them if another player chooses for it now.
+    fn misses<'a>(&mut self, same_player: bool, effects: impl Iterator<Item = &'a Application>) {
+        let (kept, gone): (Vec<_>, Vec<_>) =
+            (self.missed.drain(..)).partition(|a| same_player && a.takes_in(&self.ev));
+        self.missed = kept;
+        self.applied.retain(|k| !gone.iter().any(|a| a.key == *k));
+        for a in effects.filter(|a| a.takes_in(&self.ev)) {
+            if !self.applied.contains(&a.key) {
+                self.applied.push(a.key);
+                self.missed.push(a.clone());
+            }
+        }
     }
 }
 
@@ -174,10 +199,7 @@ impl Application {
         let by_recipient = matches!(extent, Extent::OneSource | Extent::OneRecipient);
         Some(Application {
             key: c.key,
-            ability: match (c.key, c.source) {
-                (ReplKey::Static(..), Some(s)) => Some((s, c.text.clone())),
-                _ => None,
-            },
+            ability: ability_of(c),
             from: by_source.then_some(source),
             to: by_recipient.then_some(target),
         })
@@ -213,8 +235,14 @@ pub struct Round {
     /// The effects applied in it that may take in several parts, or have damage dealt to something
     /// else.
     used: Vec<(Application, Candidate)>,
-    /// The recipients whose damage waits for other damage to be dealt to them instead.
+    /// The recipients whose damage waits for other damage: to be dealt to them instead, or to
+    /// something else by an effect that comes before one on theirs too.
     receiving: Vec<Entity>,
+    /// The part being replaced is put back behind the others: the effect chosen for it may have
+    /// to wait for some of theirs ([`Round::may_wait_for_others`]).
+    back: bool,
+    /// The part being replaced was put back before.
+    again: bool,
     /// The parts of the round not begun yet.
     waiting: VecDeque<Part>,
     /// Whether players are asked if damage is dealt to a recipient instead before an effect is
@@ -254,15 +282,13 @@ impl Round {
         !self.comes_before(a, b) && !self.comes_before(b, a)
     }
 
-    /// The choices that hold for its player's next round, too: those between effects on all of the
+    /// The choices that hold for its player's next round, too: those of an effect on all of the
     /// damage made after one that has some of it dealt to something else, which goes on there.
     fn kept(&self) -> Order {
         let redirections = || self.used.iter().filter(|(_, c)| redirects(&c.def));
         let mut order = self.order.clone();
-        order.retain(|(a, b)| {
-            !a.of_one_part()
-                && !b.of_one_part()
-                && redirections().any(|(first, _)| self.comes_before(first, a))
+        order.retain(|(a, _)| {
+            !a.of_one_part() && redirections().any(|(first, _)| self.comes_before(first, a))
         });
         order
     }
@@ -306,6 +332,21 @@ fn redirects(d: &ReplacementDef) -> bool {
     )
 }
 
+/// Whether `c` has all the damage it applies to dealt to something else, whatever it would be
+/// dealt to.
+fn redirects_all(c: &Candidate) -> bool {
+    matches!(c.def.action, ReplacementAction::Redirect(_))
+        && extent(&c.def, matches!(c.key, ReplKey::Instance(_))) == Extent::All
+}
+
+/// Whether `c`, once applied to some of the damage it's for all of, isn't to what is dealt to the
+/// same recipient instead of something else later (CR 614.5: one opportunity, for a replacement
+/// effect).
+fn has_one_opportunity(c: &Candidate) -> bool {
+    !crate::prevention::is_prevention(&c.def.action)
+        && !crate::counter_rules::is_shield_prevention(&c.key)
+}
+
 /// How much damage the shield `c` is still for.
 fn left_of(g: &Game, c: &Candidate) -> Option<u32> {
     let shield = g.replacements.iter().find(|r| Some(r.id) == c.instance);
@@ -325,20 +366,20 @@ fn redirected(g: &Game, c: &Candidate, ev: &ReplEvent) -> Option<ReplEvent> {
     Some(ev)
 }
 
-/// Whether it matters if `c` is applied once to two lots of damage or to one after the other: not
-/// if all it does is prevent, multiply or redirect the damage. Of "the next N damage", it does if
-/// there's more: which of it.
+/// Whether it matters if `c` is applied to two lots of damage at once or to one before the other
+/// comes: not if all it does is prevent or multiply the damage. Of "the next N damage" prevented,
+/// it does if there's more: which of it.
 fn counts_applications(g: &Game, c: &Candidate, damage: u32) -> bool {
     use crate::prevention::{about_an_amount, followup_each_event};
+    if redirects(&c.def) {
+        return true;
+    }
     if limited(&c.def, matches!(c.key, ReplKey::Instance(_))) {
         return left_of(g, c).is_some_and(|n| n < damage);
     }
     about_an_amount(&c.def.event)
         || match &c.def.action {
-            ReplacementAction::Prevent
-            | ReplacementAction::Multiply(_)
-            | ReplacementAction::Redirect(_)
-            | ReplacementAction::RedirectNext(..) => false,
+            ReplacementAction::Prevent | ReplacementAction::Multiply(_) => false,
             // (What else it does is done once, for all it prevented.)
             ReplacementAction::PreventAndThen(None, e) => followup_each_event(e),
             _ => true,
@@ -395,6 +436,32 @@ impl Round {
         out
     }
 
+    /// Whether `c`, a redirection of all of the damage (Palisade Giant's), waits for some that
+    /// was dealt to something else in this round by an effect chosen to come before it: it's
+    /// applied once, to that too.
+    fn waits_for_moved(&self, g: &Game, (c, a): (&Candidate, &Application)) -> bool {
+        redirects_all(c)
+            && self.parked.iter().any(|p| {
+                (p.moved_by.as_ref()).is_some_and(|(by, _)| self.comes_before(by, a))
+                    && g.also_applies((c, a), p.so_far())
+            })
+    }
+
+    /// Whether `c`, such a redirection, could have to wait for damage of the round that isn't
+    /// looked at yet: another effect may have that dealt to something else first.
+    fn may_wait_for_others(&self, g: &Game, (c, a): (&Candidate, &Application)) -> bool {
+        let first = |p: &Part, other: &Candidate| {
+            let b = Application::of(g, other, &p.ev);
+            let there = redirected(g, other, &p.ev);
+            let applied = [&p.applied[..], &[other.key]].concat();
+            b.is_some_and(|b| !b.is(a) && !self.comes_before(a, &b))
+                && there.is_some_and(|ev| g.also_applies((c, a), (&ev, &applied)))
+        };
+        redirects_all(c)
+            && (self.waiting.iter())
+                .any(|p| (g.damage_candidates(&p.ev, &p.applied).iter()).any(|o| first(p, o)))
+    }
+
     /// Whether `a` was already applied to other damage.
     fn was_used(&self, a: &Application) -> bool {
         self.used.iter().any(|(u, _)| u.is(a))
@@ -413,8 +480,9 @@ impl Round {
 /// `applied`, those its player may choose among now, of two effects only the one chosen to come
 /// first. If one of them would also take in damage that's dealt to this recipient instead of
 /// something else (Pariah on a Phytohydra, which is dealt damage itself), the effect that does
-/// that may come first too: such effects follow in `cands`, and are returned. `None` if the damage
-/// goes on in a later round.
+/// that may come first too: such effects follow in `cands`, and are returned, as are those that
+/// may but wait for damage dealt to something else ([`Round::waits_for_moved`]). `None` if the
+/// damage goes on in a later round.
 pub(crate) fn offer(
     g: &Game,
     ev: &ReplEvent,
@@ -424,7 +492,7 @@ pub(crate) fn offer(
     let (Some(round), Some(to)) = (g.zones.damage_together.as_ref(), target_of(ev)) else {
         return Some(Vec::new());
     };
-    if round.to != Some(to) || round.receiving.contains(&to) {
+    if round.to != Some(to) || round.receiving.contains(&to) || round.back {
         return None;
     }
     let with_application = |c: Candidate| Application::of(g, &c, ev).map(|a| (c, a));
@@ -457,6 +525,8 @@ pub(crate) fn offer(
         };
         let (held, now): (Vec<_>, Vec<_>) =
             (own.into_iter()).partition(|own| arriving.iter().any(|x| after(own, x)));
+        let (waiting, now): (Vec<_>, Vec<_>) =
+            (now.into_iter()).partition(|(c, a)| round.waits_for_moved(g, (c, a)));
         own = now;
         if own.is_empty() {
             return None;
@@ -477,6 +547,10 @@ pub(crate) fn offer(
                 others.push(x.by);
             }
         }
+        for (c, a) in waiting {
+            more.push(c);
+            others.push(a);
+        }
     }
     cands.extend(own.into_iter().map(|(c, _)| c));
     cands.extend(more);
@@ -484,41 +558,48 @@ pub(crate) fn offer(
 }
 
 /// While a round is under way: `cands[pick]` was picked for `ev` among `cands`, the last of which
-/// are `others` ([`offer`]).
+/// are `others` ([`offer`]). Whether it's applied to it now; if not, something else comes first.
 pub(crate) fn picked(
     g: &mut Game,
     ev: &ReplEvent,
     cands: &[Candidate],
     pick: usize,
     others: Vec<Application>,
-) {
+) -> bool {
     let (Some(_), Some(to)) = (&g.zones.damage_together, target_of(ev)) else {
-        return;
+        return true;
     };
     let own = cands.len() - others.len();
     let of = |c: &Candidate| Application::of(g, c, ev);
     let mut all: Vec<Application> = cands[..own].iter().filter_map(of).collect();
     all.extend(others);
     let Some(first) = all.get(pick).cloned() else {
-        return;
+        return true;
     };
-    let Some(round) = &mut g.zones.damage_together else {
-        return;
+    let Some(mut round) = g.zones.damage_together.take() else {
+        return true;
     };
     for then in all {
         if !then.is(&first) && !round.comes_before(&then, &first) {
             round.order.push((first.clone(), then));
         }
     }
-    if pick >= own {
+    let waits = pick >= own;
+    if waits {
         round.receiving.push(to);
-        return;
     }
+    round.back = !waits
+        && round.redirections
+        && !round.again
+        && round.may_wait_for_others(g, (&cands[pick], &first));
+    let now = !waits && !round.back;
     let known = |(u, _): &(Application, Candidate)| u.key == first.key && u.is(&first);
     let matters = !first.of_one_part() || redirects(&cands[pick].def);
-    if matters && !round.used.iter().any(known) {
+    if now && matters && !round.used.iter().any(known) {
         round.used.push((first, cands[pick].clone()));
     }
+    g.zones.damage_together = Some(round);
+    now
 }
 
 /// Whether, while a round is under way, `ev` is damage dealt to something else now than what's
@@ -556,6 +637,8 @@ pub(crate) fn park(
         depth,
         parts_of,
         moved_by,
+        missed: Vec::new(),
+        again: std::mem::take(&mut round.back),
     });
 }
 
@@ -656,6 +739,8 @@ impl Game {
                 depth: 0,
                 parts_of: None,
                 moved_by: None,
+                missed: Vec::new(),
+                again: false,
             });
         }
         let statics = self.statics.replacements.iter().map(|r| &r.4);
@@ -670,6 +755,9 @@ impl Game {
         // matters to an effect on damage of a certain amount.
         let mut at_rest: Vec<Part> = Vec::new();
         let mut chosen: BTreeMap<PlayerId, Order> = BTreeMap::new();
+        // The effects each player used so far that have one opportunity to affect all of the
+        // damage that player chooses for.
+        let mut spent: BTreeMap<PlayerId, Vec<Application>> = BTreeMap::new();
         let mut progress = true;
         while !open.is_empty() {
             // CR 101.4, 616.1: in APNAP order.
@@ -691,8 +779,10 @@ impl Game {
             // (A redirection chosen to come first may no longer apply once its damage is
             // reached: nothing waits for it again.)
             let redirections = any_redirections && progress;
+            let options = (redirections, amounts);
             let order = chosen.remove(&first.1).unwrap_or_default();
-            let after = self.replace_round(now, order, (redirections, amounts), &mut outcomes);
+            let after =
+                self.replace_round((first.1, now), order, &mut spent, options, &mut outcomes);
             progress = after.progress;
             for part in after.parked {
                 self.goes_on(&mut open, part, &mut outcomes);
@@ -811,6 +901,16 @@ impl Game {
         };
         let whole = &mut open[i];
         whole.ev = ev;
+        // (What an effect was applied to, it was, whichever part that is.)
+        let really = |k: &ReplKey, applied: &[ReplKey], missed: &[Application]| {
+            applied.contains(k) && !missed.iter().any(|a| a.key == *k)
+        };
+        let mut missed = [&whole.missed[..], &part.missed[..]].concat();
+        missed.retain(|a| {
+            !really(&a.key, &whole.applied, &whole.missed)
+                && !really(&a.key, &part.applied, &part.missed)
+        });
+        whole.missed = missed;
         for k in part.applied {
             if !whole.applied.contains(&k) {
                 whole.applied.push(k);
@@ -905,11 +1005,14 @@ impl Game {
         false
     }
 
-    /// Takes `parts` through a round, for which the choices `order` were made before.
+    /// Takes `parts` through a round in which `who` chooses, who made the choices `order` before.
+    /// `spent` are the effects each player used in earlier rounds that have one opportunity to
+    /// affect all of the damage that player chooses for.
     fn replace_round(
         &mut self,
-        parts: Vec<Part>,
+        (who, parts): (PlayerId, Vec<Part>),
         order: Order,
+        spent: &mut BTreeMap<PlayerId, Vec<Application>>,
         (redirections, amounts): (bool, bool),
         outcomes: &mut [Outcome],
     ) -> Rounded {
@@ -918,6 +1021,8 @@ impl Game {
             order,
             used: Vec::new(),
             receiving: Vec::new(),
+            back: false,
+            again: false,
             waiting: VecDeque::from(parts),
             redirections,
             amounts,
@@ -928,9 +1033,10 @@ impl Game {
         let mut done: Vec<Part> = Vec::new();
         let mut progress = false;
         while let Some(part) = round.waiting.pop_front() {
-            let (at, place, depth) = (part.at, part.place, part.depth);
+            let (at, place, depth, missed) = (part.at, part.place, part.depth, part.missed);
             let log = replace_log::resume(std::mem::take(&mut outcomes[at].log));
             round.to = target_of(&part.ev);
+            round.again = part.again;
             let begun = round.parked.len();
             self.zones.damage_together = Some(round);
             let out = self
@@ -949,10 +1055,11 @@ impl Game {
             let parked = &mut round.parked[begun..];
             progress |= !matches!(parked, [p] if p.depth == depth);
             for p in parked.iter_mut() {
-                (p.at, p.place) = (at, place);
+                (p.at, p.place, p.missed) = (at, place, missed.clone());
             }
+            let parked = parked.len();
             let outcome = &mut outcomes[at];
-            outcome.open = outcome.open - 1 + parked.len() + out.len();
+            outcome.open = outcome.open - 1 + parked + out.len();
             if outcome.open == 0 {
                 replace_log::end(self, log, &outcome.results);
             } else {
@@ -966,11 +1073,48 @@ impl Game {
                 depth,
                 parts_of: None,
                 moved_by: None,
+                missed: missed.clone(),
+                again: false,
             }));
+            // (The part put back is the one parked last.)
+            if let Some(part) = round.parked.pop_if(|p| p.again) {
+                round.waiting.push_back(part);
+            }
+        }
+        // CR 614.5: what was dealt to its recipient instead of something else comes too late for
+        // those its player already used, unless it was chosen to come before them.
+        let once = (round.used.iter()).filter(|(a, c)| a.from.is_none() && has_one_opportunity(c));
+        let used = spent.entry(who).or_default();
+        for (a, _) in once {
+            if !used.iter().any(|s| s.is(a) && s.key == a.key) {
+                used.push(a.clone());
+            }
+        }
+        let mut parked = std::mem::take(&mut round.parked);
+        for part in &mut parked {
+            let by = part.moved_by.as_ref().map(|(by, _)| by);
+            let next = self.affected_player(&part.ev);
+            // (What `who` chose says nothing of the effects another player used.)
+            let late =
+                |a: &&Application| by.is_some_and(|by| next != who || !round.comes_before(by, a));
+            let used = spent.get(&next).into_iter().flatten();
+            let late: Vec<Application> = used.filter(late).cloned().collect();
+            part.misses(next == who, late.iter());
+            if replace_log::enabled() {
+                let missed = |k: &ReplKey| part.missed.iter().any(|a| a.key == *k);
+                let applied: Vec<ReplKey> = (part.applied.iter().copied())
+                    .filter(|k| !missed(k))
+                    .collect();
+                let mut effects = self.damage_effects(&part.ev, &applied);
+                effects.retain(|c| missed(&c.key));
+                let ev = replace_log::ev_snap(self, &part.ev);
+                let effects = effects.iter().map(Candidate::logged);
+                replace_log::too_late(&mut outcomes[part.at].log, ev, effects);
+            }
         }
         Rounded {
             order: round.kept(),
-            parked: round.parked,
+            parked,
             done,
             progress,
         }
@@ -990,6 +1134,16 @@ impl Game {
         let mut cands = self.replacement_candidates(ev, applied, CandScope::All);
         self.retain_applicable(&mut cands, ev);
         cands
+    }
+
+    /// Whether `c`, applied as `a`, takes in damage `ev`, to which `applied` have been applied,
+    /// and can be applied to it.
+    fn also_applies(
+        &self,
+        (c, a): (&Candidate, &Application),
+        (ev, applied): (&ReplEvent, &[ReplKey]),
+    ) -> bool {
+        a.takes_in(ev) && (self.damage_effects(ev, applied).iter()).any(|y| y.key == c.key)
     }
 
     /// Drops the effects among `cands` that can't be applied to `ev` because of a player's
