@@ -1,9 +1,10 @@
 //! Plays a [`Scenario`] with the engine and compares its checks.
 
-use super::ask::{has_name, is_named, names, seat, Declared, Queued, Script, ScriptedPlayer};
+use super::ask::{self, has_name, is_named, names, seat, Declared, Queued, Script, ScriptedPlayer};
+use super::eval::{Seen, Val};
 use super::{
-    text, Act, Among, Attack, Check, Forbidden, Later, Name, Op, Placement, Queue, Refused, Say,
-    Scenario, Seat, Step, Target, When, Where,
+    text, Act, Among, Attack, Check, Custom, Forbidden, Later, Name, Op, Placement, Queue, Refused,
+    Say, Scenario, Seat, Step, Target, When, Where,
 };
 use crate::game_guard::Progress;
 use mtg_engine::ability::{AbilityDef, AbilityKind};
@@ -15,6 +16,7 @@ use mtg_engine::mana::ManaType;
 use mtg_engine::object::{CastMethod, FaceState, GameObject, ObjKind, Zone};
 use mtg_engine::turn::Stage;
 use mtg_engine::types::*;
+use std::collections::BTreeMap;
 use std::sync::{Arc, Mutex};
 
 /// How a scenario went.
@@ -117,6 +119,9 @@ pub fn play(s: &Scenario, progress: Arc<Progress>) -> Result<Outcome, String> {
         ..GameConfig::default()
     };
     let mut g = Game::new(config, decks, agents);
+    for (p, seat) in g.players.iter_mut().zip(&s.seats) {
+        p.name = seat.name.clone();
+    }
     g.logging = true;
     for (i, x) in s.seats.iter().enumerate() {
         g.players[i].life = x.life;
@@ -127,6 +132,9 @@ pub fn play(s: &Scenario, progress: Arc<Progress>) -> Result<Outcome, String> {
         failures: vec![],
         loose: vec![],
         checked: false,
+        kept: BTreeMap::new(),
+        seen: Seen::default(),
+        custom: vec![],
         started: false,
         chapters: vec![],
         refusals: vec![],
@@ -141,7 +149,10 @@ pub fn play(s: &Scenario, progress: Arc<Progress>) -> Result<Outcome, String> {
         // Everything up to the next `Run` is queued before it, whatever its order.
         let plays = |k: &usize| {
             let op = &s.ops[*k];
-            let at_end = matches!(op, Op::Check(_) | Op::Refused(_) | Op::Rollback { .. });
+            let at_end = matches!(
+                op,
+                Op::Check(_) | Op::Code(_) | Op::Refused(_) | Op::Rollback { .. }
+            );
             at_end || matches!(op, Op::Run { .. })
         };
         let run = (i..s.ops.len()).find(plays);
@@ -161,6 +172,11 @@ pub fn play(s: &Scenario, progress: Arc<Progress>) -> Result<Outcome, String> {
             }
             Some(Op::Check(c)) if r.started => {
                 if let Err(e) = r.check(c) {
+                    r.failures.push(e);
+                }
+            }
+            Some(Op::Code(c)) if r.started => {
+                if let Err(e) = r.code(std::slice::from_ref(c)) {
                     r.failures.push(e);
                 }
             }
@@ -209,6 +225,12 @@ fn has(s: &Scenario, is: impl Fn(&Op) -> bool) -> bool {
     s.ops.iter().any(is)
 }
 
+/// How much mana of each type is in a player's mana pool.
+pub(super) fn pool(g: &Game, p: Seat) -> [u32; 6] {
+    let mana = &g.player(PlayerId(p)).mana_pool.mana;
+    ManaType::ALL.map(|t| mana.iter().filter(|m| m.ty == t).count() as u32)
+}
+
 /// Whether the game goes back in time in the operation.
 fn rolls_back(op: &Op) -> bool {
     let act = matches!(op, Op::Do { act, .. } if matches!(act, Act::Rollback { .. }));
@@ -231,14 +253,20 @@ pub fn find_card(name: &str) -> Result<(Arc<CardDef>, usize), String> {
     Ok((def, face))
 }
 
-struct Runner {
-    g: Game,
+pub struct Runner {
+    pub(super) g: Game,
     script: Arc<Mutex<Script>>,
     failures: Vec<String>,
     /// What a pass leaves open (see [`Outcome::loose`]).
-    loose: Vec<(Loose, String)>,
+    pub(super) loose: Vec<(Loose, String)>,
     /// Whether a check said something.
-    checked: bool,
+    pub(super) checked: bool,
+    /// What the scenario's code keeps, by name (`eval.rs`), and what it looked at since the
+    /// last check of it.
+    pub(super) kept: BTreeMap<String, Val>,
+    pub(super) seen: Seen,
+    /// The cards made up for the scenario.
+    custom: Vec<(Custom, Arc<CardDef>)>,
     started: bool,
     /// The chapter abilities of the Sagas placed on the battlefield.
     chapters: Vec<mtg_engine::game::PendingTrigger>,
@@ -289,9 +317,9 @@ fn never_asked(seat: usize, queue: Queue, x: &Say) -> String {
     format!("P{seat} was never asked for {kind}{x:?}")
 }
 
-type Checked = Result<(), String>;
+pub(super) type Checked = Result<(), String>;
 
-fn same<T: PartialEq + std::fmt::Debug>(what: String, want: T, got: T) -> Checked {
+pub(super) fn same<T: PartialEq + std::fmt::Debug>(what: String, want: T, got: T) -> Checked {
     if want == got {
         Ok(())
     } else {
@@ -300,7 +328,7 @@ fn same<T: PartialEq + std::fmt::Debug>(what: String, want: T, got: T) -> Checke
 }
 
 impl Runner {
-    fn script(&self) -> std::sync::MutexGuard<'_, Script> {
+    pub(super) fn script(&self) -> std::sync::MutexGuard<'_, Script> {
         self.script.lock().unwrap_or_else(|e| e.into_inner())
     }
 
@@ -346,7 +374,14 @@ impl Runner {
                         Queue::Choice => p.choices.push(say.clone()),
                     }
                 }
-                Op::Place(_) | Op::ClearLibrary { .. } | Op::Life { .. } | Op::Day { .. }
+                Op::ByHand { seat } if self.started => {
+                    self.script().players[*seat as usize].by_hand = Some(pool(&self.g, *seat));
+                }
+                Op::Place(_)
+                | Op::Define(_)
+                | Op::ClearLibrary { .. }
+                | Op::Life { .. }
+                | Op::Day { .. }
                     if self.started =>
                 {
                     self.fail(format!("can't change the starting position: {op:?}"));
@@ -359,6 +394,11 @@ impl Runner {
     /// Builds the starting position and begins the first turn.
     fn set_up(&mut self, s: &Scenario, ops: &[Op]) -> Result<(), String> {
         self.started = true;
+        for op in ops {
+            if let Op::Define(c) = op {
+                self.define(c)?;
+            }
+        }
         for op in ops {
             if let Op::ClearLibrary { seat } = op {
                 for id in std::mem::take(&mut self.g.players[*seat as usize].library) {
@@ -393,6 +433,9 @@ impl Runner {
         for op in ops {
             if let Op::Life { seat, life } = op {
                 self.g.players[*seat as usize].life = *life;
+            }
+            if let Op::ByHand { seat } = op {
+                self.script().players[*seat as usize].by_hand = Some(Default::default());
             }
         }
         // None of this happened in the game, but for the first chapter of a Saga placed there:
@@ -432,8 +475,36 @@ impl Runner {
         Ok(())
     }
 
+    /// A card made up, its text read like any card's.
+    fn define(&mut self, c: &Custom) -> Result<(), String> {
+        let card = serde_json::json!({
+            "id": "",
+            "name": c.name,
+            "layout": "normal",
+            "type_line": c.types,
+            "mana_cost": c.cost,
+            "oracle_text": c.text,
+            "power": c.size.map(|(p, _)| p.to_string()),
+            "toughness": c.size.map(|(_, t)| t.to_string()),
+        });
+        let card = serde_json::from_value(card).map_err(|e| e.to_string())?;
+        let def = CardDef::from_scryfall(&card);
+        if !def.is_fully_supported() {
+            return Err(format!("unsupported text {:?}", c.text));
+        }
+        if self.custom.iter().any(|(x, _)| x.name == c.name && x != c) {
+            return Err(format!("two cards made up as {:?}", c.name));
+        }
+        self.custom.push((c.clone(), Arc::new(def)));
+        Ok(())
+    }
+
     fn place(&mut self, p: &Placement) -> Result<(), String> {
-        let (def, face) = find_card(&p.card)?;
+        let made_up = self.custom.iter().find(|(c, _)| c.name == p.card);
+        let (def, face) = match made_up {
+            Some((_, d)) => (d.clone(), 0),
+            None => find_card(&p.card)?,
+        };
         let owner = seat(p.seat);
         let back = face > 0
             && matches!(
@@ -627,7 +698,9 @@ impl Runner {
                 if self.g.result.is_some() {
                     return;
                 }
-                if let Some(p) = self.g.turn.priority {
+                // (A player who has just left the game has none: the next one gets it.)
+                let left = |p: &PlayerId| !self.g.player(*p).in_game();
+                if let Some(p) = self.g.turn.priority.filter(|p| !left(p)) {
                     self.priority(p);
                     continue;
                 }
@@ -731,7 +804,7 @@ impl Runner {
         }
     }
 
-    fn at(&self) -> String {
+    pub fn at(&self) -> String {
         format!("T{} {:?}", self.g.turn.number, self.g.turn.step)
     }
 
@@ -847,6 +920,13 @@ impl Runner {
                 Act::Check(c) => {
                     self.script().players[p.idx()].acts.remove(i);
                     if let Err(e) = self.check(c) {
+                        self.fail(e);
+                    }
+                    continue;
+                }
+                Act::Code(c) => {
+                    self.script().players[p.idx()].acts.remove(i);
+                    if let Err(e) = self.code(c) {
                         self.fail(e);
                     }
                     continue;
@@ -1019,7 +1099,9 @@ impl Runner {
             }
         }
         let before = (self.tries || at_player).then(|| self.g.clone());
+        self.script().paid(&self.g);
         let done = self.g.perform_action(p, a.clone());
+        self.script().paid(&self.g);
         match done {
             Ok(()) => {
                 self.g.turn.passes = 0;
@@ -1162,7 +1244,7 @@ impl Runner {
     }
 
     /// Whether the object is a face-down card with a face of that name.
-    fn is_face_down(&self, id: ObjectId, name: &str) -> bool {
+    pub(super) fn is_face_down(&self, id: ObjectId, name: &str) -> bool {
         let o = self.g.obj(id);
         let mut faces = o.card.iter().flat_map(|c| c.faces.iter());
         o.face_down && faces.any(|f| f.chars.name.eq_ignore_ascii_case(name))
@@ -1377,7 +1459,11 @@ impl Runner {
         let mut abilities = self.g.activatable_abilities(p);
         if mana {
             // Of several lands with the same one, first those that can do nothing else.
-            let others = |id: ObjectId| self.g.obj(id).chars.abilities.len();
+            let others = |id: ObjectId| {
+                let all = self.g.obj(id).chars.abilities.iter();
+                all.filter(|a| matches!(a.kind, AbilityKind::Activated(_)))
+                    .count()
+            };
             abilities.sort_by_key(|(src, _)| others(*src));
         }
         for (src, a) in &abilities {
@@ -1556,11 +1642,17 @@ impl Runner {
     fn left(&mut self) -> (Vec<String>, Vec<(Loose, String)>) {
         let mut refusals = Vec::new();
         let mut s = self.script();
+        s.paid(&self.g);
         let (mut left, mut unused) = (Vec::new(), Vec::new());
         let refused = std::mem::take(&mut s.refused);
         let turned_away = std::mem::take(&mut s.turned_away);
         for (i, p) in s.players.iter_mut().enumerate() {
+            let gone = !self.g.players[i].in_game();
             for q in p.acts.drain(..) {
+                // (Who has left the game waits for nothing.)
+                if gone && matches!(q.act, Act::WaitStack { .. }) {
+                    continue;
+                }
                 let what = describe(&q.act);
                 let tried = refused.iter().any(|(who, turn, act)| {
                     who.idx() == i && *turn == q.turn && describe(act) == what
@@ -1585,6 +1677,16 @@ impl Runner {
                     }
                     false => left.push(format!("P{i} never did {what}")),
                 }
+            }
+            // (Mana named by who pays by hand was to be spent: another type was, or none.)
+            if p.by_hand.is_some() {
+                let named = p.choices.iter().filter(|x| ask::color_said(x).is_some());
+                left.extend(named.map(|x| format!("P{i} never paid with {x:?}")));
+                p.choices.retain(|x| ask::color_said(x).is_none());
+            }
+            if std::mem::take(&mut p.swapped) {
+                let what = format!("P{i} named other mana to pay with than what was spent");
+                unused.push((Loose::Answer, what));
             }
             let queues = [
                 (Queue::Target, &mut p.targets),
@@ -1619,7 +1721,7 @@ impl Runner {
     // ------------------------------------------------------------------
 
     /// Phased-in permanents of a player (or anyone) with a name (or any).
-    fn permanents(&self, who: Option<Seat>, name: Option<&Name>) -> Vec<ObjectId> {
+    pub(super) fn permanents(&self, who: Option<Seat>, name: Option<&Name>) -> Vec<ObjectId> {
         self.g
             .battlefield
             .iter()
@@ -1671,7 +1773,7 @@ impl Runner {
     /// Whether the name is of something in this game: a card there is, an object there was, a
     /// token, a name a card there gives. That nothing with a name is somewhere says nothing
     /// if the name is of nothing.
-    fn known(&self, name: &str) -> bool {
+    pub(super) fn known(&self, name: &str) -> bool {
         let name = name
             .strip_suffix("[no copy]")
             .or_else(|| name.strip_suffix("[only copy]"))
@@ -1843,7 +1945,7 @@ impl Runner {
         }
     }
 
-    fn check(&mut self, c: &Check) -> Checked {
+    pub(super) fn check(&mut self, c: &Check) -> Checked {
         if self.g.dirty {
             self.g.recompute();
         }
@@ -1857,6 +1959,11 @@ impl Runner {
         let of = |n: &Option<Name>| n.as_deref().map(|n| format!(" {n:?}")).unwrap_or_default();
         match c {
             Check::Life(s, n) => same(format!("P{s} life"), *n, pl(*s).life),
+            Check::ManaToHave {
+                seat: s,
+                options,
+                size,
+            } => super::mana::check(g, seat(*s), options, *size),
             Check::PlayerCounters { seat: s, kind, n } => {
                 let got = pl(*s).counters.get(kind.as_str()).copied().unwrap_or(0);
                 same(format!("P{s} {kind} counters"), *n, got)
@@ -2176,8 +2283,12 @@ impl Runner {
             } => {
                 let id = self.one(Some(*s), name)?;
                 let g = &self.g;
-                let got =
-                    g.can_attack(id) && g.can_attack_target(id, Entity::Player(seat(*defender)));
+                let whom = seat(*defender);
+                let by = g.obj(id).controller;
+                let got = g.can_attack(id)
+                    && g.are_opponents(by, whom)
+                    && mtg_engine::combat::within_range(g, by, whom)
+                    && g.can_attack_target(id, Entity::Player(whom));
                 same(format!("{name:?} may attack P{defender}"), *is, got)
             }
             Check::InGame { seat: s, is } => {
@@ -2299,7 +2410,7 @@ fn same_way(a: &str, b: &str) -> bool {
 
 /// Whether the permanent has a keyword ability, named as the rules do: "flying", "protection
 /// from red", "islandwalk", "ward {2}".
-fn has_keyword(g: &Game, id: ObjectId, keyword: &str) -> Result<bool, String> {
+pub(super) fn has_keyword(g: &Game, id: ObjectId, keyword: &str) -> Result<bool, String> {
     if keyword.starts_with('"') {
         return Ok(count_abilities(g, id, keyword)? > 0);
     }
@@ -2331,18 +2442,28 @@ fn has_keyword(g: &Game, id: ObjectId, keyword: &str) -> Result<bool, String> {
     }))
 }
 
-/// How many abilities of that kind the permanent has: a keyword, `activated` (but for mana
-/// abilities), `chapter`, or with a quotation mark, those whose text begins with the rest (or
-/// is the rest, if that ends with a period).
+/// How many abilities of that kind the permanent has (see [`abilities_of`]).
 fn count_abilities(g: &Game, id: ObjectId, what: &str) -> Result<u32, String> {
+    Ok(abilities_of(g, id, what)?.len() as u32)
+}
+
+/// The object's abilities of a kind: a keyword, `activated` (but for mana abilities),
+/// `chapter`, or with a quotation mark, those whose text begins with the rest (or is the rest,
+/// if that ends with a period).
+pub(super) fn abilities_of(
+    g: &Game,
+    id: ObjectId,
+    what: &str,
+) -> Result<Vec<mtg_engine::ability::Ability>, String> {
     let o = g.obj(id);
     let name = o.chars.name.to_string();
-    let count = |is: &dyn Fn(&mtg_engine::ability::Ability) -> bool| {
-        o.chars.abilities.iter().filter(|a| is(a)).count() as u32
+    let those = |is: &dyn Fn(&mtg_engine::ability::Ability) -> bool| {
+        let all = o.chars.abilities.iter().filter(|a| is(a));
+        all.cloned().collect::<Vec<_>>()
     };
     if let Some(t) = what.strip_prefix('"') {
         let t = text::plain(t, &[&name]);
-        return Ok(count(&|a| {
+        return Ok(those(&|a| {
             let have = text::plain(&text::ability(a), &[&name]);
             match t.strip_suffix('.') {
                 // (A quoted ability within a sentence has no period of its own.)
@@ -2351,16 +2472,22 @@ fn count_abilities(g: &Game, id: ObjectId, what: &str) -> Result<u32, String> {
             }
         }));
     }
+    if what.is_empty() {
+        return Ok(those(&|_| true));
+    }
     if what == "activated" {
-        return Ok(count(&|a| {
+        return Ok(those(&|a| {
             matches!(a.kind, AbilityKind::Activated(_)) && !a.is_mana_ability()
         }));
     }
+    if what == "mana" {
+        return Ok(those(&|a| a.is_mana_ability()));
+    }
     if what == "chapter" {
-        return Ok(count(&mtg_engine::saga::is_chapter));
+        return Ok(those(&mtg_engine::saga::is_chapter));
     }
     let kind = KeywordKind::from_name(what).ok_or_else(|| format!("unknown ability {what:?}"))?;
-    Ok(count(
+    Ok(those(
         &|a| matches!(&a.kind, AbilityKind::Keyword(k) if k.kind == kind),
     ))
 }

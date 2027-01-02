@@ -3000,10 +3000,11 @@ impl Game {
                 ..
             } => {
                 crate::prevention::is_prevention(&cand.def.action)
-                    && (crate::prevention::damage_event_cant_be_prevented(self, *source, *combat)
-                        || crate::prevention::damage_cant_be_prevented_or_redirected(
-                            self, *source, *target,
-                        ))
+                    && (crate::prevention::damage_event_cant_be_prevented(
+                        self, *source, *target, *combat,
+                    ) || crate::prevention::damage_cant_be_prevented_or_redirected(
+                        self, *source, *target,
+                    ))
             }
             _ => false,
         };

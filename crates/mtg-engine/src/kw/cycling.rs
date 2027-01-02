@@ -55,13 +55,10 @@ impl KeywordRules for Cycling {
         Some(vec![AbilityDef::new(AbilityKind::Activated(act), CYCLING)])
     }
 
-    fn activation_allowed(&self, g: &Game, _p: PlayerId, _src: ObjectId, a: &Ability) -> bool {
-        if a.text != CYCLING {
-            return true;
-        }
-        !g.statics.restrictions.iter().any(
-            |(_, _, r)| matches!(r, Restriction::Custom(n) if n.as_str() == PLAYERS_CANT_CYCLE),
-        )
+    fn activation_allowed(&self, g: &Game, p: PlayerId, _src: ObjectId, a: &Ability) -> bool {
+        a.text != CYCLING
+            || !crate::prohibitions::customs_on(g, &[p])
+                .any(|(name, ..)| name == PLAYERS_CANT_CYCLE)
     }
 }
 

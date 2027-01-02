@@ -266,6 +266,46 @@ fn serene_sleuth_investigates_for_goaded_creatures_then_ends_their_goad() {
     assert!(legal_attack(&mut t, &[]));
 }
 
+/// A static ability that says a creature is goaded goes on saying so: what Serene Sleuth ends
+/// is the goad of what goaded the creature once.
+#[test]
+fn serene_sleuth_doesnt_end_the_goad_of_a_static_ability() {
+    cr!("611.3a", "701.15b");
+    ruling!(
+        "Baeloth Barrityl, Entertainer",
+        "it causes it to be goaded for as long as Baeloth Barrityl is on battlefield, has the ability, and has sufficient power."
+    );
+    supported("Serene Sleuth");
+    supported("Baeloth Barrityl, Entertainer");
+    let clues = |t: &TestGame| {
+        let all = t.g.permanents();
+        all.filter(|o| o.controller == P0 && o.chars.has_subtype("Clue"))
+            .count()
+    };
+    let mut t = TestGame::new(2);
+    t.battlefield(P0, "Serene Sleuth");
+    let giant = t.battlefield(P0, "Hill Giant");
+    let elves = t.battlefield(P0, "Llanowar Elves");
+    // Baeloth is 2/5: of those three, only the Elves have less power.
+    t.battlefield(P1, "Baeloth Barrityl, Entertainer");
+    mtg_engine::kwa::goad::goad(&mut t.g, giant, P1);
+    assert_eq!(t.g.goaders(elves), vec![P1]);
+    assert_eq!(t.g.goaders(giant), vec![P1]);
+    t.advance_to(P0, Step::BeginningOfCombat);
+    t.resolve_all();
+    assert_eq!(clues(&t), 2);
+    assert!(t.g.goaders(giant).is_empty());
+    assert_eq!(t.g.goaders(elves), vec![P1]);
+    // So the Elves have to attack, and the next turn they're counted again.
+    assert!(!legal_attack(&mut t, &[]));
+    assert!(legal_attack(&mut t, &[(elves, Entity::Player(P1))]));
+    t.advance_to(P1, Step::PrecombatMain);
+    t.advance_to(P0, Step::BeginningOfCombat);
+    t.resolve_all();
+    assert_eq!(clues(&t), 3);
+    assert_eq!(t.g.goaders(elves), vec![P1]);
+}
+
 #[test]
 fn eliminate_the_impossible_ends_suspicion_of_opponents_creatures() {
     cr!("701.60a", "701.60c");

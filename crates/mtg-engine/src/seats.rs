@@ -95,7 +95,12 @@ pub fn seat_of(
 /// planeswalkers; all of them apply (Pramikon, Mystic Barrier and Teyo rulings: if they
 /// disagree on the direction, in a game of three or more players no one can attack).
 pub fn attack_allowed(g: &Game, attacker: PlayerId, defender: PlayerId, battle: bool) -> bool {
-    g.all_restrictions().iter().all(|(src, _, r, _)| match r {
+    // (A player out of range of the one whose effect it is isn't affected: CR 801.10.)
+    let affected = |by: PlayerId, src: Option<ObjectId>| {
+        crate::multiplayer::range::sees_player(g, by, src, attacker)
+    };
+    g.all_restrictions().iter().all(|(src, by, r, _)| match r {
+        Restriction::AttackOnlyNearestOpponent { .. } if !affected(*by, *src) => true,
         Restriction::AttackOnlyNearestOpponent { side } => match resolve_side(g, *side, *src) {
             Some(left) => !battle && nearest_opponent(g, attacker, left) == Some(defender),
             None => true,

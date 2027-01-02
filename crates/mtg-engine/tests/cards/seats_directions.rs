@@ -206,6 +206,77 @@ fn pramikon_lets_players_attack_only_the_nearest_opponent_in_the_chosen_directio
     }
 }
 
+fn range_of_one_seat() -> TestGame {
+    TestGame::with_config(
+        4,
+        GameConfig {
+            range_of_influence: Some(1),
+            ..GameConfig::free_for_all()
+        },
+    )
+}
+
+/// With a range of influence of one seat, the player across the table isn't affected: both
+/// of their neighbors may be attacked. Those next to the Pramikon's controller are.
+#[test]
+fn pramikon_doesnt_affect_a_player_out_of_its_controllers_range() {
+    cr!("801.10", "801.2a", "508.1c");
+    // (P1's nearest opponent to the left is out of P0's range too.)
+    interp!("nearest-opponent-by-seats-whatever-the-range");
+    for (dir, next) in [(LEFT, P2), (RIGHT, P0)] {
+        let mut t = range_of_one_seat();
+        t.answer(P0, DecisionKind::Option, Answer::Index(dir));
+        t.enter(P0, "Pramikon, Sky Rampart");
+        let neighbors = t.battlefield(P1, "Grizzly Bears");
+        let across = t.battlefield(P2, "Grizzly Bears");
+        t.advance_to(P1, Step::BeginningOfCombat);
+        let targets = attack_targets(&mut t, neighbors);
+        assert_eq!(targets, [Entity::Player(next)], "{dir}");
+        t.advance_to(P2, Step::BeginningOfCombat);
+        let targets = attack_targets(&mut t, across);
+        assert_eq!(targets.len(), 2, "{dir}: {targets:?}");
+        for p in [P1, P3] {
+            assert!(targets.contains(&Entity::Player(p)), "{dir}");
+        }
+    }
+}
+
+/// The same for an effect that lasts for a while, which goes on affecting those who were in
+/// range once its controller has left the game, until their next turn would have begun.
+#[test]
+fn teyos_effect_goes_on_for_the_players_in_range_of_a_player_who_left() {
+    cr!("801.10", "800.4m", "508.1c");
+    interp!("range-of-a-player-who-left");
+    let mut t = range_of_one_seat();
+    t.set_step(P0, Step::PrecombatMain);
+    let teyo = t.battlefield(P0, "Teyo, Geometric Tactician");
+    t.g.objects[teyo.0 as usize]
+        .counters
+        .insert("loyalty".into(), 5);
+    t.answer(P0, DecisionKind::Option, Answer::Index(LEFT));
+    t.activate(P0, teyo, 1, &[]).unwrap();
+    t.resolve_all();
+    t.g.take_action(P0, Action::Concede);
+    t.g.flush_events();
+    let bears = [P1, P2, P3].map(|p| t.battlefield(p, "Grizzly Bears"));
+    let players = |v: &[PlayerId]| v.iter().map(|p| Entity::Player(*p)).collect::<Vec<_>>();
+    // P1 and P3 were next to P0, P2 wasn't. P1 is to the left of P3 now.
+    let rounds = [
+        (P1, 0, players(&[P2])),
+        (P2, 1, players(&[P1, P3])),
+        (P3, 2, players(&[P1])),
+        // P0's turn would have begun.
+        (P1, 0, players(&[P2, P3])),
+    ];
+    for (p, i, expected) in rounds {
+        t.advance_to(p, Step::BeginningOfCombat);
+        let mut targets = attack_targets(&mut t, bears[i]);
+        targets.sort();
+        assert_eq!(targets, expected, "{p}");
+        t.advance_to(p, Step::End);
+    }
+}
+
 #[test]
 fn two_pramikons_with_different_directions_stop_all_attacks_with_three_or_more_players() {
     cr!("508.1c");

@@ -3630,6 +3630,13 @@ These came up beside answers of Wizards' rules people (`docs/wizards-answers/ind
   the choices to come for prohibitions and flash). We look at the card with X as 0, so blitz isn't offered at all. The fix would offer it if some X makes the spell qualify, and keep X from being less. Plays it: XMage's
   `HenzieToolboxTorreTest#test_XCost_DoubleX_LowManaValue_CantUseBlitz` (its other tests of X need the translator's `getPermanent`).
 
+## Left by xmage-tests-3, part 2 (Jan 1)
+
+- **Loops of mandatory actions that grow the game aren't recognized as a draw** (L; 104.4b, 733.4; deferred with the other loops: register `growing-loops-run-to-the-limit`, `endless-process-stops-at-a-limit`). Five of XMage's tests play one:
+  `GameIsADrawTest#GameDrawByInfiniteLoop`, and four of `TriggeredManaAbilityLoopRuleTest` with triggered mana abilities (Caged Sun as a land, with Toph, with Ashaya and March of the Machines, two of them, and one while a spell is being paid for, 605.4a). There the engine stops at its
+  limit, and the game goes on. A sixth is Grindstone with two Progenitus.
+- The spell with {X} of part 1, above, also stops `HenzieToolboxTorreTest#test_XCost`, `#test_XCost_DoubleX` and `#test_XCost_WithOtherMana`.
+
 ## Left by wizards-answers-2 (Jan 2)
 
 - **The power and toughness a copy effect's exception gives a copy of a noncreature** (XS, a reading without a register entry; older than the item; 208.3a, 707.9b; `drop_pt_of_noncreature_copy` in `layers.rs`). "Except it's 7/7" does

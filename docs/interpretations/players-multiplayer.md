@@ -426,6 +426,42 @@ Format and kinds: `docs/agents/items/interpretation-register.md`; index:
 - Code: `crates/mtg-engine/src/commander_rules.rs` (`MYSTERY_BOOSTER_COMMANDER`, `check_commander_draft_deck`).
 - Tests: `tests/cr/r903_rulebreaker_decks.rs` (`two_rulebreaking_commanders_in_a_commander_draft`).
 
+## range-of-a-player-who-left: With a limited range of influence, the effects a player who left the game leaves behind still affect what was within that player's range as they left
+- Kind: interpretation
+- Status: provisional
+- Rules: 801.2c "The particular players within each player’s range of influence are determined as each turn begins." / 801.10 "Spells and abilities can’t affect objects or players outside their controller’s range of influence. ..." / 800.4m "When a player leaves the game, any continuous effects with durations that last until that player’s next turn or until a specific point in that turn will last until that turn would have begun. They neither expire immediately nor last indefinitely."
+- Question: Each player's range of influence is 1 seat. Frost Titan's ability tapped a land of the player to the left ("It doesn't untap during its controller's next untap step."), then the Titan's controller leaves the game. Does the land untap?
+- Decision: Provisional (work item xmage-tests-3, Jan 1). No. A player who left has no seat to measure from, so the players within their range stay those of the last turn that began while they were in the game, less whoever leaves later.
+- Alternatives: Nobody is within the range of a player who has left the game, so nothing of theirs affects anything from the next turn on (the engine until Jan 1).
+- Why: The rules end only the effects that give the departed player control of something (800.4a) and keep the others for as long as they'd have lasted (800.4m), with the option or without it. An effect that needs to know something about a player who left "uses the last known information about that player before they left the game" (800.4i), and whom its controller can affect is such information: 801.2c determines anew only the ranges of players who are there. Nothing was found on the question itself. Searched on Jan 1 and, for the review, on Jan 2: the web, the judges' forum (its topics on the range of influence, Emperor, Grand Melee and players who leave, such as https://apps.magicjudges.org/forum/topic/46833/, Nov 10, 2018, where Nathan Long, NetRep, answers only that a goad outlasts its player until their next turn would have begun), the judges' blogs (the head judge's report of GenCon 2014's Grand Melee), Wizards' site (release notes, "Casual Formats" of Aug 11, 2008), Usenet, and 112 versions of the rules from Aug 1, 2005, when the option was added, to Apr 17, 2026, which all say the same of it. A test of XMage expects the same with a range of 1 (docs/xmage-tests, `ContinuousEffectsLastingAfterCreatorsDeathTest#testDontUntap`).
+- Affects: games with the limited range of influence option only (CR 801; Emperor, Grand Melee): effects of resolved spells and abilities whose controller leaves the game before they end (Frost Titan, Vorinclex, Voice of Hunger).
+- Code: `crates/mtg-engine/src/multiplayer/range.rs` (`determine`).
+- Tests: `tests/cr/r801_what_a_departed_player_left_behind.rs`.
+
+## nearest-opponent-by-seats-whatever-the-range: "The nearest opponent in the chosen direction" is found by where the players sit, even if that opponent is out of range of the effect's controller
+- Kind: interpretation
+- Status: provisional
+- Rules: 801.10 "Spells and abilities can’t affect objects or players outside their controller’s range of influence. ..." / 801.11 "If a spell or ability requires information from the game, it gets only information from within its controller’s range of influence. It doesn’t see objects or events outside its controller’s range of influence. ..." / Mystic Barrier's ruling (2013-10-17): "In some formats, you may need to disregard teammates sitting between you and the opponent seated nearest you in the chosen direction. In formats like Emperor, other rules may prohibit you from attacking that player."
+- Question: Four players, each with a range of influence of 1 seat. The first one's Pramikon, Sky Rampart ("Each player may attack only the nearest opponent in the chosen direction and planeswalkers controlled by that opponent.") has left chosen. The second sits to the first one's left, so the effect applies to them; the nearest opponent to their own left is the third player, who is out of the first one's range. May the second player attack the third?
+- Decision: Provisional (review of work item xmage-tests-3, part 2, Jan 2). Yes, and nobody else. Who sits nearest is a matter of the seats, not something the effect sees only within its controller's range. (The third player, out of its range, may attack as though it weren't there.)
+- Alternatives: The effect doesn't know of the third player (801.11), so the nearest opponent it finds to the second player's left is the fourth, whom the second can't attack for being out of their own range (801.3): they can't attack at all.
+- Why: 801.11 speaks of "objects or events", and the ruling has the seats decide even where the option keeps that player from being attacked: with a range of 1, a general's nearest opponent in one of the directions is always out of range. Looked for on Jan 2 (the web, the judges' forum and Wizards' pages): nothing nearer. XMage's tests of the card expect the same (docs/xmage-tests, `PramikonSkyRampartTest`).
+- Affects: games with the limited range of influence option only (CR 801; Emperor, Grand Melee): Pramikon, Sky Rampart, Mystic Barrier and Teyo, Geometric Tactician.
+- Code: `crates/mtg-engine/src/seats.rs` (`attack_allowed`, `nearest_opponent`).
+- Tests: `tests/cards/seats_directions.rs` (`pramikon_doesnt_affect_a_player_out_of_its_controllers_range`).
+
+## unpreventable-damage-within-range: With a limited range of influence, "Damage can't be prevented" is about damage whose source and recipient are both within range of the player whose effect it is
+- Kind: interpretation
+- Status: provisional
+- Rules: 801.10 "Spells and abilities can’t affect objects or players outside their controller’s range of influence. ..." / 801.13b "... If a spell or ability creates an effect that prevents damage, but neither the source nor the would-be recipient of the damage is specified, it prevents damage only if both the source and recipient of that damage are within the spell or ability’s controller’s range of influence." / 615.12 "Some effects state that damage “can’t be prevented.” ..."
+- Question: Each player's range of influence is 1 seat, and a player controls Leyline of Punishment ("Players can't gain life. Damage can't be prevented."). Can a player out of their range prevent damage dealt to them by a neighbor of both, or a neighbor of theirs prevent damage dealt by a player out of their range?
+- Decision: Provisional (review of work item xmage-tests-3, part 2, Jan 2). Yes to both. The effect reaches only damage with both ends in range, as 801.13b says of the opposite effect, one that prevents damage and names neither end.
+- Alternatives: Only the recipient has to be in range: what the effect takes away is their protection. Or no damage in the whole game can be prevented (the engine until Jan 2), which 801.10 rules out.
+- Why: The rules say it only of preventing. An effect that forbids it in the same general words is about the same damage, and "can't affect" (801.10) is about the source's damage as much as about what it's dealt to. Nothing was found on it (looked for on Jan 2: the web, the judges' sites and Wizards').
+- Affects: games with the limited range of influence option only (CR 801; Emperor, Grand Melee): Leyline of Punishment, Everlasting Torment, Flaring Pain and the other effects that say so of all damage.
+- Code: `crates/mtg-engine/src/prevention.rs` (`damage_cant_be_prevented`).
+- Tests: `tests/cr/r801_010_effects_that_name_nobody.rs` (`unpreventable_damage_is_between_a_source_and_a_recipient_in_range`).
+
 ## monarch-left-to-the-next-player-who-can: When the monarch leaves the game and the active player can't become the monarch, the next player in turn order who can does
 - Kind: interpretation
 - Status: decided

@@ -17,13 +17,18 @@ the failures of the first 1,000 that translate. Skip `@Ignore`d tests. gorge-com
 xmage-tests-1 (Dec 24, its review Dec 25) built the tool and triaged the first 1,000 tests played (`docs/xmage-tests/README.md`). xmage-tests-2 (Dec 25) triaged the other 156
 failures (part 1), then taught the tool the classes with other seats, with commanders and with AI help, and triaged what the 727 tests gained showed (part 2).
 xmage-tests-3, part 1 (Jan 1) brought the index to XMage's commit eedea43e of Dec 31: it plays 38 of the 52 rows then `harness`, tests that expect a refusal the rules define, `rollbackTurns`, planes, companions, counts of abilities and
-casts and activations with other arguments (251 more tests pass), and triaged every difference. No row has status `fail` now. Left, in this order:
-1. What stops the other 1,932, by the first construct that does: `runCode` (230), `getPermanent` (184), `currentGame` (about 290 with its methods) and the methods of a player with their own Java (`getId` 82, `getLibrary` 32, `getManaPool` 16,
-   `getGraveyard` 9, `getSpeed` 8); custom cards and effects (about 330: `addCustomCardWithAbility`, `addCustomEffect_...`); `disableManaAutoPayment` (26, payments by hand); the AI's own play (`aiPlayStep`, `aiPlayPriority`,
-   `CardTestPlayerBaseAI`: 150, of which only what the rules say could be checked); the classes that play nothing of the rules (`MageTestPlayerBase`, no base class: 246, most to be left); errors about the test's own words (28: to be left).
-2. The rows still `harness` (13) each say why: which lands pay a cost (3) or which land of several is tapped (1), how XMage's screen lists choices (2), what only XMage asks or flips (3), what the test itself doesn't say or can't show (4). With payments
-   by hand (`disableManaAutoPayment`) the first could be played. Open: whether Lady Loki's difference is counted at all when no nonland card was exiled (register `comparison-with-a-missing-object-is-false`: here the missing card counts as 0).
-3. Tests of cards we don't support yet (37; `mtg-tools xmage-tests` names the card): run again when they are.
+casts and activations with other arguments (251 more tests pass), and triaged every difference.
+xmage-tests-3, part 2 (Jan 1): values looked up in the game, `runCode`, cards made up for a test, the mana a player could have and payments by hand are played now (README, "What a test can ask for"), which plays 956 more tests, 926 of which
+pass (custom cards and effects 238, `currentGame` 221, `getPermanent` 171, a player's own methods 155, `runCode` 83, by hand 17). Every difference is triaged: no row has status `fail`. Left, in this order:
+1. What stops the other 976, by the first construct that does. To be left: the classes that play nothing of the rules (`MageTestPlayerBase`, no base class: 246), the AI's own play (167), errors about the test's own words (33), XMage's card
+   database (38), its state, screen and bookkeeping (`getGameView`, `getZoneChangeCounter`, watchers, saved states, table events: about 72). Cards we don't support (56: item 3). What could be played, each for few tests: made-up cards and effects
+   (88: a static ability with a duration, which no card has, 14; "until end of combat on your next turn", 7, and "as long as it's not your turn, prevent all damage ... to permanents", 3, which our compiler doesn't read; creatures
+   that enter attacking 7; cards played from an opponent's hand 6; mana abilities with other costs 7; effects with a class of their own in the test); the ability with which a card is cast, `getSpellAbility` (33: what a split card or an
+   Adventure costs and is called); mana of limited use among the mana a player could have (4); the Ring's emblem as an object (3); a payment given up (`MANA_CANCEL`, 3); a mount saddled this turn (3); and about 190 constructs that stop one or two tests each.
+2. The rows `harness` (24) each say why: which lands pay a cost (3) or which land of several is tapped (1), none of which the test pays by hand, how XMage's screen lists choices (2) or a text only it shows (4), what only XMage asks or flips (3) or its AI
+   chooses (1), what the test itself doesn't say or can't show, a misspelled name included (6), and mana a player could have that the tool can't compare (4: two with too many ways to have it, one with mana of limited use, one written so that it can't be told).
+   Open: whether Lady Loki's difference is counted at all when no nonland card was exiled (register `comparison-with-a-missing-object-is-false`: here the missing card counts as 0).
+3. Tests of cards we don't support yet (48, and 8 of cards the data doesn't have; `mtg-tools xmage-tests` names the card): run again when they are.
 
 ## parun-scenarios-1 (C, sections 1-2): Parun's scenarios
 `parun-mtg/parun`, `data/scenarios` (42,132 files; format in its README). `mtg-tools parun-scenarios <checkout>`: the same runner behind a second reader. Triage by rule area; an AI wrote most of
