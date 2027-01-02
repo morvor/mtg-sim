@@ -73,6 +73,32 @@ const MADE_UP: &str = r#"
             assertLife(playerB, 20);
         }
         @Test
+        public void not_a_target() {
+            Ability ability = new SimpleActivatedAbility(
+                new ExileTargetEffect().setText("exile"), new ManaCostsImpl<>(""));
+            ability.addTarget(new TargetCardInHand(0, 3, StaticFilters.FILTER_CARD));
+            addCustomCardWithAbility("exiler", playerA, ability);
+            setStopAt(1, PhaseStep.BEGIN_COMBAT);
+            execute();
+            assertLife(playerB, 20);
+        }
+        private void tap(boolean theirs) {
+            addCustomCardWithAbility("tapper", playerA, new SimpleActivatedAbility(
+                new TapAllEffect(StaticFilters.FILTER_CONTROLLED_A_CREATURE).setText("tap yours"),
+                new ManaCostsImpl<>("")));
+            addCard(Zone.BATTLEFIELD, playerA, "Hill Giant");
+            addCard(Zone.BATTLEFIELD, playerB, "Goblin Piker");
+            activateAbility(1, PhaseStep.PRECOMBAT_MAIN, playerA, "tap yours");
+            setStopAt(1, PhaseStep.BEGIN_COMBAT);
+            execute();
+            assertTapped("Hill Giant", true);
+            assertTapped("Goblin Piker", theirs);
+        }
+        @Test
+        public void tapped_right() { tap(false); }
+        @Test
+        public void tapped_wrong() { tap(true); }
+        @Test
         public void prepared_right() { prepared(test -> lands(test), 2); }
         @Test
         public void prepared_wrong() { prepared(test -> lands(test), 1); }
@@ -140,6 +166,7 @@ fn cards_made_up_and_mana() {
     for name in [
         "right",
         "made_right",
+        "tapped_right",
         "prepared_right",
         "prepared_not",
         "mana",
@@ -150,6 +177,7 @@ fn cards_made_up_and_mana() {
     for name in [
         "wrong",
         "made_wrong",
+        "tapped_wrong",
         "prepared_wrong",
         "mana_wrong",
         "by_hand_wrong",
@@ -159,5 +187,6 @@ fn cards_made_up_and_mana() {
     let refused = |name: &str| played(name).unwrap_err();
     assert!(refused("#not_understood_effect").contains("SomeOtherEffect"));
     assert!(refused("#not_understood_duration").contains("PreventAllDamageToPlayersEffect"));
+    assert!(refused("#not_a_target").contains("isn't a target"));
     assert!(refused("#nothing").contains("does and checks nothing"));
 }

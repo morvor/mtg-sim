@@ -804,7 +804,7 @@ impl Runner {
         }
     }
 
-    fn at(&self) -> String {
+    pub fn at(&self) -> String {
         format!("T{} {:?}", self.g.turn.number, self.g.turn.step)
     }
 

@@ -115,6 +115,7 @@ impl Runner {
                 Code::Fail(what) => return Err(format!("{what}: this wasn't to happen")),
                 Code::If(so, a, b) => {
                     let way = if self.so(so, at, fuel)? { a } else { b };
+                    self.tell("looks whether ", so, at);
                     match self.steps(way, at, fuel)? {
                         Jump::On => {}
                         j => return Ok(j),
@@ -124,6 +125,7 @@ impl Runner {
                     let Val::List(all) = self.value(of, at, fuel)? else {
                         return Err("a loop over something that isn't a list".into());
                     };
+                    self.tell("goes through each of ", of, at);
                     for x in all {
                         at.push((var.clone(), x));
                         let j = self.steps(body, at, fuel);
@@ -176,6 +178,7 @@ impl Runner {
             w => format!("{w}: "),
         };
         if self.so(e, at, fuel).map_err(|e| format!("{of}{e}"))? {
+            self.tell(&format!("expects {of}"), e, at);
             let seen = std::mem::take(&mut self.seen);
             let names = seen.names.into_iter().filter(|(_, is)| !is);
             let names: Vec<String> = names
@@ -225,6 +228,51 @@ impl Runner {
 
     pub fn show(&self, v: &Val) -> String {
         show(&self.g, v)
+    }
+
+    /// Writes to the trace what a condition came out as and of what. (What's so of nothing, or
+    /// of each of an empty list, is a pass that says nothing.)
+    fn tell(&mut self, what: &str, e: &Expr, at: &[(String, Val)]) {
+        let seen = std::mem::take(&mut self.seen);
+        let told = self.told(e, at);
+        self.seen = seen;
+        let line = format!("{} the code {what}{told}", self.at());
+        self.script().trace.push(line);
+    }
+
+    fn told(&mut self, e: &Expr, at: &[(String, Val)]) -> String {
+        let is = match self.value(e, at, &mut FUEL.clone()) {
+            Ok(v) => self.show(&v),
+            Err(e) => format!("({e})"),
+        };
+        match e {
+            Expr::Compare(c, a, b) => {
+                let sign = match c {
+                    Cmp::Same => "=",
+                    Cmp::SameSet => "~",
+                    Cmp::Less => "<",
+                    Cmp::AtMost => "<=",
+                };
+                let (a, b) = (self.told(a, at), self.told(b, at));
+                format!("[{a} {sign} {b}: {is}]")
+            }
+            Expr::Not(x) => format!("[not {}: {is}]", self.told(x, at)),
+            Expr::And(a, b) | Expr::Or(a, b) => {
+                let sign = if matches!(e, Expr::And(..)) {
+                    "and"
+                } else {
+                    "or"
+                };
+                let (a, b) = (self.told(a, at), self.told(b, at));
+                format!("[{a} {sign} {b}: {is}]")
+            }
+            Expr::Each { of, how, .. } => format!("[{how:?} of {}: {is}]", self.told(of, at)),
+            Expr::Of(x, a) => {
+                let a = super::ask::brief(&format!("{a:?}"), 80);
+                format!("[{a} of {}: {is}]", self.told(x, at))
+            }
+            _ => is,
+        }
     }
 }
 

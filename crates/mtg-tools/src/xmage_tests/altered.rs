@@ -1,16 +1,20 @@
-//! Copies of a scenario that expect something else, one thing at a time: a test that passes
-//! must fail so changed, or what it checks is never looked at (`--altered`).
+//! Copies of a scenario with one thing changed: a test that passes must fail so changed, or
+//! leave more open. If it expects something else and doesn't, what it checks is never looked
+//! at (`--altered`); if a player answers something else, or the game must refuse something
+//! else, the answer makes no difference to what is checked (`--altered-answers`).
 
 use crate::scenario::Scenario;
 use serde_json::{json, Value as J};
 
-/// A copy of the scenario for each of its checks that can be altered, with what was altered.
-pub fn copies(s: &Scenario) -> Vec<(String, Scenario)> {
+/// A copy of the scenario for each of its checks that can be altered, or for each of its
+/// answers and refusals, with what was altered.
+pub fn copies(s: &Scenario, answers: bool) -> Vec<(String, Scenario)> {
     let Ok(whole) = serde_json::to_value(s) else {
         return vec![];
     };
     let mut at = Vec::new();
     checks(&whole, &mut String::new(), &mut at);
+    at.retain(|(_, k)| matches!(k, What::Say | What::Refused) == answers);
     let by_hand = whole.to_string().contains("ByHand");
     let altered = at.iter().filter_map(|(path, kind)| {
         let v = whole.pointer(path)?;
@@ -19,6 +23,8 @@ pub fn copies(s: &Scenario) -> Vec<(String, Scenario)> {
             What::So => other_value(v),
             What::Mana => other_mana(by_hand.then(|| v.as_str())??)?,
             What::Text => json!(v.as_str().filter(|t| !t.is_empty()).map(|_| "")?),
+            What::Say => other_answer(v)?,
+            What::Refused => json!({ "seat": null, "what": { "Act": "Nobody" } }),
         };
         let what = format!("{} -> {now}", whole.pointer(path)?);
         let mut copy = whole.clone();
@@ -47,6 +53,10 @@ enum What {
     Mana,
     /// What a made-up card does: nothing.
     Text,
+    /// A player's answer.
+    Say,
+    /// What the game must refuse.
+    Refused,
 }
 
 /// The places of the scenario where it says what is to happen.
@@ -60,6 +70,11 @@ fn checks(v: &J, path: &mut String, out: &mut Vec<(String, What)>) {
                     out.push((format!("{path}/0"), What::So));
                 }
                 match k.as_str() {
+                    "say" => {
+                        out.push((path.clone(), What::Say));
+                        checks(x, path, out);
+                    }
+                    "Refused" => out.push((path.clone(), What::Refused)),
                     "Check" => out.push((path.clone(), What::Check)),
                     "Expect" => out.push((format!("{path}/0"), What::So)),
                     "Pick" => out.push((format!("{path}/0"), What::Mana)),
@@ -78,6 +93,25 @@ fn checks(v: &J, path: &mut String, out: &mut Vec<(String, What)>) {
         }
         _ => {}
     }
+}
+
+/// Another answer: the contrary one, another number, or what has a name nothing has.
+fn other_answer(a: &J) -> Option<J> {
+    match a.as_str() {
+        Some("Yes") => return Some(json!("No")),
+        Some("No") => return Some(json!("Yes")),
+        _ => {}
+    }
+    let (kind, v) = a.as_object()?.iter().next()?;
+    let now = match kind.as_str() {
+        "Number" => json!(v.as_i64()? + 1),
+        "Pick" => json!(["Nobody"]),
+        "PickAmount" => json!([v[0], v[1].as_u64()? + 1]),
+        "Coin" => json!(!v.as_bool()?),
+        "Die" => json!(if v.as_u64()? == 1 { 2 } else { v.as_u64()? - 1 }),
+        _ => return None,
+    };
+    Some(json!({ kind.as_str(): now }))
 }
 
 /// Another type of mana.
@@ -175,9 +209,62 @@ fn an_altered_check_is_noticed() {
     };
     let failures = |s: &Scenario| play(s, Default::default()).unwrap().failures;
     assert_eq!(failures(&scenario(1)), Vec::<String>::new());
-    let all = copies(&scenario(1));
+    let all = copies(&scenario(1), false);
     assert_eq!(all.len(), 6);
     for (what, s) in all {
         assert_eq!(failures(&s).len(), 1, "{what}");
+    }
+}
+
+#[test]
+fn an_altered_answer_is_noticed() {
+    use crate::scenario::run::play;
+    let place = |zone: &str, card: &str| {
+        json!({ "Place": { "seat": 0, "zone": zone, "card": card, "tapped": false,
+            "label": null } })
+    };
+    let cast = |card: &str| {
+        let act = json!({ "Cast": { "card": card, "how": null, "targets": [], "when": null } });
+        json!({ "Do": { "seat": 0, "turn": 1, "step": "PrecombatMain", "act": act } })
+    };
+    let answer =
+        |queue: &str, say: J| json!({ "Answer": { "seat": 0, "queue": queue, "say": say } });
+    let s: Scenario = serde_json::from_value(json!({
+        "name": "test",
+        "seats": [
+            { "name": "Ann", "life": 20, "library": [] },
+            { "name": "Bob", "life": 20, "library": [] },
+        ],
+        "library": { "card": "Plains", "count": 9 },
+        "shuffle": false,
+        "strict": true,
+        "table": { "commander": false, "attack": "Left", "range": null },
+        "ops": [
+            place("Battlefield", "Forest"),
+            place("Battlefield", "Mountain"),
+            place("Battlefield", "Mountain"),
+            place("Battlefield", "Mountain"),
+            place("Hand", "Kavu Titan"),
+            place("Hand", "Forked Bolt"),
+            place("Hand", "Pithing Needle"),
+            cast("Pithing Needle"),
+            answer("Choice", json!({ "Pick": ["Forest"] })),
+            cast("Forked Bolt"),
+            answer("Target", json!({ "PickAmount": ["Ann", 1] })),
+            answer("Target", json!({ "PickAmount": ["Bob", 1] })),
+            cast("Kavu Titan"),
+            { "Run": { "turn": 1, "step": "PrecombatMain" } },
+            { "Refused": { "seat": 0, "what": { "Act": "Cast Kavu Titan" } } },
+            { "Check": { "Life": [0, 19] } },
+            { "Check": { "Life": [1, 19] } },
+        ],
+    }))
+    .unwrap();
+    let failures = |s: &Scenario| play(s, Default::default()).unwrap().failures;
+    assert_eq!(failures(&s), Vec::<String>::new());
+    let all = copies(&s, true);
+    assert_eq!(all.len(), 4);
+    for (what, s) in all {
+        assert_ne!(failures(&s), Vec::<String>::new(), "{what}");
     }
 }

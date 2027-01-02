@@ -44,9 +44,13 @@ pub(super) fn with_more(v: &Value, n: &str, args: &[Value]) -> Option<Value> {
         return None;
     };
     let ours = c.ends_with("Ability") || c.ends_with("Effect");
-    // (It is a target.)
+    // (It is a target. A card in a hand isn't one without this: it's just chosen.)
     if c.starts_with("Target") && matches!((n, args), ("withNotTarget", [V::Bool(false)])) {
-        return Some(v.clone());
+        let mut all = all.clone();
+        if c == "TargetCardInHand" {
+            all.push(V::Obj(format!("{MORE}{n}"), args.to_vec()));
+        }
+        return Some(V::Obj(c.clone(), all));
     }
     let known = ["addTarget", "addCost", "addEffect", "setText", "concatBy"].contains(&n);
     let filter = c.starts_with("Filter") && n == "add";
@@ -258,7 +262,10 @@ fn target(v: &Value) -> R<String> {
         return Err(format!("the target {}", kind(v)));
     };
     let any = |f: &Value, n: &str| is(f, "StaticFilters", n);
+    let (a, more) = split(a);
+    let chosen = c == "TargetCardInHand" && more.is_empty();
     Ok(match (c.as_str(), a.as_slice()) {
+        _ if chosen => return Err("a card in a hand that isn't a target".into()),
         ("TargetPermanent", []) => "target permanent".into(),
         ("TargetPermanent", [V::Int(1), f]) if any(f, "FILTER_PERMANENT") => {
             "target permanent".into()
@@ -368,7 +375,13 @@ fn effect<'a>(v: &Value, targets: &mut impl Iterator<Item = &'a String>) -> R<St
         ("DrawCardSourceControllerEffect", [V::Int(1)]) => "Draw a card.".into(),
         ("DrawCardSourceControllerEffect", [V::Int(n)]) => format!("Draw {} cards.", number(*n)),
         ("VentureIntoTheDungeonEffect", []) => "Venture into the dungeon.".into(),
-        ("TapAllEffect", [f]) => format!("Tap all {}.", creatures(f)?),
+        ("TapAllEffect", [f]) => {
+            let yours = match is(f, "StaticFilters", "FILTER_CONTROLLED_A_CREATURE") {
+                true => " you control",
+                false => "",
+            };
+            format!("Tap all {}{yours}.", creatures(f)?)
+        }
         ("UntapAllControllerEffect", [f]) => format!("Untap all {} you control.", creatures(f)?),
         ("BoostSourceEffect", [V::Int(p), V::Int(t), V::Const(d, until)]) if d == "Duration" => {
             let until = match until.as_str() {

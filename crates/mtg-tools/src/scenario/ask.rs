@@ -211,6 +211,9 @@ fn misfit(d: &Decision, a: &Answer) -> Option<&'static str> {
             Answer::Index(i),
         ) => *i < options.len(),
         (Decision::ChoosePayment { options, .. }, Answer::Index(i)) => *i < options.len(),
+        (Decision::NameCard { .. }, Answer::Text(t)) => {
+            mtg_engine::choices::valid_card_name(t.trim(), None)
+        }
         (Decision::OptionalCost { min, max, .. }, Answer::Number(n)) => {
             *n >= *min as i64 && max.is_none_or(|m| *n <= m as i64)
         }
@@ -1964,7 +1967,9 @@ impl Script {
                             .sum()
                     })
                     .collect();
-                if v.iter().sum::<i64>() == *total as i64 {
+                // (Each has its amount: what doesn't add up is an answer that doesn't fit.)
+                let each = |r| amounts.iter().any(|(e, _)| e == r);
+                if v.iter().sum::<i64>() == *total as i64 || recipients.iter().all(each) {
                     return Answer::Numbers(v);
                 }
                 if let Some(v) = self.numbers(p, recipients.len(), *total) {

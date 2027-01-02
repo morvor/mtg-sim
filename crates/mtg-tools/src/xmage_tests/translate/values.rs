@@ -1002,8 +1002,9 @@ impl Interp<'_> {
             }
         }
         match (n, args) {
-            // (A thing's id is the thing; so are a permanent's card and a copy of its data.)
-            ("getId" | "getMainCard" | "copy" | "getCard", []) => Ok(sym(e, ty.clone())),
+            // (A thing's id is the thing; so is a permanent's card. A copy of its data isn't: that
+            // stays as it was.)
+            ("getId" | "getMainCard" | "getCard", []) => Ok(sym(e, ty.clone())),
             ("getName", []) => Ok(sym(e.of(Attr::Name), Ty::Text)),
             ("getPower", []) => Ok(sym(e.of(Attr::Power), Ty::Number)),
             ("getToughness", []) => Ok(sym(e.of(Attr::Toughness), Ty::Number)),
