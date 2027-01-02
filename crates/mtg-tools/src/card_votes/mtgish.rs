@@ -3,7 +3,7 @@
 //! A node is `{"_Union": "Variant", "args": ...}`; the unions' names say what an argument is
 //! (`_Permanents` a filter, `_Permanent` one object, `_GameNumber` an amount).
 
-use super::facet::{self, Ab, Amt, Cx, Face, Feat};
+use super::facet::{self, turn, Ab, Amt, Cx, Face, Feat};
 use super::ours::{owner_of, pt_text, zone_event};
 use serde_json::Value as J;
 use std::collections::HashMap;
@@ -438,9 +438,17 @@ fn cond(j: &J) -> Feat {
             }
             f
         }
-        "Not" => cond(args(j)),
+        "Not" => cond(args(j)).another_turn(),
         "CostWasPaid" | "CostWasntPaid" => Feat::none(),
-        "IsPlayersTurn" | "IsAPlayersTurn" => Feat::one("turn"),
+        "IsPlayersTurn" | "IsAPlayersTurn" => {
+            let p = args(j);
+            turn(match (v(p), v(args(p))) {
+                ("You", _) | ("SinglePlayer", "You") => "you",
+                ("Other", "You") => "notyou",
+                ("Opponent", _) => "opp",
+                _ => "that",
+            })
+        }
         "PlayerPassesFilter" => players(arg(j, 1)).1,
         "APlayerPassesFilter" => {
             let mut f = players(arg(j, 1)).1;

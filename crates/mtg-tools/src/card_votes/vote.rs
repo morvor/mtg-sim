@@ -10,7 +10,7 @@ use std::sync::OnceLock;
 
 /// The mapping rules `--without` can turn off: what each leaves alone is a difference between
 /// the sources' formats, by its comment where it's applied, not a reading.
-pub const RULES: [&str; 20] = [
+pub const RULES: [&str; 21] = [
     "absent",
     "dur-words",
     "if-words",
@@ -31,6 +31,7 @@ pub const RULES: [&str; 20] = [
     "subtype-creature",
     "loop-player",
     "ctrl-own",
+    "one-phrase",
 ];
 
 /// The mapping rules turned off for this run (`--without NAME`).
@@ -245,10 +246,12 @@ pub fn compare(ours: &Ab, theirs: &Ab, key: &str) -> Option<Diff> {
     if key.starts_with("amt:") && open(ours, key) {
         return None;
     }
-    if key.starts_with("may:") && says(&["additional combat"]) {
+    // Rules for one phrase each, here and below.
+    let phrase = on("one-phrase");
+    if key.starts_with("may:") && says(&["additional combat"]) && phrase {
         return None;
     }
-    if key == "act" && says(&["boast", "exhaust"]) {
+    if key == "act" && says(&["boast", "exhaust"]) && phrase {
         return None;
     }
     // "You and target opponent each ...": two instructions, or one for both.
@@ -306,13 +309,13 @@ pub fn compare(ours: &Ab, theirs: &Ab, key: &str) -> Option<Diff> {
             d.missing.retain(|x| evidence(key, x, &text));
         }
     }
-    if key == "act" && says(&["for the first time each turn"]) {
+    if key == "act" && says(&["for the first time each turn"]) && phrase {
         d.missing.remove("perturn1");
     }
-    if matches!(key, "pay" | "cost") && says(&["one or more", "any number", "all "]) {
+    if matches!(key, "pay" | "cost") && says(&["one or more", "any number", "all "]) && phrase {
         d.missing.retain(|x| !x.starts_with("counters"));
     }
-    if key == "kw" && says(&["the same is true"]) {
+    if key == "kw" && says(&["the same is true"]) && phrase {
         d.missing.clear();
     }
     if key == "eff" && on("two-names") {
@@ -335,7 +338,7 @@ pub fn compare(ours: &Ab, theirs: &Ab, key: &str) -> Option<Diff> {
             d.extra.remove("other");
             d.missing.remove("other");
         }
-        if d.missing.contains("any") && a.contains("planeswalker") {
+        if d.missing.contains("any") && a.contains("planeswalker") && phrase {
             d.missing.remove("any");
         }
     }
@@ -528,6 +531,9 @@ fn evidence(key: &str, token: &str, text: &str) -> bool {
                 ("q", "") => true,
                 ("q", w) => any(&[w]),
                 ("kw", w) => text.replace([' ', '-'], "").contains(w),
+                ("turn", "you") => any(&["your turn"]),
+                ("turn", "opp") => any(&["opponent"]),
+                ("turn", "notyou") => any(&["other than your", "n't your turn", "not your turn"]),
                 ("", w) => {
                     let w: String = w.chars().take_while(|c| c.is_alphabetic()).collect();
                     let stem = w.strip_suffix('y').unwrap_or(&w);
@@ -824,4 +830,96 @@ fn judge(says: &BTreeMap<&'static str, (String, Option<Diff>)>) -> Option<(u8, B
         return Some((2, BTreeSet::new()));
     }
     (!split.is_empty()).then_some((3, split))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::super::facet::{turn, Feat};
+    use super::*;
+
+    const DIES: &str = "Whenever another creature you control dies, draw a card.";
+    const OURS: [&str; 2] = ["creature", "ctrl:you"];
+    const ANOTHER: [&str; 3] = ["creature", "ctrl:you", "other"];
+    const ARTIFACT: [&str; 3] = ["artifact", "creature", "ctrl:you"];
+
+    fn face(text: &str, flt: Feat) -> Face {
+        let mut ab = Ab::new("triggered", false, text);
+        ab.add("ev", "dies");
+        ab.add("eff", "draw");
+        ab.feat("flt", flt);
+        Face::new("A card", vec![ab])
+    }
+
+    fn found(text: &str, ours: Feat, theirs: &[(&'static str, Feat)]) -> Option<(u8, String)> {
+        let faces: Vec<_> = theirs
+            .iter()
+            .map(|(s, f)| (*s, face(text, f.clone())))
+            .collect();
+        let by = faces.iter().map(|(s, f)| (*s, f)).collect();
+        let l = leads(&face(text, ours), &by, &mut Stats::default()).pop()?;
+        let shared: Vec<String> = l.shared.into_iter().collect();
+        Some((l.rank, shared.join(" ")))
+    }
+
+    fn flt(tokens: &[&str]) -> Feat {
+        let mut f = Feat::none();
+        for t in tokens {
+            f.add(*t);
+        }
+        f
+    }
+
+    fn rank(theirs: &[(&'static str, &[&str])]) -> Option<u8> {
+        let theirs: Vec<_> = theirs.iter().map(|(s, f)| (*s, flt(f))).collect();
+        found(DIES, flt(&OURS), &theirs).map(|x| x.0)
+    }
+
+    #[test]
+    fn two_unrelated_sources_make_a_lead_and_one_doesnt() {
+        assert_eq!(rank(&[("forge", &ANOTHER), ("phase", &ANOTHER)]), Some(1));
+        assert_eq!(rank(&[("forge", &ANOTHER), ("parun", &ANOTHER)]), Some(1));
+        assert_eq!(rank(&[("forge", &ANOTHER), ("phase", &OURS)]), None);
+        assert_eq!(rank(&[("forge", &ANOTHER)]), None);
+    }
+
+    #[test]
+    fn mtgish_and_parun_have_one_vote() {
+        assert_eq!(rank(&[("mtgish", &ANOTHER), ("parun", &ANOTHER)]), None);
+        // Divided, they have none, but the lead can still be asked for.
+        let divided: [(&'static str, &[&str]); 3] =
+            [("forge", &ANOTHER), ("mtgish", &ANOTHER), ("parun", &OURS)];
+        assert_eq!(rank(&divided), Some(3));
+    }
+
+    #[test]
+    fn a_source_that_doesnt_know_only_says_what_it_has() {
+        let text = "Whenever a creature you control dies, draw a card.";
+        let with = |phase: Feat| {
+            let theirs = [("forge", flt(&OURS)), ("phase", phase)];
+            found(text, flt(&ANOTHER), &theirs)
+        };
+        let mut unsure = flt(&OURS);
+        unsure.open = true;
+        assert_eq!(with(flt(&OURS)), Some((1, "-other".into())));
+        assert_eq!(with(unsure), None);
+    }
+
+    #[test]
+    fn two_that_differ_from_us_and_each_other_are_of_rank_two() {
+        let text = "Whenever another artifact creature you control dies, draw a card.";
+        let theirs = [("forge", flt(&ANOTHER)), ("phase", flt(&ARTIFACT))];
+        let (rank, shared) = found(text, flt(&OURS), &theirs).unwrap();
+        assert_eq!((rank, shared.as_str()), (2, ""));
+    }
+
+    #[test]
+    fn whose_turn_a_condition_means_is_told_apart() {
+        let text = "During turns other than yours, draw a card.";
+        let others = || turn("you").another_turn();
+        assert_eq!(others(), turn("notyou"));
+        let theirs = [("forge", others()), ("phase", others())];
+        assert_eq!(found(text, others(), &theirs), None);
+        let said = "+turn:notyou -turn:opp".into();
+        assert_eq!(found(text, turn("opp"), &theirs), Some((1, said)));
+    }
 }

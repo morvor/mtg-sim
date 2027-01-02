@@ -4,7 +4,7 @@
 //! controller and properties; `ParentTarget` is what an earlier link of the chain targeted.
 //! Cards and abilities the project itself marks as not understood are left out.
 
-use super::facet::{self, Ab, Amt, Cx, Face, Feat};
+use super::facet::{self, turn, Ab, Amt, Cx, Face, Feat};
 use super::ours::{pt_text, step, zone_event};
 use serde_json::Value as J;
 use std::collections::HashMap;
@@ -384,13 +384,19 @@ fn cond(c: &J) -> Feat {
             }
             f
         }
-        "Not" => cond(&c["condition"]),
+        "Not" => cond(&c["condition"]).another_turn(),
         "ControlsType" | "IsPresent" => {
             let mut f = filt(&c["filter"]);
             f.add("p-controls");
             f
         }
-        "DuringYourTurn" | "DuringPlayersTurn" => Feat::one("turn"),
+        "DuringYourTurn" => turn("you"),
+        "DuringOpponentsTurn" => turn("opp"),
+        "DuringPlayersTurn" => turn(match t(&c["player"]) {
+            "Controller" => "you",
+            "Opponent" => "opp",
+            _ => "that",
+        }),
         "EffectOutcome" | "WhenYouDo" => Feat::none(),
         "TargetMatchesFilter"
         | "SourceMatchesFilter"

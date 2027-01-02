@@ -65,6 +65,28 @@ impl Feat {
         }
         out
     }
+    /// Of a condition that must not hold, only whose turn it is not is told.
+    pub fn another_turn(self) -> Feat {
+        let not = |s: String| match s.strip_prefix("turn:") {
+            Some("you") => "turn:notyou".into(),
+            Some("notyou") => "turn:you".into(),
+            Some(w) => format!("turn:not{w}"),
+            None => s,
+        };
+        Feat {
+            set: self.set.into_iter().map(not).collect(),
+            open: self.open,
+        }
+    }
+}
+
+/// A condition on whose turn it is: "as long as it's your turn" (`you`), "during an
+/// opponent's turn" (`opp`), "during turns other than yours" (`notyou`), another player's
+/// (`that`).
+pub fn turn(whose: &str) -> Feat {
+    let mut f = Feat::one("turn");
+    f.add(format!("turn:{whose}"));
+    f
 }
 
 /// "power>=4" negated is "power<=3".

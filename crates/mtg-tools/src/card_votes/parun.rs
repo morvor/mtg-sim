@@ -4,7 +4,7 @@
 //! `self`, the ability's target slots, `that...` (what the trigger is about), and others that
 //! earlier effects bound.
 
-use super::facet::{self, Ab, Amt, Cx, Face, Feat};
+use super::facet::{self, turn, Ab, Amt, Cx, Face, Feat};
 use super::ours::{owner_of, pt_text, step, zone_event};
 use serde_json::Value as J;
 use std::collections::{HashMap, HashSet};
@@ -603,7 +603,16 @@ impl Reader {
                 let mut f = self.number(m);
                 f.join(self.number(&v["threshold"]));
                 match t(m) {
-                    "IsActivePlayer" => f.add("turn"),
+                    "IsActivePlayer" => {
+                        let w = turn(match s(val(val(m))) {
+                            "You" => "you",
+                            "Opponent" => "opp",
+                            _ => "that",
+                        });
+                        let not = t(&v["comparison"]) == "Exactly"
+                            && v["threshold"]["value"].as_i64() == Some(0);
+                        f.join(if not { w.another_turn() } else { w });
+                    }
                     "Count" | "LifeTotal" | "ObjectCounters" => {}
                     _ => f.open = true,
                 }

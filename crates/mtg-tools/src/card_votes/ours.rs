@@ -1,6 +1,6 @@
 //! Our compiled abilities as facets, through forge-compare's typed tree of the AST.
 
-use super::facet::{self, Ab, Amt, Cx, Face, Feat};
+use super::facet::{self, turn, Ab, Amt, Cx, Face, Feat};
 use crate::forge_compare::tree::{to_node, Node};
 use mtg_engine::ability::{AbilityDef, AbilityKind, Body, Cost};
 use mtg_engine::card::CardDef;
@@ -466,7 +466,7 @@ fn cond_feats(n: &Node) -> Feat {
                 f.join(sel_feats(arg(m, 0)));
                 f
             }
-            _ => cond_feats(inner(n)),
+            _ => cond_feats(inner(n)).another_turn(),
         },
         "And" | "Or" => {
             let mut f = Feat::none();
@@ -500,7 +500,14 @@ fn cond_feats(n: &Node) -> Feat {
             f
         }
         // "During an opponent's turn" (`Condition::opponents_turn`).
-        "PlayerMatches" if var(arg(n, 0)) == "ActivePlayer" => Feat::one("turn"),
+        "PlayerMatches" if var(arg(n, 0)) == "ActivePlayer" => turn(match var(arg(n, 1)) {
+            "You" | "Controller" => "you",
+            "Opponent" => "opp",
+            "NotYou" => "notyou",
+            _ => "that",
+        }),
+        // "If it's not their turn", "during their turn".
+        "PlayerMatches" if var(arg(n, 1)) == "Active" => turn("that"),
         "PlayerMatches" => {
             let mut f = pfilt(arg(n, 1)).1;
             if f.set.remove("p-hand") {
@@ -509,7 +516,8 @@ fn cond_feats(n: &Node) -> Feat {
             }
             f
         }
-        "YourTurn" | "NotYourTurn" => Feat::one("turn"),
+        "YourTurn" => turn("you"),
+        "NotYourTurn" => turn("notyou"),
         "CostPaid" | "WasCast" | "PrevHappened" | "PrevChosen" | "PrevAffectedAny"
         | "IsMonarch" | "HasInitiative" | "CitysBlessing" | "IsDay" | "IsNight" | "MaxSpeed"
         | "Chose" | "PutThisWay" | "ByYou" => Feat::none(),
