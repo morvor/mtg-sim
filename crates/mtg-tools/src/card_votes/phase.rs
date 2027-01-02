@@ -2,7 +2,9 @@
 //!
 //! Abilities are chains (`sub_ability`) of effects; filters are `Typed` nodes with types, a
 //! controller and properties; `ParentTarget` is what an earlier link of the chain targeted.
-//! Cards and abilities the project itself marks as not understood are left out.
+//! Cards the project parsed with warnings and abilities it marks as not understood are left out.
+//! A card it marks as misparsed (`metadata.confirmed_misparse` names one thing that is wrong, such
+//! as a dropped qualifier) is compared like the others: the rest of it may still be right.
 
 use super::facet::{self, turn, Ab, Amt, Cx, Face, Feat};
 use super::ours::{pt_text, step, zone_event};
@@ -15,9 +17,7 @@ pub fn load(path: &str) -> HashMap<String, (Face, String)> {
     let j: J = serde_json::from_str(&text).unwrap_or_else(|e| panic!("{path}: {e}"));
     let mut out = HashMap::new();
     for (k, c) in j.as_object().into_iter().flatten() {
-        if c["metadata"]["confirmed_misparse"].as_bool() == Some(true)
-            || !arr(&c["parse_warnings"]).is_empty()
-        {
+        if !arr(&c["parse_warnings"]).is_empty() {
             continue;
         }
         let mut r = Reader::default();
@@ -950,10 +950,8 @@ impl Reader {
             if !cur["unless_pay"].is_null() {
                 self.unless(&cur["unless_pay"], &here, ab);
             }
-            for k in ["repeat_for", "modal_repeat"] {
-                if !cur[k].is_null() {
-                    ab.feat("flt", number(&cur[k]));
-                }
+            if !cur["repeat_for"].is_null() {
+                ab.feat("flt", number(&cur["repeat_for"]));
             }
             if !cur["modal"].is_null() {
                 let ms = arr(&cur["mode_abilities"]);
@@ -1095,9 +1093,7 @@ impl Reader {
                     o
                 };
                 ab.eff(cx, kind, None, Some(o), None);
-                if yes(&e["under_your_control"]) {
-                    ab.add("under", "you");
-                }
+                // `enters_under` is "You", the default (`Ab::finish`), on all but four cards.
                 ab.doubt("under");
             }
             "PutAtLibraryPosition" => {

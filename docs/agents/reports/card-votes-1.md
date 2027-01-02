@@ -59,13 +59,14 @@ can be found, so each can be switched off (`--without`), and the README's table 
 | | Forge | mtgish | Parun | phase.rs |
 |---|---|---|---|---|
 | faces compared (of 33,569) | 32,092 | 32,680 | 33,503 | 33,308 |
-| left out, other Oracle text | 1,443 | 0 | 0 | 1 |
+| left out, other Oracle text | 1,443 | 0 | 0 | 0 |
 | abilities aligned / not | 40,506 / 2,883 | 40,752 / 4,743 | 43,127 / 3,000 | 43,477 / 2,480 |
 | facets compared | 308,075 | 323,853 | 342,437 | 335,073 |
 | facets that differ, after the rules | 2,557 | 1,607 | 2,513 | 4,198 |
 
-31,001 faces have all four sources, 2,447 three, 121 two or fewer. phase.rs marks 1,988 cards as misparsed and 389 with warnings; they
-were left out.
+31,001 faces have all four sources, 2,447 three, 121 two or fewer. The 389 cards that phase.rs parsed with warnings were left out. The
+1,988 that it marks as misparsed, each in one respect, were meant to be left out too but never were (the mark is a word, and the reader
+looked for `true`). They stay in: 30 rows of the index need their vote, one of them Catastrophe's.
 
 Leads went from 8,644 in the first complete run to 411 as rules were added. The review narrowed three rules and made conditions tell whose
 turn they mean, which brought 33 more, all read, none a misreading; with the fixes that makes 433 now: 373 of rank 1, 60 of rank 2. Most
@@ -144,7 +145,8 @@ The kinds it finds are a wrong object, a wrong qualifier and a wrong "may" that 
 
 ## Errors of the sources
 
-Seen while reading, not counted over all cards. The 11 rows marked `sources-wrong` were checked in the data, and all are phase.rs's:
+Seen while reading, not counted over all cards. The 11 rows marked `sources-wrong` were checked in the data, and all are phase.rs's (five
+of them on cards it marks as misparsed itself):
 
 - it drops a qualifier of a target: Scrap Welder's "less than X", Callous Oppressor's "that isn't of the chosen type", Murasa
   Sproutling's and Spellpyre Phoenix's kicker and cycling;
@@ -169,7 +171,8 @@ was left as it is: "Otherwise" after an optional instruction also covers declini
   card whose compiled abilities have a certain form, each with its text, and read the list. Done here: every "if you do" and "otherwise"
   with the instruction before it; "this way"; "the exiled card"; comparisons made for each of several objects, or with an object that may
   not exist; targets that nothing refers to; an X without a visible value; "other" in amounts, and where the form lacks it; numbers the
-  form lacks; durations. Not done: whose "its" and "their" are, which zone and time a condition looks at, what "instead" replaces.
+  form lacks; durations; under whose control a card enters. Not done: whose "its" and "their" are, which zone and time a condition looks
+  at, what "instead" replaces.
 - The cards that only compile (`docs/verified-cards.tsv`), one by one, are worth less: a seeded sample of 152 (seed 20270102) held no
   misreading.
 - What the wide rules hide and wasn't read: about 11,000 differences behind `absent`, 1,400 behind `open`, 2,300 behind `unaligned`. All

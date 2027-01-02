@@ -18,8 +18,9 @@ Read at run time from checkouts outside this repository. Nothing of theirs is co
 Three groups vote: **Forge**, **mtgish with Parun**, **phase.rs**. Parun's cards were first translated from mtgish's, so those two count
 as one. The evidence, and how far phase.rs is independent, is in the [report](../agents/reports/card-votes-1.md#the-voting-groups).
 
-A face is left out of a source that gives another Oracle text for it than `data/`, and so are the cards phase.rs itself marks as
-misparsed or parsed with warnings.
+A face is left out of a source that gives another Oracle text for it than `data/`, and so are the 389 cards phase.rs parsed with
+warnings. The 1,988 it marks as misparsed are compared like the others: the mark names one thing that is wrong (a dropped qualifier, a
+wrong player ...), and the rest of the card may still be right.
 
 ## How to run
 
