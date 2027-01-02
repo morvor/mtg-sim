@@ -116,10 +116,10 @@ fn qualified(r: &str) -> Option<Parsed> {
             where_events(c, Condition::YourTurn)
         }),
         (" during an opponent's turn", |c| {
-            where_events(c, Condition::NotYourTurn)
+            where_events(c, Condition::opponents_turn())
         }),
         (" during each opponent's turn", |c| {
-            where_events(c, Condition::NotYourTurn)
+            where_events(c, Condition::opponents_turn())
         }),
         (" during their turn", |c| {
             where_events(
@@ -138,7 +138,7 @@ fn qualified(r: &str) -> Option<Parsed> {
             ))
         }),
         (" for the first time during each opponent's turn", |c| {
-            first_time(where_events(c, Condition::NotYourTurn))
+            first_time(where_events(c, Condition::opponents_turn()))
         }),
     ];
     for (suffix, wrap) in forms {

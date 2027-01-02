@@ -41,7 +41,7 @@ entry is reworded, `state-between-the-parts-of-one-modified-event` is new and pr
 Test batch 1 of (3): Dec 31, its last five rows Jan 1. Part 3A (Dec 31): the researched changes on Palantír of Orthanc, Kain, Deadpool, Gandalf the White, The Ozolith and hexproof from each color. Part 3B (Jan 1): those on the monarch's successor,
 Magar, The Celestial Toymaker, Avatar Aang airbent, Sagas, planeswalkers and battles that have no abilities as they enter, Caged Sun, Volrath's Shapeshifter, copied miracle triggers, Raphael, Promising Stairs, Heartwood Dryad and Archmage
 Ascension. Every entry that a row names cites its post.
-**Left, for fresh sessions, one batch each**: test batches 3 and 4 of (3), the rows of `docs/wizards-answers/index.tsv` with status `open`, by their `batch` column: 88 in batch 3, 95 in batch 4 (batch 1 done with part 1, batch 2 by `wizards-answers-2`, Jan 1). How to go on:
+**Left, for fresh sessions, one batch each**: test batches 3 and 4 of (3), the rows of `docs/wizards-answers/index.tsv` with status `open`, by their `batch` column: 86 in batch 3, 95 in batch 4 (batch 1 done with part 1, batch 2 by `wizards-answers-2`, two rows of batch 3 by `rulings-notes-4`, Jan 1). How to go on:
 `docs/wizards-answers/README.md`. The posts aren't in the repository: fetch the feeds again (its last section). For each row work out the answer from the CR, the Oracle texts and the rulings first and look for an older test; where the engine
 differs, an investigator and a skeptic before anything changes, as in parts 3A and 3B. Never change a reading the user decided.
 Left out on purpose: docs/agents/engine-gaps.md, "Left out on purpose by wizards-answers-1".

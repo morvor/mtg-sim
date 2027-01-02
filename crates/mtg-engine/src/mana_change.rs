@@ -3,9 +3,9 @@
 //! mana, it produces {C} instead of any other type and amount." (Damping Sphere: only when
 //! the mana ability would produce at least that much, CR 106.12), "If a basic land you
 //! control is tapped for mana, it produces mana of a color of your choice instead of any
-//! other type." (Pulse of Llanowar: the amount is unchanged, and the player tapping it
-//! chooses one color for that mana each time), "it produces one mana of a color of your
-//! choice instead of any other type and amount" (Harvest Mage), "it produces colorless
+//! other type." (Pulse of Llanowar: the amount is unchanged, and its controller chooses one
+//! color for that mana each time, whoever taps the land), "it produces one mana of a color of
+//! your choice instead of any other type and amount" (Harvest Mage), "it produces colorless
 //! mana instead of white mana" (Quarum Trench Gnomes: only its white mana changes).
 
 use crate::ability::{ManaChange, ManaChangeTo};
@@ -64,7 +64,7 @@ fn apply_with(c: &ManaChange, types: &[ManaType], to: ManaType) -> Vec<ManaType>
     }
 }
 
-/// Applies the change as the permanent is tapped for mana: `p`, the player tapping it,
+/// Applies the change as the permanent is tapped for mana: `p`, the effect's controller,
 /// chooses the color if there's a choice (a payment's hint first).
 pub fn apply(
     g: &mut Game,

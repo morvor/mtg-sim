@@ -22,8 +22,8 @@
 //!
 //! * [`copies`]: a copy has the original's copiable values (CR 707), for every card, and
 //!   plays out as the original does;
-//! * [`copies_resolved`]: a copy of an ability or of an instant or sorcery spell does what
-//!   the original does (CR 707.10);
+//! * [`copies_resolved`]: a copy of an ability or of a spell does what the original does
+//!   (CR 707.10);
 //! * [`payment`]: the automatic mana payer against a brute-force search (CR 601.2g–h,
 //!   106, 107.4);
 //! * [`layer_order`]: characteristics don't depend on the order objects and effects are listed

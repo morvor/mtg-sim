@@ -79,6 +79,7 @@ fn conjured_cards_needn_t_come_from_the_deck_or_obey_deck_building_limits() {
         "Oracle of the Alpha",
         "The “Power Nine” are Ancestral Recall, Black Lotus, Mox Emerald, Mox Jet, Mox Pearl, Mox Ruby, Mox Sapphire, Timetwister, and Time Walk."
     );
+    release_note!("Oracle of the Alpha", "e1f908b6");
     ruling!(
         "Oracle of the Alpha",
         "You might think Yargle, Glutton of Urborg is part of the “Power Nine” because he has a power of 9. You would be wrong, but we encourage you not to debate this in front of Yargle."

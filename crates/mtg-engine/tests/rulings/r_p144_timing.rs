@@ -493,6 +493,7 @@ fn impulse_draw_cards_follow_normal_timing_and_costs() {
                     "Riku of Many Paths",
                     "You pay all costs and follow all normal timing rules for cards played from exile with Riku's triggered ability. For example, if the exiled card is a land card, you may play it only during your main phase while the stack is empty."
                 );
+                release_note!("Riku of Many Paths", "d5734384");
             },
             setup: |t, _| {
                 t.battlefield(P0, "Riku of Many Paths");
@@ -513,6 +514,7 @@ fn impulse_draw_cards_follow_normal_timing_and_costs() {
                     "Stella Lee, Wild Card",
                     "You pay all costs and follow all normal timing rules for cards played from exile with Stella Lee’s first ability. For example, if the exiled card is a land card, you may play it only during your main phase while the stack is empty."
                 );
+                release_note!("Stella Lee, Wild Card", "d9812da4");
             },
             setup: |t, _| {
                 t.battlefield(P0, "Stella Lee, Wild Card");

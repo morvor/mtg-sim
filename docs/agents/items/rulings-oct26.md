@@ -69,6 +69,17 @@ Two kinds of question are still asked though nothing can come of them, and were 
 - An instruction about all of something when there is none: Absorb Identity without Shapeshifters, Fell Shepherd without such creature cards. They
   count as possible, as the exiling of an empty hand does (Moonring Mirror, Duplicity: then "if you do" holds).
 
+## Left open by rulings-notes-4
+
+Of the 82 notes of N07 and N08 that were open, 80 are cited, 1 is exempt (`92d79c51`, where Tsagan was first released) and 1 stays open:
+
+- Pearl Collector, `6d0b4fcc`: how long a perpetual change lasts. "Perpetually" is deferred (`docs/DEFERRED.md`), and the Collector's last ability is the
+  one part of it that isn't supported. Its other notes are tested. Whoever supports "perpetually" plays this one: a creature given lifelink by that ability
+  still has it after it was discarded, died, returned to hand, or was exiled and came back.
+
+Two cards are named Joven and Chandler: the note `a1524012` is about the Mystery Booster one, which `card("Joven and Chandler")` gives, not the playtest card of
+the set `unk` (backup 2), whose text a search of `data/oracle_cards.jsonl.gz` by name finds as well.
+
 ## Left open by rulings-oct26-2
 
 3 texts of two cards that weren't supported yet, both of cards7-history. **Cited by cards7-history (Dec 31), whose tests play the results below and the row

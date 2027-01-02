@@ -43,12 +43,12 @@ fn a_copy_plays_out_as_the_original_on_a_sample_of_cards() {
     assert!(bad.is_empty(), "{} differences", bad.len());
 }
 
-/// Property 11: a copy of an ability or of an instant or sorcery spell, resolved in the
-/// original's place, does what the original does.
+/// Property 11: a copy of an ability or of a spell, resolved in the original's place, does what the
+/// original does.
 #[test]
 fn copies_of_abilities_and_spells_do_what_the_originals_do_on_a_sample_of_cards() {
     use mtg_engine::*;
-    cr!("707.10", "707.10b");
+    cr!("707.10", "707.10b", "707.10f");
     let t1 = std::time::Instant::now();
     let cards = match std::env::var("MTG_COPY_CARD") {
         Ok(name) => supported(&[name]),
