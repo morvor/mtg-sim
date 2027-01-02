@@ -9,7 +9,6 @@
 //! to pay costs another player chose for them, in which case a new group is proposed. If
 //! several such effects apply, the one that began last wins.
 
-use crate::ability::Restriction;
 use crate::combat::{attack_declaration_legal_with, total_attack_cost, AttackRequirement};
 use crate::decision::{Answer, Decision};
 use crate::eval::Ctx;
@@ -21,18 +20,13 @@ use crate::types::*;
 pub const CHOOSES_ATTACKERS: &str = "combat: controller chooses which creatures attack";
 
 /// The player who chooses which creatures attack instead of the active player, if an
-/// effect says so: the controller of the latest such effect whose controller is still in
-/// the game.
+/// effect says so: the controller of the latest such effect on the players whose turn it is
+/// whose controller is still in the game.
 pub fn attack_decider(g: &Game) -> Option<PlayerId> {
-    g.all_restrictions()
-        .into_iter()
+    crate::prohibitions::customs_on(g, &g.active_players())
         .rev()
-        .find_map(|(_, controller, r, _)| match &r {
-            Restriction::Custom(n) if n == CHOOSES_ATTACKERS => {
-                g.player(controller).in_game().then_some(controller)
-            }
-            _ => None,
-        })
+        .find(|(name, _, by)| *name == CHOOSES_ATTACKERS && g.player(*by).in_game())
+        .map(|(.., by)| by)
 }
 
 /// A legal declaration of attackers made with another player (`chooser`) choosing the
