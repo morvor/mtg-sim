@@ -137,9 +137,6 @@ impl Renderer<'_> {
             "creature_died_under_an_opponents_control_this_turn" => {
                 "a creature died under an opponent's control this turn".into()
             }
-            "crime:you've committed a crime this turn" => {
-                "you've committed a crime this turn".into()
-            }
             "embalm:~ was embalmed" => format!("{} was embalmed", self.me()),
             "emerge:you're casting a spell with emerge" => {
                 "{opt:you're} casting a spell with emerge".into()
