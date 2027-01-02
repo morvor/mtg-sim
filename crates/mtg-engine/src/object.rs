@@ -87,8 +87,12 @@ impl Characteristics {
     pub fn is_land(&self) -> bool {
         self.is(CardType::Land)
     }
+    /// Whether it's a permanent card, or a permanent spell (CR 110.4a, 110.4b). An instant or
+    /// sorcery is neither, whatever card types an effect has given it (it keeps its own, CR
+    /// 205.1a): it can't enter the battlefield (CR 110.4) and resolves as one (CR 608.2).
     pub fn is_permanent_type(&self) -> bool {
-        self.card_types.has_permanent_type()
+        let spell_type = self.is(CardType::Instant) || self.is(CardType::Sorcery);
+        self.card_types.has_permanent_type() && !spell_type
     }
     pub fn has_supertype(&self, s: Supertype) -> bool {
         self.supertypes.contains(s)
