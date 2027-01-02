@@ -3567,6 +3567,10 @@ next clean-room agent there: only one may edit the crate, and another session (r
   and `bind_chosen` in `mana_abilities.rs`: Cavern of Souls), "Spend only mana of the chosen color to activate this ability" (`chosen_color_spend` in
   `payment_rules.rs`), and a number chosen at random or paid as life as it entered (the fallback in `Game::chosen_number`; `kw/choice_grammar.rs` and
   `kw/pay_any_amount_of_life.rs` don't keep it under their ability's link). A permanent that became a copy only once is right.
+- **Three false alarms of the layers comparison over the recorded tests** (XS; the harness, since rulings-notes-4 of Jan 1): `layers_export.rs` writes out what "each color",
+  "all colors" and "every basic land type" mean as words, and the reference then lets Sleight of Mind or Magical Hack change them; the engine rightly doesn't (612.2, `text_change::ability_says`).
+  `mtg-tools layers-diff --snapshots` names `r612_002_words_the_text_says::what_a_card_only_means_isnt_changed` (Iridescent Angel, Dryad of the Ilysian Grove, Fallaji Wayfarer), and the
+  comparison on Saturdays fails until the exporter leaves such a state out.
 
 ## Left by turing-machine-1 (Dec 31): the cost of undoing a casting
 
