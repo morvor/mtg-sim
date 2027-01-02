@@ -36,6 +36,9 @@ pub struct HalfTurn {
     pub killed_combat: [Vec<u32>; 2],
     pub killed_other: [Vec<u32>; 2],
     pub discarded: Vec<u32>,
+    /// The cards the user drew in a turn of theirs, in order. (Of the opponent's turns only how
+    /// many is told.)
+    pub drawn: Vec<u32>,
     pub mana: [f64; 2],
     /// At the end of the turn.
     pub lands: [Vec<u32>; 2],
@@ -59,6 +62,7 @@ impl HalfTurn {
             &mut self.unblocked,
             &mut self.blocking,
             &mut self.discarded,
+            &mut self.drawn,
             &mut self.hand,
         ];
         let of_each = [
@@ -147,6 +151,7 @@ enum Field {
     KilledCombat(usize),
     KilledOther(usize),
     Discarded,
+    Drawn,
     Mana(usize),
     Lands(usize),
     Creatures(usize),
@@ -177,6 +182,7 @@ fn field(what: &str) -> Option<Field> {
         (false, None, "creatures_unblocked") => Unblocked,
         (false, None, "creatures_blocking") => Blocking,
         (false, None, "cards_discarded") => Discarded,
+        (false, None, "cards_drawn") => Drawn,
         (false, Some(p), "instants_sorceries_cast") => Instants(p),
         (false, Some(p), "abilities") => Abilities(p),
         (false, Some(p), "creatures_killed_combat") => KilledCombat(p),
@@ -273,6 +279,9 @@ impl Columns {
                 KilledCombat(p) => &mut t.killed_combat[p],
                 KilledOther(p) => &mut t.killed_other[p],
                 Discarded => &mut t.discarded,
+                // (How many, in an opponent's turn.)
+                Drawn if whose == 1 => continue,
+                Drawn => &mut t.drawn,
                 Lands(p) => &mut t.lands[p],
                 Creatures(p) => &mut t.creatures[p],
                 Noncreatures(p) => &mut t.noncreatures[p],
@@ -318,12 +327,14 @@ mod tests {
 
     #[test]
     fn a_row_is_a_game_in_the_order_played() {
-        let text = "draft_id,on_play,num_turns,user_turn_1_lands_played,user_turn_1_creatures_cast,\
+        let text =
+            "draft_id,on_play,num_turns,user_turn_1_lands_played,user_turn_1_creatures_cast,\
             user_turn_1_oppo_mana_spent,user_turn_1_eot_user_creatures_in_play,\
             user_turn_1_eot_oppo_cards_in_hand,oppo_turn_1_oppo_instants_sorceries_cast,\
-            oppo_turn_1_user_abilities,oppo_turn_1_eot_oppo_life,user_turn_2_lands_played,\"deck_A, B\"\n\
-            x,False,1,7,8|9,2.0,8|9|8,6.0,11,12|13,17.0,99,1\n\
-            x,True,2,7,,,,,,,,99,1\n";
+            oppo_turn_1_user_abilities,oppo_turn_1_eot_oppo_life,user_turn_2_lands_played,\
+            user_turn_1_cards_drawn,oppo_turn_1_cards_drawn,\"deck_A, B\"\n\
+            x,False,1,7,8|9,2.0,8|9|8,6.0,11,12|13,17.0,99,9|7,1,1\n\
+            x,True,2,7,,,,,,,,99,,,1\n";
         let mut r = Reader::new(text.as_bytes());
         let cols = Columns::new(&r.read().unwrap().unwrap()).unwrap();
         let g = cols.game(&r.read().unwrap().unwrap());
@@ -341,6 +352,7 @@ mod tests {
         assert_eq!(mine.cast(0), [8, 9]);
         assert_eq!(mine.board(0).collect::<Vec<_>>(), [8, 9, 8]);
         assert_eq!(mine.opponent_hand, 6.0);
+        assert_eq!((&mine.drawn, &theirs.drawn), (&vec![9, 7], &vec![]));
         let g = cols.game(&r.read().unwrap().unwrap());
         // Nothing is told of the last half-turn: the game ended before it.
         let order: Vec<_> = g.turns.iter().map(|t| (t.active, t.number)).collect();

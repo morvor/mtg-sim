@@ -5,7 +5,7 @@
 //! text. Both become a [`key`]; two keys that differ may still be the same ability worded
 //! differently ([`likeness`]).
 
-use mtg_engine::ability::Ability;
+use mtg_engine::ability::{Ability, AbilityKind};
 use mtg_engine::card::Layout;
 use mtg_engine::keyword_impls::derived_abilities;
 use mtg_engine::keywords::{Keyword, KeywordKind};
@@ -104,6 +104,42 @@ fn keyword_key(k: &Keyword, text: &str) -> String {
     }
     let part = lower.split(", ").find(|p| p.starts_with(&name));
     fold(part.unwrap_or(if lower.contains(&name) { &lower } else { &name }))
+}
+
+/// The key of one of an object's activated abilities, or of the keyword it comes from.
+pub fn activated_key(abilities: &[Ability], it: &Ability) -> String {
+    let of_keyword = abilities.iter().find_map(|a| {
+        let k = a.keyword()?;
+        let derived = derived_abilities(k);
+        (derived.iter().any(|d| d.uid == it.uid)).then(|| keyword_key(k, &a.text))
+    });
+    of_keyword.unwrap_or_else(|| fold(&it.text))
+}
+
+/// Whether Arena's text of an ability is a triggered one's: it says when, or it's a keyword
+/// that stands for triggered abilities ("Impending 5", "Offspring {2}"). "When you next cast a
+/// spell this turn" may also be all the text of the loyalty ability that says so.
+pub fn triggers(text: &str) -> bool {
+    let key = fold(text);
+    if key.starts_with("when you next ") {
+        return false;
+    }
+    if (["when ", "whenever ", "at the beginning "].iter()).any(|w| key.starts_with(w)) {
+        return true;
+    }
+    if !(KeywordKind::ALL.iter()).any(|k| key.starts_with(&k.name().to_lowercase())) {
+        return false;
+    }
+    let abilities = compile(text, "CARDNAME", &creature()).unwrap_or_default();
+    let keywords = abilities.iter().filter_map(|a| a.keyword());
+    let mut meant = keywords.flat_map(derived_abilities);
+    meant.any(|a| matches!(a.kind, AbilityKind::Triggered(_)))
+}
+
+/// Whether it's an activated mana ability's.
+pub fn makes_mana(text: &str) -> bool {
+    let compiled = || compile(text, "CARDNAME", &creature());
+    text.contains(": Add ") && compiled().is_some_and(|v| v.iter().all(|a| a.is_mana_ability()))
 }
 
 /// How much two keys have in common: shared words, of all their words.
@@ -218,6 +254,46 @@ mod tests {
         let def = mtg_engine::card::card("Serra Angel");
         let keys = our_keys(&def.front().chars.abilities);
         assert_eq!(keys.iter().collect::<Vec<_>>(), ["flying", "vigilance"]);
+    }
+
+    #[test]
+    fn which_texts_are_of_triggered_abilities() {
+        for text in [
+            "When CARDNAME enters, draw a card.",
+            "Landfall — Whenever a land you control enters, you gain 1 life.",
+            "Impending 5—{1}{B}",
+            "Offspring {2}",
+            "Mobilize 2",
+        ] {
+            assert!(triggers(text), "{text}");
+        }
+        for text in [
+            "{T}: CARDNAME deals 1 damage to any target.",
+            "Equip {3}",
+            "Forestcycling {2}",
+            "Craft with artifact {2}{W}",
+            "Flying",
+            "When you next cast a creature spell this turn, copy it.",
+        ] {
+            assert!(!triggers(text), "{text}");
+        }
+    }
+
+    #[test]
+    fn which_texts_are_of_mana_abilities() {
+        for text in [
+            "{T}: Add {G} or {W}.",
+            "{T}, Sacrifice CARDNAME: Add one mana of any color.",
+        ] {
+            assert!(makes_mana(text), "{text}");
+        }
+        for text in [
+            "{T}: CARDNAME deals 1 damage to any target.",
+            "When CARDNAME enters, add {G}.",
+            "0: Add {R}.",
+        ] {
+            assert!(!makes_mana(text), "{text}");
+        }
     }
 
     #[test]

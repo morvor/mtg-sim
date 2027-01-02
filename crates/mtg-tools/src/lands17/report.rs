@@ -1,6 +1,7 @@
 //! What `lands17` prints, and the tables `--report` writes.
 
 use super::board::World;
+use super::outcomes::{self, Did, Found};
 use super::{combat, costs, Args, Results, Seen, Tally};
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt::Write as _;
@@ -361,6 +362,95 @@ fn tally_report(world: &World, a: &Args, t: &Tally, what: &str, shown: usize, ou
     }
 }
 
+/// The first half-turn in which each thing was different, and what ours comes to there.
+fn outcomes_kept(world: &World, f: &Found, out: &mut String) {
+    for (what, (s, ours)) in &f.other {
+        let _ = writeln!(out, "    {what}: {}", s.n);
+        places(world, s, 1, out);
+        let _ = writeln!(out, "      ours: {ours}");
+    }
+}
+
+fn outcomes_report(world: &World, a: &Args, r: &Results, shown: usize, out: &mut String) {
+    let all = &r.outcomes.of;
+    let line = |of: &[&Found]| {
+        let sum = |f: fn(&Found) -> usize| of.iter().map(|x| f(x)).sum::<usize>();
+        let (played, same) = (sum(Found::played), sum(|f| f.same));
+        format!(
+            "{} quiet half-turns; {played} played, {same} ({:.2}%) came to what one of our ways \
+             comes to; {} not possible here for the mana told; {} with something not known here",
+            sum(|f| f.quiet),
+            percent(same, played),
+            sum(|f| f.impossible.n),
+            sum(|f| f.unknown)
+        )
+    };
+    let _ = writeln!(
+        out,
+        "== outcomes: {}",
+        line(&all.values().collect::<Vec<_>>())
+    );
+    let kinds: [(&str, fn(&Did) -> bool); 4] = [
+        ("a card cast", |d| matches!(d, Did::Cast(_))),
+        ("an ability activated", |d| matches!(d, Did::Activated(_))),
+        ("only triggered abilities", |d| {
+            matches!(d, Did::Triggered(_))
+        }),
+        ("nothing at all", |d| *d == Did::Nothing),
+    ];
+    for (what, is) in kinds {
+        let of: Vec<&Found> = (all.iter().filter(|(d, _)| is(d)))
+            .map(|(_, f)| f)
+            .collect();
+        let _ = writeln!(out, "  {what} ({} kinds): {}", of.len(), line(&of));
+    }
+    let mut by: BTreeMap<&str, usize> = BTreeMap::new();
+    for (what, (s, _)) in all.values().flat_map(|f| &f.other) {
+        *by.entry(what).or_default() += s.n;
+    }
+    let by = by.iter().map(|(what, n)| format!("{what} {n}"));
+    let _ = writeln!(
+        out,
+        "  none of our ways comes to the same: {}",
+        by.collect::<Vec<_>>().join("; ")
+    );
+    // Now and then it is what the half-turn doesn't tell. Often, it may be our engine.
+    let mut often: Vec<_> = (all.iter())
+        .filter(|(_, f)| f.differ() >= a.min && f.differ() * 4 >= f.played())
+        .collect();
+    often.sort_by_key(|(did, f)| {
+        let share = 1000 * f.differ() / f.played();
+        (std::cmp::Reverse(share), **did)
+    });
+    let _ = writeln!(out, "  in a quarter of them or more ({}):", often.len());
+    for (i, (did, f)) in often.iter().enumerate() {
+        let _ = writeln!(
+            out,
+            "  {}: {}/{} ({:.0}%)",
+            outcomes::describe(world, **did),
+            f.differ(),
+            f.played(),
+            percent(f.differ(), f.played())
+        );
+        if i < shown {
+            outcomes_kept(world, f, out);
+        }
+    }
+    let mut never: Vec<_> = (all.iter())
+        .filter(|(_, f)| f.impossible.n >= a.min && f.impossible.n * 4 >= f.played())
+        .collect();
+    never.sort_by_key(|(did, f)| (std::cmp::Reverse(f.impossible.n), **did));
+    let _ = writeln!(out, "  often not possible here ({}):", never.len());
+    for (i, (did, f)) in never.iter().enumerate() {
+        let what = outcomes::describe(world, **did);
+        let all = f.impossible.n + f.played();
+        let _ = writeln!(out, "  {what}: {}/{all}", f.impossible.n);
+        if i < shown {
+            places(world, &f.impossible, 1, out);
+        }
+    }
+}
+
 /// Everything kept about one card.
 fn card_report(world: &World, name: &str, r: &Results, out: &mut String) {
     let is = |id: u32| world.card(id).name == name;
@@ -389,6 +479,19 @@ fn card_report(world: &World, name: &str, r: &Results, out: &mut String) {
             o.listed, o.unexplained.n
         );
         places(world, &o.unexplained, 8, out);
+    }
+    for (did, f) in &r.outcomes.of {
+        if matches!(did, Did::Cast(id) if is(*id)) {
+            let _ = writeln!(
+                out,
+                "{} cast in {} quiet half-turns: {} of {} came to the same",
+                outcomes::describe(world, *did),
+                f.quiet,
+                f.same,
+                f.played()
+            );
+            outcomes_kept(world, f, out);
+        }
     }
     for (what, t) in [
         ("attack", &r.combat.attacks),
@@ -451,6 +554,11 @@ pub fn print(world: &World, a: &Args, r: &Results) {
         let mut o = String::new();
         costs_report(world, a, r, shown, &mut o);
         write("costs", o);
+    }
+    if a.outcomes {
+        let mut o = String::new();
+        outcomes_report(world, a, r, shown, &mut o);
+        write("outcomes", o);
     }
     if !r.panics.is_empty() {
         println!("== panics");

@@ -379,7 +379,7 @@ fn fill_graveyards(world: &World, s: &Spot, b: &mut Board) {
 /// Keeps what nothing says left the battlefield from leaving it here: attaches each Aura to
 /// something it can enchant (a permanent put there for that, or the first there is), and
 /// gives counters to a creature that lives by them.
-fn steady(b: &mut Board) {
+pub fn steady(b: &mut Board) {
     let g = &mut b.t.g;
     g.recompute();
     let there: Vec<ObjectId> = g.battlefield.to_vec();
@@ -410,10 +410,13 @@ fn steady(b: &mut Board) {
     g.events.clear();
 }
 
+/// The name of a permanent that is only there for Auras.
+pub const STAND_IN: &str = "a stand-in";
+
 /// A land and artifact that is a creature, for Auras.
 fn tree() -> Characteristics {
     let mut ch = Characteristics {
-        name: "a stand-in".into(),
+        name: STAND_IN.into(),
         rules_text: Arc::from(""),
         power: Some(0),
         toughness: Some(20),

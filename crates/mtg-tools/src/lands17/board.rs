@@ -30,7 +30,6 @@ pub struct Card {
     pub def: Option<Arc<CardDef>>,
     /// Which face of `def` the id names.
     pub face: usize,
-    /// The id of the whole of a card with halves, whose halves have ids of their own.
     pub token: bool,
     pub problem: Option<&'static str>,
     /// The types 17lands gives a token we don't know.
@@ -76,12 +75,15 @@ impl Card {
 pub struct World {
     pub map: CardMap,
     cards: Mutex<HashMap<u32, Arc<Card>>>,
-    /// Arena's triggered abilities by key ([`texts::key`]).
+    /// Arena's abilities by key ([`texts::key`]).
     by_key: HashMap<String, Vec<u32>>,
     /// The ids for each key of ours asked about.
     ids: Mutex<HashMap<String, Arc<Vec<u32>>>>,
     /// The ability ids that take mana, or may.
     mana: BTreeSet<u32>,
+    /// Those of triggered abilities, and of activated mana abilities.
+    triggers: BTreeSet<u32>,
+    makes_mana: BTreeSet<u32>,
     /// One id for all the printings of a card.
     one: HashMap<u32, u32>,
 }
@@ -89,10 +91,17 @@ pub struct World {
 impl World {
     pub fn new(map: CardMap) -> World {
         let mut by_key: HashMap<String, Vec<u32>> = HashMap::new();
-        let mut mana = BTreeSet::new();
+        let (mut mana, mut triggers) = (BTreeSet::new(), BTreeSet::new());
+        let mut makes_mana = BTreeSet::new();
         for (id, text) in &map.abilities {
             if takes_mana(text) {
                 mana.insert(*id);
+            }
+            if texts::triggers(text) {
+                triggers.insert(*id);
+            }
+            if texts::makes_mana(text) {
+                makes_mana.insert(*id);
             }
             let key = texts::key(text, "CARDNAME", &texts::creature());
             by_key.entry(key).or_default().push(*id);
@@ -112,6 +121,8 @@ impl World {
             by_key,
             ids: Mutex::default(),
             mana,
+            triggers,
+            makes_mana,
             one,
         }
     }
@@ -125,6 +136,16 @@ impl World {
     /// Whether an ability by Arena's id takes mana, or may for all its text tells.
     pub fn takes_mana(&self, id: u32) -> bool {
         self.mana.contains(&id) || !self.map.abilities.contains_key(&id)
+    }
+
+    /// Whether an ability by Arena's id is a triggered one.
+    pub fn triggers(&self, id: u32) -> bool {
+        self.triggers.contains(&id)
+    }
+
+    /// Whether it's an activated mana ability, which is listed now and then.
+    pub fn makes_mana(&self, id: u32) -> bool {
+        self.makes_mana.contains(&id)
     }
 
     /// Arena's ids for a triggered ability of ours: those with its text, or, when none has,
@@ -331,12 +352,17 @@ thread_local! {
     static EMPTY: Game = TestGame::new(2).g.clone();
 }
 
+/// The loyalty of a planeswalker made without any, such as a Jace token (CR 701.71a): how many
+/// counters it had isn't told. Enough for either of that token's abilities.
+const LOYALTY: i32 = 3;
+
 /// Puts a card in a zone as [`mtg_engine::testing::place_card`] does, without computing
 /// characteristics in between.
 pub fn place(g: &mut Game, p: PlayerId, def: Arc<CardDef>, zone: Zone) -> ObjectId {
     let (loyalty, defense) = {
         let c = &def.front().chars;
-        (c.loyalty, c.defense)
+        let some = |n: i32| if n > 0 { n } else { LOYALTY };
+        (c.loyalty.map(some), c.defense)
     };
     let id = g.create_card_object(def, p, zone);
     match zone {
@@ -426,6 +452,9 @@ impl Board {
         if back {
             o.face = FaceState::Back;
             o.base = def.characteristics(FaceState::Back);
+            if let Some(n) = o.base.loyalty {
+                o.counters.insert(counters::LOYALTY.into(), n.max(1) as u32);
+            }
         }
         if card.token && card.id != FACE_DOWN {
             o.kind = ObjKind::Token;
@@ -449,8 +478,8 @@ impl Board {
     }
 }
 
-/// How many of each id two lists have.
-pub fn counts(v: impl IntoIterator<Item = u32>) -> BTreeMap<u32, usize> {
+/// How many there are of each.
+pub fn counts<T: Ord>(v: impl IntoIterator<Item = T>) -> BTreeMap<T, usize> {
     let mut out = BTreeMap::new();
     for x in v {
         *out.entry(x).or_default() += 1;

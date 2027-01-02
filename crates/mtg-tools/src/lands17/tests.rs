@@ -2,6 +2,7 @@
 
 use super::board::World;
 use super::ids::LandsCard;
+use super::outcomes::Did;
 use super::rows::{Game, HalfTurn};
 use super::*;
 use std::collections::BTreeSet;
@@ -43,6 +44,38 @@ const HEELCUTTER: u32 = 134;
 const WELCOME: u32 = 135;
 const ICE: u32 = 136;
 const HAUNTING: u32 = 137;
+const PINGER: u32 = 138;
+const OFFSHOOT: u32 = 139;
+const MATRON: u32 = 140;
+const GOBLIN: u32 = 141;
+const TREASURE: u32 = 142;
+const ARC: u32 = 143;
+const BRISTLEBACK: u32 = 144;
+const ZOMBIFY: u32 = 145;
+const GLASSWORKS: u32 = 146;
+const DUAL_SHOT: u32 = 147;
+const CONFLUENCE: u32 = 148;
+const ASSASSINATE: u32 = 149;
+const REWARD: u32 = 150;
+const RING: u32 = 151;
+const COMMAND: u32 = 152;
+/// One half of that Room.
+const YARD: u32 = 153;
+const ICEBERG: u32 = 154;
+const JACE: u32 = 155;
+const BREAKER: u32 = 156;
+const PRISON: u32 = 157;
+/// The back of Sorin of House Markov.
+const SORIN: u32 = 158;
+const VOXMANCER: u32 = 159;
+const REALMS: u32 = 160;
+const HEAT: u32 = 161;
+const EXPLOSION: u32 = 162;
+const TORMENT: u32 = 163;
+const ANNEX: u32 = 164;
+const NURSE: u32 = 165;
+const MONOLITH: u32 = 166;
+const MIND_ROT: u32 = 167;
 const DRAWS: u32 = 9001;
 const PUMPS: u32 = 9002;
 const GAINS: u32 = 9003;
@@ -50,6 +83,14 @@ const MOBILIZES: u32 = 9007;
 const DRAINS: u32 = 9008;
 const WARDS: u32 = 9010;
 const WELCOMES: u32 = 9013;
+const PINGS: u32 = 9016;
+const CYCLES: u32 = 9017;
+const EQUIPS: u32 = 9018;
+const SURVEILS: u32 = 9019;
+const DRAWS_ONE: u32 = 9020;
+const CHAPTER: u32 = 9021;
+const TAPS: u32 = 9022;
+const BURNS: u32 = 9004;
 /// Not in Arena's list.
 const NO_TEXT: u32 = 123_456;
 
@@ -92,6 +133,34 @@ fn world() -> World {
         (WELCOME, "Ajani's Welcome"),
         (ICE, "Frozen in Ice"),
         (HAUNTING, "Emergent Haunting"),
+        (PINGER, "Prodigal Sorcerer"),
+        (OFFSHOOT, "Jaddi Offshoot"),
+        (MATRON, "Goblin Matron"),
+        (GOBLIN, "Raging Goblin"),
+        (ARC, "Arc Lightning"),
+        (BRISTLEBACK, "Nurturing Bristleback"),
+        (ZOMBIFY, "Zombify"),
+        (GLASSWORKS, "Glassworks // Shattered Yard"),
+        (DUAL_SHOT, "Dual Shot"),
+        (CONFLUENCE, "Fiery Confluence"),
+        (ASSASSINATE, "Assassinate"),
+        (REWARD, "Faith's Reward"),
+        (RING, "Lotus Ring"),
+        (COMMAND, "Primal Command"),
+        (YARD, "Shattered Yard"),
+        (ICEBERG, "Inverted Iceberg"),
+        (BREAKER, "Breaker of Creation"),
+        (PRISON, "Static Prison"),
+        (SORIN, "Sorin, Ravenous Neonate"),
+        (VOXMANCER, "Stingerquill Voxmancer"),
+        (REALMS, "Return to the Light Realms"),
+        (HEAT, "Unholy Heat"),
+        (EXPLOSION, "Erratic Explosion"),
+        (TORMENT, "Chainer's Torment"),
+        (ANNEX, "Unholy Annex // Ritual Chamber"),
+        (NURSE, "Night Nurse, Healer of Heroes"),
+        (MONOLITH, "Sinister Monolith"),
+        (MIND_ROT, "Mind Rot"),
     ] {
         let card = LandsCard {
             name: name.into(),
@@ -101,18 +170,24 @@ fn world() -> World {
         };
         map.lands.insert(id, card);
     }
-    let token = LandsCard {
-        name: "No Such Token".into(),
-        set: "tst".into(),
-        token: true,
-        types: "Creature - Nothing".into(),
-    };
-    map.lands.insert(TOKEN, token);
+    for (id, name, types) in [
+        (TOKEN, "No Such Token", "Creature - Nothing"),
+        (TREASURE, "Treasure", "Artifact - Treasure"),
+        (JACE, "Jace", "Planeswalker - Jace"),
+    ] {
+        let token = LandsCard {
+            name: name.into(),
+            set: "tst".into(),
+            token: true,
+            types: types.into(),
+        };
+        map.lands.insert(id, token);
+    }
     for (id, text) in [
         (DRAWS, "When CARDNAME enters, draw a card."),
         (PUMPS, "{2}{G}: CARDNAME gets +1/+1 until end of turn."),
         (
-            9004,
+            BURNS,
             "At the beginning of your upkeep, CARDNAME deals 1 damage to you.",
         ),
         (
@@ -126,6 +201,13 @@ fn world() -> World {
         (
             GAINS,
             "When CARDNAME enters, create a 1/1 white Soldier creature token.",
+        ),
+        (SURVEILS, "Surveil 1."),
+        (DRAWS_ONE, "Draw a card."),
+        (TAPS, "{T}: Add {G}."),
+        (
+            CHAPTER,
+            "CARDNAME deals 2 damage to each opponent and you gain 2 life.",
         ),
         (MOBILIZES, "Mobilize 2"),
         (
@@ -156,6 +238,9 @@ fn world() -> World {
              turn and CARDNAME isn't a creature, it becomes a 3/3 Spirit creature with flying in \
              addition to its other types.",
         ),
+        (PINGS, "{T}: CARDNAME deals 1 damage to any target."),
+        (CYCLES, "Forestcycling {2}"),
+        (EQUIPS, "Equip {3}"),
     ] {
         map.abilities.insert(id, text.into());
     }
@@ -701,4 +786,492 @@ fn a_token_not_known_isnt_judged() {
     let (r, left) = block(&[FLIER], &[], &[BEARS], true);
     assert!(r.combat.blocks.of.is_empty());
     assert_eq!(left, [("of several combats or declarations", 2)]);
+}
+
+/// What the outcomes check makes of a user's turn after one of the opponent's: "same",
+/// "impossible", or what none of our ways comes to.
+fn outcome(did: Did, f: impl Fn(&mut HalfTurn, &mut HalfTurn)) -> Option<String> {
+    let mut before = turn(1);
+    before.lands[0] = vec![FOREST; 2];
+    before.hand = vec![SHOCK];
+    before.opponent_hand = 3.0;
+    let mut now = before.clone();
+    (now.active, now.number) = (0, 2);
+    // (So that the first one isn't quiet.)
+    before.mana[0] = 1.0;
+    now.drawn = vec![FOREST];
+    now.hand.push(FOREST);
+    f(&mut before, &mut now);
+    let found = play(&world(), vec![before, now]).outcomes.of.remove(&did)?;
+    assert_eq!((found.quiet, found.unknown), (1, 0));
+    Some(match (found.same, found.impossible.n) {
+        (1, 0) => "same".to_string(),
+        (0, 1) => "impossible".to_string(),
+        _ => found.other.into_keys().next().unwrap(),
+    })
+}
+
+#[test]
+fn what_a_spell_comes_to() {
+    let cast = |f: &dyn Fn(&mut HalfTurn)| {
+        outcome(Did::Cast(VISIONARY), |before, now| {
+            before.hand.push(VISIONARY);
+            now.creatures_cast = vec![VISIONARY];
+            now.creatures[0] = vec![VISIONARY];
+            now.mana[0] = 2.0;
+            // Its trigger draws one more.
+            now.drawn.push(FOREST);
+            now.hand.push(FOREST);
+            f(now);
+        })
+        .unwrap()
+    };
+    assert_eq!(cast(&|_| ()), "same");
+    assert_eq!(cast(&|t| t.hand.truncate(2)), "hands");
+    assert_eq!(cast(&|t| t.life[0] = 21.0), "life");
+    assert_eq!(cast(&|t| t.creatures[1] = vec![BEARS]), "the other's board");
+    let nothing_there = |t: &mut HalfTurn| t.creatures[0].clear();
+    assert_eq!(cast(&nothing_there), "the active player's board");
+    assert_eq!(cast(&|t| t.mana[0] = 1.0), "impossible");
+    assert_eq!(cast(&|t| t.mana[0] = 3.0), "impossible");
+    for (left, what) in [(1.0, "same"), (2.0, "hands")] {
+        let came_to = sorcery(MIND_ROT, 3.0, |_, now| now.opponent_hand = left);
+        assert_eq!(came_to, what);
+    }
+    // 3 damage divided: 2 and 1 in one of three ways, never 2 and 2.
+    for (life, what) in [(19.0, "same"), (18.0, "all at once")] {
+        let came_to = sorcery(ARC, 3.0, |before, now| {
+            before.creatures[1] = vec![BEARS];
+            now.life[1] = life;
+        });
+        assert_eq!(came_to, what);
+    }
+}
+
+/// What the outcomes check makes of a turn in which an instant or a sorcery was cast.
+fn sorcery(x: u32, mana: f64, f: impl Fn(&mut HalfTurn, &mut HalfTurn)) -> String {
+    outcome(Did::Cast(x), |before, now| {
+        before.hand.push(x);
+        now.instants_cast[0] = vec![x];
+        now.mana[0] = mana;
+        f(before, now);
+    })
+    .unwrap()
+}
+
+#[test]
+fn which_way_a_spell_went_isnt_told() {
+    // Damage to the first and the last of three creatures.
+    let came_to = sorcery(DUAL_SHOT, 1.0, |before, now| {
+        before.creatures[1] = vec![VISIONARY, FLIER, GOBLIN];
+        now.creatures[1] = vec![FLIER];
+    });
+    assert_eq!(came_to, "same");
+    // The same mode three times.
+    for (life, what) in [(14.0, "same"), (13.0, "life")] {
+        let came_to = sorcery(CONFLUENCE, 4.0, |_, now| now.life[1] = life);
+        assert_eq!(came_to, what);
+    }
+    // Two of four modes, one of which has many targets and brings it nearer.
+    let came_to = sorcery(COMMAND, 5.0, |before, now| {
+        before.lands[1] = vec![FOREST, SANDS, WELCOME, HAUNTING];
+        before.killed_other[0] = vec![BEARS];
+        now.lands[1] = before.lands[1].clone();
+        now.hand.push(BEARS);
+    });
+    assert_eq!(came_to, "same");
+}
+
+#[test]
+fn what_was_where_isnt_told() {
+    // A card nobody saw go to the graveyard came from there.
+    let zombify = |now: &mut HalfTurn| now.creatures[0] = vec![BEARS];
+    assert_eq!(sorcery(ZOMBIFY, 4.0, |_, now| zombify(now)), "same");
+    // What attacked in the opponent's turn is tapped.
+    for (attacked, what) in [(vec![BEARS], "same"), (vec![], "impossible")] {
+        let came_to = sorcery(ASSASSINATE, 3.0, |before, now| {
+            before.creatures[1] = vec![BEARS];
+            before.attacked = attacked.clone();
+            now.creatures[1].clear();
+        });
+        assert_eq!(came_to, what);
+    }
+    // What died in it didn't die in this one.
+    let died = |before: &mut HalfTurn| before.killed_other[0] = vec![BEARS];
+    assert_eq!(sorcery(REWARD, 4.0, |before, _| died(before)), "same");
+    let came_to = outcome(Did::Cast(NURSE), |before, now| {
+        died(before);
+        before.hand.push(NURSE);
+        now.creatures_cast = vec![NURSE];
+        now.creatures[0] = vec![NURSE];
+        now.mana[0] = 2.0;
+    });
+    assert_eq!(came_to.as_deref(), Some("same"));
+    // An adventurer that the opponent cast came from their hand or from exile.
+    for (left, what) in [(3.0, "same"), (4.0, "same"), (5.0, "hands")] {
+        let mut before = turn(0);
+        (before.opponent_hand, before.mana[0]) = (3.0, 1.0);
+        let mut now = before.clone();
+        (now.active, now.mana) = (1, [0.0, 3.0]);
+        now.creatures_cast = vec![GIANT];
+        now.creatures[1] = vec![GIANT];
+        now.opponent_hand = left;
+        let mut found = play(&world(), vec![before, now]).outcomes.of;
+        let found = found.remove(&Did::Cast(GIANT)).unwrap();
+        let came_to = found.other.into_keys().next();
+        assert_eq!(came_to.as_deref().unwrap_or("same"), what);
+    }
+}
+
+#[test]
+fn which_doors_are_unlocked_isnt_told() {
+    let nothing = |room: u32, f: &dyn Fn(&mut HalfTurn)| {
+        outcome(Did::Nothing, |before, now| {
+            before.noncreatures[0] = vec![room];
+            now.noncreatures[0] = vec![room];
+            f(now);
+        })
+    };
+    // The right one deals 1 damage at the end step.
+    for (life, what) in [(20.0, "same"), (19.0, "same"), (18.0, "life")] {
+        let came_to = nothing(GLASSWORKS, &|now| now.life[1] = life);
+        assert_eq!(came_to.as_deref(), Some(what));
+    }
+    // The left one draws a card then, for 2 life.
+    let drew = |now: &mut HalfTurn| {
+        now.life[0] = 18.0;
+        now.drawn.push(SHOCK);
+        now.hand.push(SHOCK);
+    };
+    assert_eq!(nothing(ANNEX, &drew).as_deref(), Some("same"));
+    assert_eq!(nothing(ANNEX, &|_| ()).as_deref(), Some("same"));
+}
+
+#[test]
+fn counters_arent_told() {
+    // A planeswalker made with no loyalty, and the back of a card: there as long as nothing
+    // happens, and gone or not after an ability that takes counters off.
+    let stays = |id: u32| {
+        outcome(Did::Nothing, |before, now| {
+            before.noncreatures[0] = vec![id];
+            now.noncreatures[0] = vec![id];
+        })
+    };
+    assert_eq!(stays(JACE).as_deref(), Some("same"));
+    assert_eq!(stays(SORIN).as_deref(), Some("same"));
+    for (ability, drawn) in [(SURVEILS, 0), (DRAWS_ONE, 1)] {
+        for after in [vec![JACE], vec![]] {
+            let came_to = outcome(Did::Activated(ability), |before, now| {
+                before.noncreatures[0] = vec![JACE];
+                now.noncreatures[0] = after.clone();
+                now.abilities[0] = vec![ability];
+                now.drawn.extend(vec![FOREST; drawn]);
+                now.hand.extend(vec![FOREST; drawn]);
+            });
+            assert_eq!(came_to.as_deref(), Some("same"));
+        }
+    }
+    // Nor whether there is energy to pay with.
+    for after in [vec![PRISON], vec![]] {
+        let came_to = outcome(Did::Nothing, |before, now| {
+            before.noncreatures[0] = vec![PRISON];
+            now.noncreatures[0] = after.clone();
+        });
+        assert_eq!(came_to.as_deref(), Some("same"));
+    }
+}
+
+#[test]
+fn what_is_in_a_library_isnt_told() {
+    // Damage equal to the mana value of the first nonland card in it.
+    for (life, what) in [
+        (20.0, "same"),
+        (18.0, "same"),
+        (17.0, "same"),
+        (15.0, "life"),
+    ] {
+        let came_to = sorcery(EXPLOSION, 3.0, |_, now| now.life[1] = life);
+        assert_eq!(came_to, what);
+    }
+}
+
+#[test]
+fn what_else_is_in_a_graveyard_isnt_told() {
+    // 2 damage, or 6 with delirium, to a creature with toughness 3.
+    for after in [vec![], vec![GIANT]] {
+        let came_to = sorcery(HEAT, 1.0, |before, now| {
+            before.creatures[1] = vec![GIANT];
+            now.creatures[1] = after.clone();
+            // (Its own damage, as it becomes the target.)
+            now.life[0] = 18.0;
+        });
+        assert_eq!(came_to, "same");
+    }
+}
+
+#[test]
+fn an_adventure_is_a_way_to_cast_its_card() {
+    for (life, what) in [(18.0, "same"), (17.0, "life")] {
+        let came_to = outcome(Did::Cast(STOMP), |before, now| {
+            before.hand.push(GIANT);
+            now.instants_cast[0] = vec![STOMP];
+            now.mana[0] = 2.0;
+            now.life[1] = life;
+        });
+        assert_eq!(came_to.as_deref(), Some(what));
+    }
+}
+
+#[test]
+fn a_sagas_first_chapter_is_its_own() {
+    let cast = |listed: &[u32]| {
+        outcome(Did::Cast(TORMENT), |before, now| {
+            before.hand.push(TORMENT);
+            now.noncreatures_cast = vec![TORMENT];
+            now.noncreatures[0] = vec![TORMENT];
+            now.mana[0] = 4.0;
+            now.abilities[0] = listed.to_vec();
+            now.life = [22.0, 18.0];
+        })
+    };
+    assert_eq!(cast(&[CHAPTER]).as_deref(), Some("same"));
+    assert_eq!(cast(&[CHAPTER, PINGS]), None);
+}
+
+#[test]
+fn what_triggers_at_the_upkeep_is_played() {
+    for (life, what) in [(19.0, "same"), (20.0, "life")] {
+        let came_to = outcome(Did::Triggered(BURNS), |before, now| {
+            before.creatures[0] = vec![UPKEEP];
+            now.creatures[0] = vec![UPKEEP];
+            now.abilities[0] = vec![BURNS];
+            now.life[0] = life;
+        });
+        assert_eq!(came_to.as_deref(), Some(what));
+    }
+}
+
+#[test]
+fn a_game_begins_with_hands_not_told() {
+    let mut now = turn(0);
+    (now.hand, now.opponent_hand) = (vec![SHOCK; 6], 6.0);
+    (now.lands_played, now.lands[0]) = (vec![FOREST], vec![FOREST]);
+    let found = play(&world(), vec![now]).outcomes.of;
+    assert_eq!(found[&Did::Nothing].same, 1);
+}
+
+#[test]
+fn a_prepared_creatures_spell_is_cast() {
+    for (mine, what) in [(vec![VOXMANCER], "same"), (vec![BEARS], "impossible")] {
+        let came_to = outcome(Did::Cast(PREPARED), |before, now| {
+            before.creatures[0] = mine.clone();
+            now.creatures[0] = mine.clone();
+            now.instants_cast[0] = vec![PREPARED];
+            now.mana[0] = 1.0;
+            now.life[1] = 19.0;
+        });
+        assert_eq!(came_to.as_deref(), Some(what));
+    }
+}
+
+#[test]
+fn what_was_sacrificed_for_mana_was_there_or_not() {
+    // 1 life for each colorless permanent: two lands, a Treasure, and, unless it was spent,
+    // another one.
+    for (life, what) in [(23.0, "same"), (24.0, "same"), (25.0, "life")] {
+        let came_to = outcome(Did::Cast(BREAKER), |before, now| {
+            before.hand.push(BREAKER);
+            before.noncreatures[0] = vec![TREASURE; 2];
+            now.creatures_cast = vec![BREAKER];
+            now.creatures[0] = vec![BREAKER];
+            now.noncreatures[0] = vec![TREASURE];
+            now.mana[0] = 8.0;
+            now.life[0] = life;
+        });
+        assert_eq!(came_to.as_deref(), Some(what));
+    }
+}
+
+#[test]
+fn all_cards_come_back_from_the_graveyard() {
+    // One known to be there, and one nobody saw go there.
+    for (back, what) in [
+        (vec![GOBLIN, BEARS], "same"),
+        (vec![BEARS], "the active player's board"),
+    ] {
+        let came_to = sorcery(REALMS, 9.0, |before, now| {
+            before.killed_other[0] = vec![GOBLIN];
+            now.creatures[0] = back.clone();
+        });
+        assert_eq!(came_to, what);
+    }
+}
+
+#[test]
+fn what_is_known_to_be_in_the_graveyards() {
+    let mut t = turn(0);
+    // An adventure's card is exiled, and a prepared creature's spell is a copy.
+    t.instants_cast = [vec![SHOCK, STOMP, PREPARED], vec![ANNUL]];
+    t.killed_combat[1] = vec![BEARS, TREASURE];
+    t.killed_other[0] = vec![GIANT];
+    t.discarded = vec![YARD];
+    let mut yards = Default::default();
+    bury(&world(), &mut yards, &t);
+    assert_eq!(yards, [vec![SHOCK, GIANT, YARD], vec![ANNUL, BEARS]]);
+}
+
+#[test]
+fn a_card_drawn_after_others_were_milled() {
+    for (drawn, what) in [(vec![FOREST, GOBLIN], "same"), (vec![FOREST], "hands")] {
+        let came_to = outcome(Did::Cast(ICEBERG), |before, now| {
+            before.hand.push(ICEBERG);
+            now.noncreatures_cast = vec![ICEBERG];
+            now.noncreatures[0] = vec![ICEBERG];
+            now.mana[0] = 2.0;
+            // One card more is in the hand than there was, and another one than it mills.
+            now.drawn = drawn.clone();
+            now.hand.push(GOBLIN);
+        });
+        assert_eq!(came_to.as_deref(), Some(what));
+    }
+}
+
+#[test]
+fn a_half_cast_is_the_card_in_hand() {
+    // (The other half costs 3.)
+    for (mana, what) in [(5.0, "same"), (3.0, "impossible")] {
+        let came_to = outcome(Did::Cast(YARD), |before, now| {
+            before.hand.push(GLASSWORKS);
+            now.noncreatures_cast = vec![YARD];
+            now.noncreatures[0] = vec![GLASSWORKS];
+            now.mana[0] = mana;
+            now.life[1] = 19.0;
+        });
+        assert_eq!(came_to.as_deref(), Some(what));
+    }
+}
+
+#[test]
+fn a_creature_equipped_with_a_sacrifice_for_mana_stays() {
+    let came_to = outcome(Did::Activated(EQUIPS), |before, now| {
+        before.creatures[0] = vec![BEARS];
+        before.noncreatures[0] = vec![RING];
+        now.creatures[0] = vec![BEARS];
+        now.noncreatures[0] = vec![RING];
+        now.abilities[0] = vec![EQUIPS];
+        now.mana[0] = 3.0;
+    });
+    assert_eq!(came_to.as_deref(), Some("same"));
+}
+
+#[test]
+fn a_card_drawn_and_gone_in_the_same_turn() {
+    // It was cycled for a land, which was played.
+    let came_to = outcome(Did::Activated(CYCLES), |_, now| {
+        now.drawn = vec![BRISTLEBACK];
+        now.hand = vec![SHOCK];
+        now.lands_played = vec![FOREST];
+        now.lands[0].push(FOREST);
+        now.abilities[0] = vec![CYCLES];
+        now.mana[0] = 2.0;
+    });
+    assert_eq!(came_to.as_deref(), Some("same"));
+}
+
+#[test]
+fn what_differs_beside_a_token_not_known_isnt_judged() {
+    for (life, known) in [(20.0, 1), (19.0, 0)] {
+        let mut before = turn(1);
+        before.creatures[1] = vec![TOKEN];
+        before.mana[0] = 1.0;
+        let mut now = before.clone();
+        (now.active, now.number, now.mana) = (0, 2, [0.0; 2]);
+        (now.drawn, now.hand) = (vec![FOREST], vec![FOREST]);
+        now.life[1] = life;
+        let found = play(&world(), vec![before, now]).outcomes.of;
+        let found = &found[&Did::Nothing];
+        assert_eq!((found.same, found.unknown), (known, 1 - known));
+        assert_eq!(found.differ(), 0);
+    }
+}
+
+#[test]
+fn what_an_activated_ability_comes_to() {
+    for (life, what) in [(19.0, "same"), (18.0, "life")] {
+        let came_to = outcome(Did::Activated(PINGS), |before, now| {
+            before.creatures[0] = vec![PINGER];
+            now.creatures[0] = vec![PINGER];
+            now.abilities[0] = vec![PINGS];
+            now.life[1] = life;
+        });
+        assert_eq!(came_to.as_deref(), Some(what));
+    }
+}
+
+#[test]
+fn what_an_outcome_leaves_open() {
+    // Whether the land came before the creature with landfall isn't told.
+    for (life, what) in [(20.0, "same"), (21.0, "same"), (22.0, "life")] {
+        let came_to = outcome(Did::Cast(OFFSHOOT), |before, now| {
+            before.hand.push(OFFSHOOT);
+            now.creatures_cast = vec![OFFSHOOT];
+            now.creatures[0] = vec![OFFSHOOT];
+            now.mana[0] = 1.0;
+            now.lands_played = vec![FOREST];
+            now.lands[0].push(FOREST);
+            now.hand.pop();
+            now.life[0] = life;
+        });
+        assert_eq!(came_to.as_deref(), Some(what));
+    }
+    // Nor whether what does something at combat was cast before it.
+    for (life, what) in [(20.0, "same"), (21.0, "same"), (22.0, "life")] {
+        let came_to = outcome(Did::Cast(MONOLITH), |before, now| {
+            before.hand.push(MONOLITH);
+            now.noncreatures_cast = vec![MONOLITH];
+            now.noncreatures[0] = vec![MONOLITH];
+            now.mana[0] = 4.0;
+            now.life = [life, 40.0 - life];
+        });
+        assert_eq!(came_to.as_deref(), Some(what));
+    }
+    // What was found in the library is taken to have been there.
+    for (found, what) in [(GOBLIN, "same"), (BEARS, "hands")] {
+        let came_to = outcome(Did::Cast(MATRON), |before, now| {
+            before.hand.push(MATRON);
+            now.creatures_cast = vec![MATRON];
+            now.creatures[0] = vec![MATRON];
+            now.mana[0] = 3.0;
+            now.hand.push(found);
+        });
+        assert_eq!(came_to.as_deref(), Some(what));
+    }
+    // A Treasure sacrificed for mana isn't listed.
+    let came_to = outcome(Did::Cast(BEARS), |before, now| {
+        before.noncreatures[0] = vec![TREASURE];
+        before.hand.push(BEARS);
+        now.noncreatures[0].clear();
+        now.creatures_cast = vec![BEARS];
+        now.creatures[0] = vec![BEARS];
+        now.mana[0] = 2.0;
+    });
+    assert_eq!(came_to.as_deref(), Some("same"));
+}
+
+#[test]
+fn what_isnt_quiet_isnt_asked() {
+    let nothing = |f: &dyn Fn(&mut HalfTurn)| outcome(Did::Nothing, |_, now| f(now));
+    assert_eq!(nothing(&|_| ()).as_deref(), Some("same"));
+    // (A mana ability, listed now and then, is nothing.)
+    let taps = |t: &mut HalfTurn| t.abilities[0] = vec![TAPS];
+    assert_eq!(nothing(&taps).as_deref(), Some("same"));
+    let fought = |t: &mut HalfTurn| t.attacked = vec![BEARS];
+    let acted = |t: &mut HalfTurn| t.mana[1] = 1.0;
+    let hidden = |t: &mut HalfTurn| t.creatures[1] = vec![board::FACE_DOWN];
+    let full = |t: &mut HalfTurn| t.hand = vec![SHOCK; 7];
+    let lands = |t: &mut HalfTurn| t.lands_played = vec![FOREST; 2];
+    let more: [&dyn Fn(&mut HalfTurn); 5] = [&fought, &acted, &hidden, &full, &lands];
+    for f in more {
+        assert_eq!(nothing(f), None);
+    }
 }

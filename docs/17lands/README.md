@@ -25,26 +25,36 @@ Scryfall's own map of Arena's ids comes first: `python3 -I scripts/arena_grp_map
 L=data/cache/17lands; M=data/cache/arena-grp-map.tsv
 # Arena's logs, with 17lands' lists as further maps (told from other maps by their headers):
 cargo run --release -p mtg-tools -- arena-replay <logs> --grp-map $M --grp-map $L/cards.csv --grp-map $L/abilities.csv --every-state
-# The replay data: all three checks, the whole report in a directory:
+# The replay data: all four checks, the whole report in a directory:
 cargo run --release -p mtg-tools -- lands17 $L/replay/*.csv.gz --report target/lands17
 # One check; one card with the half-turns kept (boards by name, no player):
 cargo run --release -p mtg-tools -- lands17 $L/replay/<file> --check triggers --card "Fear of Surveillance"
 ```
 
 `crates/mtg-tools/src/lands17/mod.rs` says what each check does, `--every N` reads one game of N, `--enough N` is for how many
-half-turns per file each card's triggers are played (10), `--min N` the fewest times something is seen before it is reported
-(3; with `--min 1` every amount paid is looked for, however rare).
+half-turns per file each card is played in for its triggers and outcomes (10), `--min N` the fewest times something is seen before it
+is reported (3; with `--min 1` every amount paid is looked for, however rare).
 
 **What to know about the replay data.** A half-turn is a summary: no order, targets, choices, counters, attachments or graveyards,
-and nothing of the permanents a player cast in the other player's turn but their mana. The mana is one sum, for whatever it was
-spent on (wards, doors, plotting, mana abilities that cost mana), and now and then it is missing or doubled. Tokens that died
-aren't listed. A player's own face-down permanents are listed as the cards they are. The lists of attackers and blockers sometimes
-hold one declaration several times. Files of games up to about the middle of 2024 leave out triggers that went on the stack
-together. About 2% of the games are there twice, once from each player's side. The report's sections 3 and 4 have the figures.
+and nothing of the permanents a player cast in the other player's turn but their mana. The report's sections 3 and 4 have the figures.
+
+- *Mana* is one sum, for whatever it was spent on (wards, doors, mana abilities that cost mana), and now and then it is missing or
+  doubled. What plotting a card cost is in it only about one time in five.
+- *Cards.* Halves and faces have ids of their own: a door of a Room is cast by the half's id and lies there by the whole card's. The
+  cards a player drew and searched for are named in the user's own turns only, and the opponent's hand is a number. A player's own
+  face-down permanents are listed as the cards they are. A land that an ability put onto the battlefield from the graveyard is among
+  the lands played.
+- *Abilities.* Mana abilities aren't listed, a loyalty ability is listed without its cost, and a trigger may be listed by its
+  keyword ("Impending 5—{1}{B}"). Files of games up to about the middle of 2024 leave out triggers that went on the stack together.
+- *Combat.* The lists of attackers and blockers sometimes hold one declaration several times. The combat damage a player has taken is
+  the life they lost in combat, net.
+- *What died*: tokens and Vehicles aren't listed, and what is destroyed as a spell ends the turn (Ultima) is still on the board at its
+  end.
+- About 2% of the games are there twice, once from each player's side.
 
 ## index.tsv
 
-Each disagreement that was looked into, so that nobody does it twice: `check` (costs, triggers, attacks, blocks, ids), `card`
+Each disagreement that was looked into, so that nobody does it twice: `check` (costs, triggers, attacks, blocks, outcomes, ids), `card`
 (as in Oracle), `what` was seen, `seen` (how often, of how many), `class` and `why`. A new run's report is compared with it by check
 and card.
 

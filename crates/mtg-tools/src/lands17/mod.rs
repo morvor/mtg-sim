@@ -1,8 +1,9 @@
 //! `lands17`: compares our engine with MTG Arena on 17lands' public replay data.
 //!
 //! ```text
-//! mtg-tools lands17 <replay_data csv.gz>... [--check costs|triggers|combat]... [--every N]
-//!     [--enough N] [--jobs N] [--min N] [--ids DIR] [--grp-map FILE]... [--card NAME] [--report DIR]
+//! mtg-tools lands17 <replay_data csv.gz>... [--check costs|triggers|combat|outcomes]...
+//!     [--every N] [--enough N] [--jobs N] [--min N] [--ids DIR] [--grp-map FILE]...
+//!     [--card NAME] [--report DIR]
 //! ```
 //!
 //! 17lands publishes, for millions of games recorded from Arena, what happened in each
@@ -18,6 +19,8 @@
 //! * **triggers** ([`triggers`]): what happened, played in our engine, against the abilities
 //!   listed.
 //! * **combat** ([`combat`]): attacks and blocks our engine would refuse.
+//! * **outcomes** ([`outcomes`]): what came of a half-turn in which little happened (life,
+//!   permanents, cards in hand), against all that can come of it in our engine.
 //!
 //! Each check also prints how much it couldn't judge, and why. `--min N` leaves out what was
 //! seen fewer times than N (3); `--min 1` also looks for every amount paid, however rare.
@@ -31,6 +34,7 @@ mod costs;
 pub mod csv;
 mod explore;
 pub mod ids;
+mod outcomes;
 mod report;
 mod rows;
 pub mod texts;
@@ -41,6 +45,7 @@ mod tests;
 
 use crate::arena::cards::CardMap;
 use board::{Card, World};
+use mtg_engine::card::{CardDef, Layout};
 use rows::{Columns, HalfTurn};
 use std::collections::BTreeMap;
 use std::io::BufReader;
@@ -164,6 +169,7 @@ pub struct Results {
     pub paid: costs::Paid,
     pub triggers: triggers::Triggers,
     pub combat: combat::Tallies,
+    pub outcomes: outcomes::Outcomes,
     /// Panics of a check, by message.
     pub panics: BTreeMap<String, usize>,
 }
@@ -182,6 +188,7 @@ impl Results {
         }
         self.triggers.merge(o.triggers);
         self.combat.merge(o.combat);
+        self.outcomes.merge(o.outcomes);
         for (m, n) in o.panics {
             *self.panics.entry(m).or_default() += n;
         }
@@ -195,9 +202,11 @@ pub struct Args {
     costs: bool,
     triggers: bool,
     combat: bool,
+    outcomes: bool,
     /// Read one game of so many.
     every: usize,
-    /// Half-turns played for each card with a triggered ability, in each file.
+    /// Half-turns played for each card in each file: with a triggered ability of it there
+    /// (triggers), or in which it was cast (outcomes).
     enough: usize,
     jobs: usize,
     /// The fewest times something has to be seen to be reported. (1: also every amount paid,
@@ -216,6 +225,7 @@ pub fn parse_args(args: &[String]) -> Option<Args> {
         costs: false,
         triggers: false,
         combat: false,
+        outcomes: false,
         every: 1,
         enough: 10,
         jobs: 3,
@@ -241,14 +251,21 @@ pub fn parse_args(args: &[String]) -> Option<Args> {
                 "costs" => out.costs = true,
                 "triggers" => out.triggers = true,
                 "combat" => out.combat = true,
+                "outcomes" => out.outcomes = true,
                 _ => return None,
             },
             a if a.starts_with("--") => return None,
             a => out.files.push(PathBuf::from(a)),
         }
     }
-    if !(out.costs || out.triggers || out.combat) {
-        (out.costs, out.triggers, out.combat) = (true, true, true);
+    let all = [
+        &mut out.costs,
+        &mut out.triggers,
+        &mut out.combat,
+        &mut out.outcomes,
+    ];
+    if all.iter().all(|x| !**x) {
+        all.into_iter().for_each(|x| *x = true);
     }
     if out.maps.is_empty() {
         let scryfall = PathBuf::from("data/cache/arena-grp-map.tsv");
@@ -265,12 +282,19 @@ fn face_down(s: &Spot, p: usize) -> bool {
 
 /// The graveyards after a half-turn, as far as the columns tell.
 fn bury(world: &World, yards: &mut [Vec<u32>; 2], t: &HalfTurn) {
+    // A token; an adventure, whose card is exiled (CR 716.3d); a prepared creature's spell,
+    // which is a copy (CR 723.3c).
+    let never = |id: u32| {
+        let c = world.card(id);
+        let apart = |d: &CardDef| matches!(d.layout, Layout::Adventure | Layout::Prepare);
+        c.token || c.face > 0 && c.def.as_ref().is_some_and(|d| apart(d))
+    };
     for (p, yard) in yards.iter_mut().enumerate() {
         let gone = (t.instants_cast[p].iter())
             .chain(&t.killed_combat[p])
             .chain(&t.killed_other[p])
             .chain(t.discarded.iter().filter(|_| p == t.active));
-        yard.extend(gone.copied().filter(|x| !world.card(*x).token));
+        yard.extend(gone.copied().filter(|x| !never(*x)));
     }
 }
 
@@ -309,6 +333,9 @@ pub fn check_game(world: &World, a: &Args, at: &str, g: &rows::Game, out: &mut R
             let over = i + 1 == g.turns.len() || now.life.iter().any(|n| *n <= 0.0);
             if a.triggers && !over {
                 triggers::check(world, &s, &mut out.triggers, a.enough);
+            }
+            if a.outcomes && !over {
+                outcomes::check(world, &s, &mut out.outcomes, a.enough);
             }
         }));
         if let Err(e) = part {
@@ -367,9 +394,9 @@ fn read_file(world: &World, a: &Args, path: &Path) -> Result<Results, String> {
 pub fn run(args: &[String]) {
     let Some(a) = parse_args(args) else {
         eprintln!(
-            "usage: mtg-tools lands17 <replay_data csv.gz>... [--check costs|triggers|combat]... \
-             [--every N] [--enough N] [--jobs N] [--min N] [--ids DIR] [--grp-map FILE]... \
-             [--card NAME] [--report DIR]"
+            "usage: mtg-tools lands17 <replay_data csv.gz>... \
+             [--check costs|triggers|combat|outcomes]... [--every N] [--enough N] [--jobs N] \
+             [--min N] [--ids DIR] [--grp-map FILE]... [--card NAME] [--report DIR]"
         );
         std::process::exit(2);
     };
