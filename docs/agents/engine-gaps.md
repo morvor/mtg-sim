@@ -3594,20 +3594,6 @@ These came up beside answers of Wizards' rules people (`docs/wizards-answers/ind
   the permanent, whichever of its abilities it was chosen for. The other restrictions that refer to a choice go by the choice for their own linked ability (`choices::bind_restriction`). It takes two of them and a copy effect to see it.
 - **Library of Leng** and the discards that a resolving spell or ability asks for as a cost: the user's decision of Dec 24 stands against T 3mdlcxfxcbk27, and the user has been asked ("Left by engine-fixes-dec23-6" above).
 
-## Left by xmage-tests-3, part 1 (Jan 1)
-
-- **A spell with {X} is never offered with an ability that depends on the mana value its X gives it** (M; 601.2b, 202.3e; `granted_casting_keyword` in `casting.rs`). Henzie "Toolbox" Torre: "Each creature spell you cast with mana value 4 or
-  greater has blitz." The player announces the alternative cost and then X in the same step, so Walking Ballista ({X}{X}) can be cast with blitz for X = 2 or more, and an X of 1 makes the casting illegal (as 601.3a-b let a player consider
-  the choices to come for prohibitions and flash). We look at the card with X as 0, so blitz isn't offered at all. The fix would offer it if some X makes the spell qualify, and keep X from being less. Plays it: XMage's
-  `HenzieToolboxTorreTest#test_XCost_DoubleX_LowManaValue_CantUseBlitz` (its other tests of X need the translator's `getPermanent`).
-
-## Left by xmage-tests-3, part 2 (Jan 1)
-
-- **Loops of mandatory actions that grow the game aren't recognized as a draw** (L; 104.4b, 733.4; deferred with the other loops: register `growing-loops-run-to-the-limit`, `endless-process-stops-at-a-limit`). Five of XMage's tests play one:
-  `GameIsADrawTest#GameDrawByInfiniteLoop`, and four of `TriggeredManaAbilityLoopRuleTest` with triggered mana abilities (Caged Sun as a land, with Toph, with Ashaya and March of the Machines, two of them, and one while a spell is being paid for, 605.4a). There the engine stops at its
-  limit, and the game goes on. A sixth is Grindstone with two Progenitus.
-- The spell with {X} of part 1, above, also stops `HenzieToolboxTorreTest#test_XCost`, `#test_XCost_DoubleX` and `#test_XCost_WithOtherMana`.
-
 ## Left by rulesguru-7, second half (Jan 1)
 
 - **The hidden-cards property leaves out the face-down components of a face-up merged permanent** (XS; older; `crates/mtg-api/src/hidden.rs`, `hidden_variant`).
@@ -3636,6 +3622,20 @@ These came up beside answers of Wizards' rules people (`docs/wizards-answers/ind
 - **A text change doesn't reach what was found out as a spell was cast** (XS; 612.2; `text_change.rs`). Whether "you controlled a Faerie as you cast this spell" (Faerie Fencing; a Mount, Steer Clear) and
   "the number of Mountains you control as you cast this spell" (Jaws of Stone) are found out as the spell is cast and kept. Should the word be changed while the spell is on the stack, the new one
   would have to be asked about that moment.
+
+## Left by xmage-tests-3, part 1 (Jan 1)
+
+- **A spell with {X} is never offered with an ability that depends on the mana value its X gives it** (M; 601.2b, 202.3e; `granted_casting_keyword` in `casting.rs`). Henzie "Toolbox" Torre: "Each creature spell you cast with mana value 4 or
+  greater has blitz." The player announces the alternative cost and then X in the same step, so Walking Ballista ({X}{X}) can be cast with blitz for X = 2 or more, and an X of 1 makes the casting illegal (as 601.3a-b let a player consider
+  the choices to come for prohibitions and flash). We look at the card with X as 0, so blitz isn't offered at all. The fix would offer it if some X makes the spell qualify, and keep X from being less. Plays it: XMage's
+  `HenzieToolboxTorreTest#test_XCost_DoubleX_LowManaValue_CantUseBlitz` (its other tests of X need the translator's `getPermanent`).
+
+## Left by xmage-tests-3, part 2 (Jan 1)
+
+- **Loops of mandatory actions that grow the game aren't recognized as a draw** (L; 104.4b, 733.4; deferred with the other loops: register `growing-loops-run-to-the-limit`, `endless-process-stops-at-a-limit`). Five of XMage's tests play one:
+  `GameIsADrawTest#GameDrawByInfiniteLoop`, and four of `TriggeredManaAbilityLoopRuleTest` with triggered mana abilities (Caged Sun as a land, with Toph, with Ashaya and March of the Machines, two of them, and one while a spell is being paid for, 605.4a). There the engine stops at its
+  limit, and the game goes on. A sixth is Grindstone with two Progenitus.
+- The spell with {X} of part 1, above, also stops `HenzieToolboxTorreTest#test_XCost`, `#test_XCost_DoubleX` and `#test_XCost_WithOtherMana`.
 
 ## Left by wizards-answers-2 (Jan 2)
 

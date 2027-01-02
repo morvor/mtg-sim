@@ -7486,7 +7486,7 @@ cards/single/ths/AshiokNightmareWeaverTest#testFirstAbility	pass
 cards/single/ths/AshiokNightmareWeaverTest#testSecondAbility	pass		
 cards/single/ths/GiftOfImmortalityTest#test_AuraLeavesAndReentersGraveyardBeforeEndStep_DoesNotReturn	pass		
 cards/single/ths/GiftOfImmortalityTest#test_BothCreatureAndAuraDestroyedSimultaneously_BothReturn	pass		
-cards/single/ths/GiftOfImmortalityTest#test_MeldedCreatureDies_BothHalvesReturnAndAuraAttachesToCreature	pass	tests/cr/r731_every_card_an_effect_finds.rs::an_aura_goes_back_to_the_card_of_a_melded_creature_it_can_enchant	an engine bug it found, fixed; open: an answer nobody asked for
+cards/single/ths/GiftOfImmortalityTest#test_MeldedCreatureDies_BothHalvesReturnAndAuraAttachesToCreature	pass	tests/cr/r731_every_card_an_effect_finds.rs::an_aura_goes_back_to_the_card_of_a_melded_creature_it_can_enchant	an engine bug it found, fixed
 cards/single/ths/GiftOfImmortalityTest#test_MutatedCreatureDies_BothCardsReturn	pass		
 cards/single/ths/GiftOfImmortalityTest#test_ReturnCreatureAndAuraOnDies	pass		
 cards/single/ths/GiftOfImmortalityTest#test_ReturnCreatureAndAuraTwice_Sacrifice	pass		
