@@ -5,7 +5,7 @@ use crate::common_k702_011_017::{assert_supported, custom_card};
 use crate::common_k702_052_066::run_effect;
 use crate::common_k702_140_152::*;
 use mtg_engine::ability::*;
-use mtg_engine::decision::{Action, Decision, SpecialAction};
+use mtg_engine::decision::{Action, Answer, Decision, SpecialAction};
 use mtg_engine::events::Event;
 use mtg_engine::facedown::REVEALED;
 use mtg_engine::keywords::KeywordKind;
@@ -191,6 +191,63 @@ fn an_effect_may_give_a_foretold_card_a_foretell_cost() {
     assert_eq!(pool(&t, P0), 0);
     t.resolve_all();
     assert!(t.on_battlefield(card));
+}
+
+#[test]
+fn a_foretell_cost_based_on_no_mana_cost_cant_be_paid() {
+    cr!("118.6", "702.143a", "702.143d");
+    ruling!(
+        "Ancestral Vision",
+        "that cost cannot be paid and the card cannot be cast this way"
+    );
+    // Dream Devourer: "Each nonland card in your hand without foretell has foretell. Its
+    // foretell cost is equal to its mana cost reduced by {2}." Ancestral Vision has no mana
+    // cost.
+    let mut t = TestGame::new(2);
+    t.battlefield(P0, "Dream Devourer");
+    let vision = t.hand(P0, "Ancestral Vision");
+    let giant = t.hand(P0, "Hill Giant");
+    let by_devourer = [vision, giant].map(|c| foretell(&mut t, P0, c));
+    // Ethereal Valkyrie: "It becomes foretold. Its foretell cost is its mana cost reduced by
+    // {2}."
+    let vision = t.hand(P0, "Ancestral Vision");
+    t.answer_choose(P0, &[Entity::Object(vision)]);
+    t.enter(P0, "Ethereal Valkyrie");
+    t.resolve_all();
+    let by_valkyrie = t.g.current(vision);
+    assert!(face_down_foretold(&t.g, Some(P0)).contains(&by_valkyrie));
+    t.advance_to(P1, Step::Upkeep);
+    t.advance_to(P0, Step::PrecombatMain);
+    add_mana(&mut t, P0, ManaType::R, 5);
+    let [vision, giant] = by_devourer;
+    assert!(castable(&mut t, P0, giant, FORETELL));
+    assert!(!castable(&mut t, P0, vision, FORETELL));
+    assert!(!castable(&mut t, P0, by_valkyrie, FORETELL));
+}
+
+#[test]
+fn a_plane_gives_a_foretell_cost_by_the_face_cast_later() {
+    cr!("113.6p", "702.143a", "712.8c");
+    ruling!(
+        "Singing Towers of Darillium",
+        "you can still cast them from exile on a later turn for the foretell costs they were given by Singing Towers of Darillium"
+    );
+    // The plane has Dream Devourer's ability. Jorn, God of Winter ({2}{G}) // Kaldring, the
+    // Rimestaff ({1}{U}{B}): {U}{B} for Kaldring.
+    let mut t = TestGame::new(2);
+    t.command(P0, "Singing Towers of Darillium");
+    let jorn = t.hand(P0, "Jorn, God of Winter");
+    t.g.recompute();
+    let jorn = foretell(&mut t, P0, jorn);
+    t.advance_to(P1, Step::Upkeep);
+    t.advance_to(P0, Step::PrecombatMain);
+    add_mana(&mut t, P0, ManaType::U, 1);
+    add_mana(&mut t, P0, ManaType::B, 1);
+    t.answer(P0, DecisionKind::Option, Answer::Index(1));
+    t.cast(P0, jorn).method(FORETELL).go();
+    assert_eq!(pool(&t, P0), 0);
+    t.resolve_all();
+    assert_eq!(t.named_on_battlefield("Kaldring, the Rimestaff").len(), 1);
 }
 
 #[test]

@@ -53,8 +53,7 @@ pub fn parse_condition_with(c: &str, b: &mut Builder) -> Option<Condition> {
         );
         (!d.contains(&needle)).then_some(r)
     };
-    let r = super::conditions_compare::lesser_than_triggering_spell(c, b)
-        .or_else(|| super::copy_spell_grammar_2::it_has_a_single_target(c, b))
+    let r = super::copy_spell_grammar_2::it_has_a_single_target(c, b)
         .or_else(|| super::copy_spell_grammar_2::could_target_condition(c, b))
         .or_else(|| super::trigger_modifiers_4::paid_to_activate(c, b))
         .or_else(|| super::combat_procedures::another_opponent_not_attacked(c, b))
@@ -581,7 +580,7 @@ fn player_verb(s: &str) -> bool {
 /// Whether "it" names the cards an ability's linked ability exiled ("Turn the exiled card
 /// face up. If it's a creature card, ..."): a group that usually holds one card, but may
 /// hold several (the exiling ability copied or triggered twice).
-fn linked_exile_group(sel: &Sel) -> bool {
+pub(super) fn linked_exile_group(sel: &Sel) -> bool {
     match sel {
         Sel::All(f) => super::statics::filter_mentions(
             f,
@@ -737,9 +736,9 @@ fn game_state(c: &str, b: &mut Builder) -> Option<Condition> {
             Condition::YourTurn,
             Condition::Phase(PhaseCond::MainPhase),
         ]),
-        "it's an opponent's turn" => {
-            Condition::PlayerMatches(PlayerRef::ActivePlayer, PlayerFilter::Opponent)
-        }
+        "it's a combat phase" => Condition::Phase(PhaseCond::Combat),
+        "it's a main phase" => Condition::Phase(PhaseCond::MainPhase),
+        "it's an opponent's turn" => Condition::opponents_turn(),
         "a graveyard has twenty or more cards in it" => Condition::PlayerMatches(
             PlayerRef::EachPlayer,
             PlayerFilter::GraveyardSize(Cmp::Ge, Box::new(Value::c(20))),

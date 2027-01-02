@@ -19,6 +19,8 @@ pub fn pregame(config: GameConfig, decks: Vec<Vec<Arc<CardDef>>>) -> TestGame {
     let script = Arc::new(Mutex::new(Script {
         queues: vec![VecDeque::new(); n],
         asked: vec![],
+        only: vec![],
+        marks: Default::default(),
     }));
     let agents: Vec<Box<dyn Agent>> = (0..n)
         .map(|i| {

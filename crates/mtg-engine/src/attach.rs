@@ -79,6 +79,8 @@ pub fn enchants_object(g: &Game, obj: ObjectId, to: ObjectId) -> bool {
             continue;
         };
         any = true;
+        // The keyword is consulted: it's exercised (see `structure`).
+        crate::structure::record(a, &o.chars.name, "keyword");
         ctx.link = a.link;
         let allowed = enchant_kw_player(k).is_none()
             && k.filter.as_ref().is_some_and(|f| g.matches(to, f, &ctx));
@@ -116,6 +118,18 @@ pub fn aura_target_spec(chars: &Characteristics) -> Option<TargetSpec> {
         None => Filter::and(vec![f, Filter::InZone(ZoneKind::Battlefield)]),
     };
     Some(TargetSpec::object(f, "object to enchant"))
+}
+
+/// The target of an Aura spell with the characteristics `chars` as it's cast (CR 601.2c):
+/// [`aura_target_spec`] without what its text forbids then ("You can't choose an untapped
+/// creature as this spell's target as you cast it.").
+pub(crate) fn aura_target_as_cast(chars: &Characteristics) -> Option<TargetSpec> {
+    let mut spec = aura_target_spec(chars)?;
+    let forbidden = crate::oracle::patterns::targets_grammar_2::cast_target_forbidden(chars);
+    if let (Some(no), TargetKind::Object(f)) = (forbidden, &mut spec.what) {
+        *f = Filter::and(vec![f.clone(), Filter::not(no)]);
+    }
+    Some(spec)
 }
 
 /// Whether `obj` could legally be attached to `to` right now (CR 301.5c, 303.4d, 701.3).
@@ -194,41 +208,63 @@ pub fn recipient_for_all(g: &Game, to: &Sel, objs: &[ObjectId], ctx: &Ctx) -> Se
     }
 }
 
-/// The one object or player `objs` become attached to when the recipient named by the
-/// effect is several objects ("create a token, then attach this Equipment to it" with the
-/// token created twice, as with Doubling Season): the effect's controller chooses one of
-/// those the objects can all be attached to (Field-Tested Frying Pan ruling: "one of them
-/// of your choice"). A single recipient (or none legal) is used as named, so an illegal
-/// one leaves the objects where they are (CR 701.3b).
-pub fn choose_recipient(
+/// What each of `objs` becomes attached to by an effect that names `named`. A single object or
+/// player is used as named: if it's an illegal one, the objects stay where they are (CR 701.3b).
+/// If the effect would attach an object to more than one ("create a token, then attach this
+/// Equipment to it" with the token created twice, as with Doubling Season), that object's
+/// controller, whoever controls the effect, chooses which one it becomes attached to
+/// (CR 301.5c, 301.6, 303.4d), among those it can be attached to. So several objects can each
+/// become attached to another one; players choose in APNAP order (CR 101.4).
+pub fn choose_recipients(
     g: &mut Game,
     named: Vec<Entity>,
     objs: &[ObjectId],
     ctx: &Ctx,
+) -> Vec<(ObjectId, Entity)> {
+    let first = match named.as_slice() {
+        [] => return Vec::new(),
+        [only] => return objs.iter().map(|o| (*o, *only)).collect(),
+        [first, ..] => *first,
+    };
+    let mut pairs = Vec::new();
+    for p in g.apnap() {
+        let theirs = |o: &ObjectId| g.is_live(*o) && g.obj(*o).controller == p;
+        for o in objs.iter().copied().filter(theirs).collect::<Vec<_>>() {
+            let legal: Vec<Entity> = named
+                .iter()
+                .copied()
+                .filter(|c| can_attach(g, o, *c))
+                .collect();
+            let prompt = match objs {
+                [_] => "Choose what to attach it to".to_string(),
+                _ => format!("Choose what to attach {} to", g.describe(o)),
+            };
+            let chosen = one_recipient(g, p, ctx.source, &prompt, legal);
+            pairs.push((o, chosen.unwrap_or(first)));
+        }
+    }
+    pairs
+}
+
+/// The one of `legal`, what an effect would attach an object to, that it's attached to: it can't
+/// be attached to more than one, and `p`, who controls it, chooses (CR 301.5c, 303.4d).
+fn one_recipient(
+    g: &mut Game,
+    p: PlayerId,
+    source: Option<ObjectId>,
+    prompt: &str,
+    legal: Vec<Entity>,
 ) -> Option<Entity> {
-    if named.len() <= 1 {
-        return named.into_iter().next();
-    }
-    let legal: Vec<Entity> = named
-        .iter()
-        .copied()
-        .filter(|c| objs.iter().all(|o| can_attach(g, *o, *c)))
-        .collect();
-    if legal.len() <= 1 {
-        return legal.into_iter().next().or(named.first().copied());
-    }
-    let chosen = g.ask_entities(
-        ctx.controller,
-        ctx.source,
-        "Choose what to attach it to",
-        legal.clone(),
-        1,
-        1,
-    );
-    chosen
-        .into_iter()
-        .find(|c| legal.contains(c))
-        .or(legal.first().copied())
+    let chosen = g.ask_entities(p, source, prompt, legal.clone(), 1, 1);
+    let mut chosen = chosen.into_iter().filter(|c| legal.contains(c));
+    chosen.next().or(legal.first().copied())
+}
+
+/// Those of `pairs` whose objects are still where they were: an object that has left the
+/// battlefield isn't attached, and nothing is attached to one (CR 400.7, 701.3b).
+pub fn present_pairs(g: &Game, pairs: &[(ObjectId, Entity)]) -> Vec<(ObjectId, Entity)> {
+    let here = |(o, to): &&(ObjectId, Entity)| g.is_live(*o) && g.present_entity(*to).is_some();
+    pairs.iter().filter(here).copied().collect()
 }
 
 /// Whether `obj` (an Aura card) could enchant `to` as `to` most recently existed, for an
@@ -297,9 +333,9 @@ fn can_attach_by(g: &Game, obj: ObjectId, to: Entity, as_creature: bool, aura_on
 /// its owner's graveyard by the next check for being attached to nothing (704.5m). The
 /// engine performs it as soon as anything looks: in a check of state-based actions, after
 /// its zone changes and after players leave (800.4a); after each instruction of a resolving
-/// spell or ability (`resolve.rs`, before state triggers are looked for); and, for an object
-/// moved otherwise (a cost, a spell's last instruction), as the settle loop starts, before
-/// state triggers are looked for, and as any check begins, before its state-based actions are
+/// spell or ability (`resolve.rs`), as any other action is complete ([`Game::momentary_state`])
+/// and as the settle loop starts, each time before state triggers are looked for; and as any
+/// check begins, before its state-based actions are
 /// found. A phased-out permanent keeps its attachment until it phases in, then unattached
 /// without having become so (CR 702.26i-j, `kw::phasing::phase_in`).
 /// Returns whether anything became unattached.
@@ -324,6 +360,23 @@ pub(crate) fn is_orphan(g: &Game, id: ObjectId) -> bool {
         Some(Entity::Object(h)) => !g.is_live(h),
         Some(Entity::Player(p)) => !g.player(p).in_game(),
         None => false,
+    }
+}
+
+/// Records that those of `ids` that are attached became so at the same moment
+/// ([`GameObject::attached_since`]): permanents that entered together, or that one effect
+/// attached. "Already attached to it" (CR 702.16p) counts them whichever is the older.
+pub(crate) fn attached_simultaneously(g: &mut Game, ids: &[ObjectId]) {
+    let attached: Vec<ObjectId> = ids
+        .iter()
+        .copied()
+        .filter(|id| g.obj(*id).zone == Zone::Battlefield && g.obj(*id).attached_to.is_some())
+        .collect();
+    let Some(first) = attached.iter().map(|id| g.obj(*id).attached_since).min() else {
+        return;
+    };
+    for id in attached {
+        g.objects[id.0 as usize].attached_since = first;
     }
 }
 
@@ -471,8 +524,8 @@ fn might_enter_as_aura(g: &Game, mv: &MoveEv) -> bool {
             .is_some_and(|s| g.obj(s).copiable.has_subtype("Aura"))
         // "It's an Aura enchantment with enchant creature you control ..." (Bronzehide
         // Lion): what an effect says it is as it enters.
-        || mv.etb.with_mods.as_ref().is_some_and(|(_, _, mods)| {
-            mods.iter().any(|m| match m {
+        || mv.etb.with_mods.as_ref().is_some_and(|said| {
+            said.mods.iter().any(|m| match m {
                 Modification::SetTypes { subtypes, .. }
                 | Modification::AddSubtypes(subtypes)
                 | Modification::SetSubtypes(subtypes) => {
@@ -500,14 +553,21 @@ fn aura_entry_hosts(g: &Game, id: ObjectId) -> Vec<Entity> {
         .collect()
 }
 
-/// Whether the card `id` could be put onto the battlefield under `controller`'s control
-/// by an effect that doesn't say what it's attached to. A card an effect says can't enter
-/// the battlefield (a land with Worms of the Earth, CR 101.2, 614.17d) can't, nor can an
-/// Aura with nothing it could legally enchant (CR 303.4g). A player can't choose an
-/// impossible option (CR 608.2d), so an effect offering a choice of cards to put onto
-/// the battlefield doesn't offer it ("you can't choose to put it onto the battlefield at
-/// all").
-pub(crate) fn could_enter_unspecified(g: &mut Game, id: ObjectId, controller: PlayerId) -> bool {
+/// Whether the card `id` could be put onto the battlefield as `to` says ([`can_go`]), as far as
+/// that's settled. A card an effect says can't enter the battlefield (a land with Worms of the
+/// Earth, CR 101.2, 614.17d) can't, nor can an Aura with nothing it could legally enchant (CR
+/// 303.4g) or that can't enchant what it would be attached to (CR 303.4i). A player can't choose an
+/// impossible option (CR 608.2d), so an effect offering a choice of cards to put onto the
+/// battlefield doesn't offer it ("you can't choose to put it onto the battlefield at all").
+///
+/// [`can_go`]: crate::one_move::can_go
+pub(crate) fn could_be_put(g: &mut Game, id: ObjectId, to: &Destination, ctx: &Ctx) -> bool {
+    let controller = match &to.controller {
+        Some(PlayerRef::OwnerOf(_)) => Some(g.obj(id).owner),
+        Some(p) => g.eval_player(p, ctx),
+        None => None,
+    };
+    let controller = controller.unwrap_or(ctx.controller);
     let mut mv = MoveEv {
         obj: id,
         to: Zone::Battlefield,
@@ -518,7 +578,26 @@ pub(crate) fn could_enter_unspecified(g: &mut Game, id: ObjectId, controller: Pl
         source: None,
     };
     mv.etb.controller = Some(controller);
-    !g.cant_enter(&mv) && !aura_cant_enter(g, &mv)
+    mv.etb.transformed = to.transformed;
+    mv.etb.face = to.flipped.then_some(crate::object::FaceState::Flipped);
+    mv.etb.face_down = to.face_down.then_some(KeywordKind::Morph);
+    mv.etb.with_mods = (!to.with_mods.is_empty()).then(|| crate::replacement::EntersAs {
+        source: ctx.source,
+        controller: ctx.controller,
+        mods: to.with_mods.clone(),
+        only_if: to.with_mods_if.clone(),
+    });
+    let hosts = match (&to.attached_to, crate::draw_rules::entry_hosts(g, to, ctx)) {
+        (None, _) => return crate::one_move::can_go(g, &mv),
+        (Some(_), None) => return true,
+        (Some(_), Some(hosts)) => hosts,
+    };
+    // (Attached to nothing, an Equipment enters all the same, and an Aura doesn't.)
+    mv.etb.attach_specified = true;
+    hosts.into_iter().map(Some).chain([None]).any(|host| {
+        mv.etb.attach_to = host;
+        crate::one_move::can_go(g, &mv)
+    })
 }
 
 /// Whether what would enter with `mv` is an Aura that has nothing it could legally enchant,
@@ -529,48 +608,42 @@ pub(crate) fn aura_cant_enter(g: &mut Game, mv: &MoveEv) -> bool {
     if !might_enter_as_aura(g, mv) {
         return false;
     }
-    let (id, target) = (mv.obj, mv.etb.attach_to);
+    let id = mv.obj;
+    let mut hosts = mv.etb.attach_options.clone();
+    if hosts.is_empty() {
+        hosts.extend(mv.etb.attach_to);
+    }
     g.with_hypothetical_entry(mv, |g| {
         let o = g.obj(id);
         o.chars.has_subtype("Aura")
             && o.is(CardType::Enchantment)
             && !o.is(CardType::Battle)
             && if specified {
-                !target.is_some_and(|t| can_enchant(g, id, t))
+                !hosts.iter().any(|t| can_enchant(g, id, *t))
             } else {
                 aura_entry_hosts(g, id).is_empty()
             }
     })
 }
 
-/// Whether an Aura put where `to` says must find something to enchant as it enters: not one
-/// the effect says is attached to something, nor one put onto the battlefield face down,
-/// which isn't an Aura as it enters (CR 708.2, 708.3; Tezzeret, Cruel Machinist).
-fn enters_unattached(to: &Destination) -> bool {
-    to.zone == ZoneKind::Battlefield && to.attached_to.is_none() && !to.face_down
-}
-
 /// Keeps among `cards`, offered for a choice of what to put where `to` says, only those
-/// that can be put there ([`could_enter_unspecified`]): not one an effect says can't enter
-/// (a land with Worms of the Earth), nor an Aura with nothing it could legally enchant when
-/// nothing says what it's attached to (CR 303.4g, 608.2d; Genesis Ultimatum's ruling: "If
-/// the Aura can't legally be attached to anything, you can't choose to put it onto the
-/// battlefield"; register `unenterable-aura-not-chosen`).
+/// that can be put there ([`could_be_put`]): not one an effect says can't enter (a land
+/// with Worms of the Earth), nor an Aura with nothing it could legally enchant when nothing
+/// says what it's attached to (CR 303.4g, 608.2d; Genesis Ultimatum's ruling: "If the Aura
+/// can't legally be attached to anything, you can't choose to put it onto the battlefield";
+/// register `unenterable-aura-not-chosen`), nor one that can't enchant what it would be
+/// attached to (Evershrike's ruling: "You can't put an Aura onto the battlefield this way
+/// unless that Aura can legally be attached to Evershrike"). One put onto the battlefield
+/// face down isn't an Aura as it enters (CR 708.2, 708.3; Tezzeret, Cruel Machinist).
 pub(crate) fn retain_enterable(
     g: &mut Game,
     cards: &mut Vec<ObjectId>,
     to: &Destination,
     ctx: &Ctx,
 ) {
-    if !enters_unattached(to) {
-        return;
+    if to.zone == ZoneKind::Battlefield {
+        cards.retain(|c| could_be_put(g, *c, to, ctx));
     }
-    let controller = to
-        .controller
-        .as_ref()
-        .and_then(|p| g.eval_player(p, ctx))
-        .unwrap_or(ctx.controller);
-    cards.retain(|c| could_enter_unspecified(g, *c, controller));
 }
 
 /// A choice of cards to put onto the battlefield ("each player may put a permanent card
@@ -579,7 +652,7 @@ pub(crate) fn retain_enterable(
 /// only those that can enter ([`retain_enterable`]), however many are chosen. Other
 /// selections are returned as they are.
 pub fn only_enterable(g: &mut Game, what: &Sel, to: &Destination, ctx: &Ctx) -> Sel {
-    if !enters_unattached(to) {
+    if to.zone != ZoneKind::Battlefield {
         return what.clone();
     }
     match what {
@@ -645,6 +718,10 @@ pub(crate) fn entry_attachment(g: &mut Game, mv: &mut MoveEv) -> bool {
         });
     }
     let id = mv.obj;
+    let options = std::mem::take(&mut mv.etb.attach_options);
+    if !options.is_empty() {
+        mv.etb.attach_to = entry_recipient(g, mv, options);
+    }
     let target = mv.etb.attach_to;
     let (kind, legal, candidates) = g.with_hypothetical_entry(mv, |g| {
         let o = g.obj(id);
@@ -706,6 +783,23 @@ pub(crate) fn entry_attachment(g: &mut Game, mv: &mut MoveEv) -> bool {
             true
         }
     }
+}
+
+/// Which of `named`, the several objects or players an effect puts a permanent onto the
+/// battlefield attached to, it enters attached to: one it can be attached to, which the player
+/// it enters under the control of chooses (CR 301.5c, 303.4d). ("Return that card to the
+/// battlefield ... Return the other cards exiled this way ... attached to that creature", of
+/// both cards of a melded permanent, CR 713.8c.) If it can't be attached to any of them, the
+/// first: an Aura then can't enter, and an Equipment enters unattached (CR 301.5e, 303.4i).
+fn entry_recipient(g: &mut Game, mv: &MoveEv, named: Vec<Entity>) -> Option<Entity> {
+    let id = mv.obj;
+    let legal: Vec<Entity> = g.with_hypothetical_entry(mv, |g| {
+        let can = |t: &Entity| can_enchant(g, id, *t);
+        named.iter().copied().filter(can).collect()
+    });
+    let controller = g.entering_controller(mv);
+    let prompt = "Choose what to attach it to";
+    one_recipient(g, controller, Some(id), prompt, legal).or(named.first().copied())
 }
 
 /// CR 303.4g, 303.4i: an Aura that can't enter the battlefield stays in its current zone,

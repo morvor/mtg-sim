@@ -138,6 +138,23 @@ impl Renderer<'_> {
     }
 }
 
+impl Renderer<'_> {
+    /// Whether what's chosen are cards in the hand an earlier instruction revealed or looked
+    /// at ("You choose a nonland card from it"), not in another player's.
+    pub(crate) fn in_revealed_hand(&self, chosen: &Sel) -> bool {
+        let (Sel::Choose { filter, .. }, Some(who)) = (chosen, &self.revealed_hand_of) else {
+            return false;
+        };
+        let rel = match who.as_str() {
+            "DefendingPlayer" => "Defending",
+            "ActivePlayer" => "Active",
+            who => who,
+        };
+        let f = format!("{filter:?}");
+        f.contains(&format!("OwnedBy({rel})")) || f.contains(&format!("OwnedByPlayer({who})"))
+    }
+}
+
 /// "a nonland card with mana value 3 or less" chosen from the hand just revealed or looked
 /// at: "from it" after the cards' qualities or right after the noun (cards print both:
 /// "a card from it with mana value 3 or greater", "a nonland card with mana value X or less

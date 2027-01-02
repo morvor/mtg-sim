@@ -31,6 +31,13 @@ impl Agent for Spy {
         }
         self.inner.decide(g, p, d)
     }
+
+    fn only_choice(&mut self, g: &Game, p: PlayerId, d: &Decision) {
+        if let Some(x) = (self.f)(g, d) {
+            self.log.lock().unwrap().push(x);
+        }
+        self.inner.only_choice(g, p, d);
+    }
 }
 
 /// Replaces `p`'s agent with a [`Spy`]; answers queued on the test game still apply.
@@ -836,7 +843,7 @@ fn backdraft_deals_half_the_damage_one_of_the_players_sorceries_dealt() {
     t.resolve_all();
     assert_eq!(t.life(P1), 16, "half of 5, rounded down");
     let players: Vec<Vec<Entity>> = t
-        .asked()
+        .offered()
         .into_iter()
         .filter_map(|(p, d)| match d {
             Decision::ChooseEntities { candidates, .. } if p == P0 => Some(candidates),

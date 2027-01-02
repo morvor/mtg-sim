@@ -4,10 +4,8 @@
 //!   and remove that many +1/+1 counters from it. When one or more counters are removed
 //!   from ~ this way, it deals that much damage to any target." (Magma Pummeler): a
 //!   reflexive triggered ability (CR 603.12) of the instruction that removed the counters;
-//!   it triggers if one or more were removed, and "that much" is the amount the
-//!   instruction removed counters for (the prevented damage: with fewer counters than
-//!   that, all of them are removed and "it will still deal that much damage", Magma
-//!   Pummeler's ruling).
+//!   it triggers if one or more were removed, and "that much" is the number removed, not
+//!   the damage prevented (register `that-much-damage-of-magma-pummeler-is-the-counters-removed`).
 //! * "At the beginning of the next end step, return each of them to the battlefield under
 //!   its owner's control. Each of them enters with an additional +1/+1 counter on it if
 //!   it's a creature and an additional loyalty counter on it if it's a planeswalker."
@@ -42,6 +40,10 @@ use crate::oracle::effects::{parse_effect_text, Builder};
 use crate::oracle::phrases::end;
 use crate::types::CounterKind;
 
+/// How many counters the instruction before "When one or more counters are removed from ~
+/// this way" removed.
+pub(crate) const REMOVED_THIS_WAY: Var = vars::USER + 14_541;
+
 /// Whether the last instruction of `e` removes counters from the source.
 fn removes_own_counters(e: &Effect) -> bool {
     match e {
@@ -71,9 +73,9 @@ fn when_counters_removed_this_way(l: &str, prev: &mut Effect, b: &mut Builder) -
     if !kind_ok || !removes_own_counters(prev) {
         return false;
     }
-    // In a replacement's instructions "that much" has already been read as X, the
-    // amount of the event (`replacement_grammar::instructions`); the amount the counters
-    // were removed for is that X too.
+    // In a replacement's instructions "that much" has already been read as X, for the amount
+    // of the event it replaces (`replacement_grammar::instructions`). Here it's the amount of
+    // this sentence's own event, the number of counters removed.
     let effect = effect
         .replace("that much damage", "x damage")
         .replace("that many", "x");
@@ -82,17 +84,19 @@ fn when_counters_removed_this_way(l: &str, prev: &mut Effect, b: &mut Builder) -
     sub.it = Sel::This;
     sub.it_player = b.it_player.clone();
     let body = super::value_grammar::with_x_defined(true, || parse_effect_text(&effect, &mut sub));
-    let Some(body) = body else {
-        return false;
-    };
-    let Some(amount) = prev_amount(prev) else {
+    let Some(body) =
+        body.and_then(|e| super::r107_numbers::substitute_x(&e, &Value::Var(REMOVED_THIS_WAY)))
+    else {
         return false;
     };
     // Whether the instruction removed any (its result, CR 608.2c).
     let reflexive = Effect::If {
         cond: Condition::Compare(Value::Prev, Cmp::Ge, Value::c(1)),
         then: Box::new(Effect::seq(vec![
-            Effect::SetX { value: amount },
+            Effect::StoreValue {
+                var: REMOVED_THIS_WAY,
+                value: Value::Prev,
+            },
             Effect::Reflexive {
                 body: Box::new(Body {
                     targets: sub.targets,
@@ -116,15 +120,6 @@ fn prev_kind(e: &Effect) -> Option<Option<CounterKind>> {
     }
 }
 
-/// The amount the last instruction of `e` removes counters for ("remove that many").
-fn prev_amount(e: &Effect) -> Option<Value> {
-    match e {
-        Effect::Seq(v) => v.last().and_then(prev_amount),
-        Effect::RemoveCounters { n, .. } => Some(n.clone()),
-        _ => None,
-    }
-}
-
 /// Adds `e` after the instructions of `prev`.
 fn append(prev: &mut Effect, e: Effect) {
     let old = std::mem::take(prev);
@@ -133,11 +128,21 @@ fn append(prev: &mut Effect, e: Effect) {
 
 inventory::submit! { FollowupPattern { name: "results 5: when one or more counters are removed from ~ this way", priority: 0, apply: when_counters_removed_this_way } }
 
-/// One "an additional [kind] counter on it if it's a [type]" part.
-fn conditional_counter(s: &str) -> Option<(CounterKind, Value, Filter)> {
-    let r = s.trim().strip_prefix("an additional ")?;
+/// One "an additional [kind] counter on it if it's a [type]" part, or "X additional [kind]
+/// counters on it if it's a [type]" where the sentence defines X as `x`.
+fn conditional_counter(s: &str, x: Option<&Value>) -> Option<(CounterKind, Value, Filter)> {
+    let (n, r, noun) = match (s.trim().strip_prefix("an additional "), x) {
+        (Some(r), None) => (Value::c(1), r, "counter"),
+        (None, Some(x)) => (
+            x.clone(),
+            s.trim().strip_prefix("x additional ")?,
+            "counters",
+        ),
+        _ => return None,
+    };
     let (kind, r) = crate::oracle::costs::counter_kind(r)?;
-    let r = r.trim_start().strip_prefix("counter on it if it's ")?;
+    let r = r.trim_start().strip_prefix(noun)?;
+    let r = r.strip_prefix(" on it if it's ")?;
     let r = r.strip_prefix("a ").or_else(|| r.strip_prefix("an "))?;
     let (f, false, tail) = crate::oracle::phrases::parse_object_phrase(r)? else {
         return None;
@@ -145,15 +150,21 @@ fn conditional_counter(s: &str) -> Option<(CounterKind, Value, Filter)> {
     if !end(tail).is_empty() {
         return None;
     }
-    Some((kind, Value::c(1), f))
+    Some((kind, n, f))
 }
 
-/// The last move onto the battlefield of `e`, through sequences and the body of a delayed
-/// triggered ability that `e` ends with.
+/// The last move onto the battlefield of `e`, through sequences, an optional instruction and
+/// the body of a delayed triggered ability that `e` ends with.
 fn last_battlefield_move(e: &mut Effect) -> Option<&mut Effect> {
     match e {
         Effect::Move { to, .. } if to.zone == ZoneKind::Battlefield => Some(e),
-        Effect::Seq(v) => v.last_mut().and_then(last_battlefield_move),
+        // (What records the move's result follows it.)
+        Effect::Seq(v) => v
+            .iter_mut()
+            .rev()
+            .find(|e| !matches!(e, Effect::Store { .. }))
+            .and_then(last_battlefield_move),
+        Effect::May { effect, .. } => last_battlefield_move(effect),
         Effect::DelayedTrigger { body, .. } => last_battlefield_move(&mut body.effect),
         _ => None,
     }
@@ -161,8 +172,14 @@ fn last_battlefield_move(e: &mut Effect) -> Option<&mut Effect> {
 
 /// "Each of them enters with an additional +1/+1 counter on it if it's a creature and an
 /// additional loyalty counter on it if it's a planeswalker." after a move onto the
-/// battlefield.
-fn each_enters_with_if(l: &str, prev: &mut Effect, _b: &mut Builder) -> bool {
+/// battlefield. "It enters with X additional +1/+1 counters on it if it's a creature and X
+/// additional charge counters on it if it's a Spacecraft, where X is [value]." (Chief
+/// Montgomery Scott) after "you may put a [card] from your hand onto the battlefield". Each
+/// part is a self-replacement effect of the move (CR 614.15) with its own condition, judged on
+/// the permanent as it would exist on the battlefield (register
+/// `conditional-entry-of-an-instruction-judged-after-copy-effects`) without the counters it
+/// enters with (register `entering-counters-dont-count-as-it-enters`).
+fn each_enters_with_if(l: &str, prev: &mut Effect, b: &mut Builder) -> bool {
     let l = end(l);
     let Some(r) = ["each of them enters with ", "it enters with "]
         .iter()
@@ -170,9 +187,28 @@ fn each_enters_with_if(l: &str, prev: &mut Effect, _b: &mut Builder) -> bool {
     else {
         return false;
     };
+    let (r, x) = match r.split_once(", where x is ") {
+        Some((r, x)) => {
+            // (A value of the permanent itself, "where X is its power", would be asked for
+            // before "it" is that permanent.)
+            if x.split_whitespace()
+                .any(|w| matches!(w, "it" | "its" | "it's" | "that" | "those" | "their"))
+            {
+                return false;
+            }
+            let targets = b.targets.len();
+            match crate::oracle::statics::parse_value_phrase(x, b) {
+                Some((v, rest)) if end(&rest).is_empty() && b.targets.len() == targets => {
+                    (r, Some(v))
+                }
+                _ => return false,
+            }
+        }
+        None => (r, None),
+    };
     let mut parts = Vec::new();
     for part in r.split(" and ") {
-        match conditional_counter(part) {
+        match conditional_counter(part, x.as_ref()) {
             Some(x) => parts.push(x),
             None => return false,
         }
@@ -180,29 +216,19 @@ fn each_enters_with_if(l: &str, prev: &mut Effect, _b: &mut Builder) -> bool {
     let Some(mv) = last_battlefield_move(prev) else {
         return false;
     };
-    let Effect::Move { what, .. } = &*mv else {
-        return false;
-    };
-    let moved = what.clone();
-    let mut steps: Vec<Effect> = parts
-        .into_iter()
-        .map(|(kind, n, f)| Effect::AddReplacement {
-            def: ReplacementDef {
-                event: ReplacementEvent::EntersBattlefield(Filter::and(vec![
-                    Filter::In(Box::new(moved.clone())),
-                    f,
-                ])),
+    let mut e = std::mem::take(mv);
+    for (kind, n, f) in parts.into_iter().rev() {
+        e = Effect::SelfReplace {
+            replacement: ReplacementDef {
+                event: ReplacementEvent::EntersBattlefield(f),
                 action: ReplacementAction::EnterWithCounters(kind, n),
-                self_replacement: false,
+                self_replacement: true,
                 optional: false,
             },
-            duration: Duration::EndOfTurn,
-            uses: None,
-        })
-        .collect();
-    let old = std::mem::take(mv);
-    steps.push(old);
-    *mv = Effect::seq(steps);
+            effect: Box::new(e),
+        };
+    }
+    *mv = e;
     true
 }
 

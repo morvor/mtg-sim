@@ -106,7 +106,7 @@ fn each_player_chooses_in_turn_order_then_all_are_sacrificed_at_once() {
     // On P1's turn, P1 chooses first (and P0, who cast the spell, chooses second).
     let (t, ..) = each_player_sacrifices("Tergrid's Shadow", P1, 2, 2, &[0, 1]);
     let from = t
-        .asked()
+        .offered()
         .iter()
         .position(|(_, d)| matches!(d, Decision::ChooseEntities { .. }))
         .unwrap();
@@ -306,7 +306,8 @@ fn rankles_prank_chooses_in_order_and_acts_at_once() {
     t.cast(P0, card).modes(&[0]).go();
     let from = t.asked().len();
     t.resolve_all();
-    let choosers: Vec<PlayerId> = t.asked()[from..]
+    let choosers: Vec<PlayerId> = t
+        .offered_since(from)
         .iter()
         .filter(|(_, d)| matches!(d, Decision::ChooseEntities { .. }))
         .map(|(p, _)| *p)

@@ -121,12 +121,12 @@ fn vraska_the_silencer_returns_the_card_as_a_treasure() {
     cr!("614.1c", "205.1a", "111.10a");
     ruling!(
         "Vraska, the Silencer",
-        "It will retain its supertypes as well as its abilities"
+        "The returned card will lose any other subtypes and card types and will be only a Treasure artifact. It will retain its supertypes as well as its abilities."
     );
     assert_supported(&["Vraska, the Silencer"]);
     let mut t = TestGame::new(2);
     t.battlefield(P0, "Vraska, the Silencer");
-    t.lands(P0, "Swamp", 1);
+    t.lands(P0, "Swamp", 2);
     let theirs = t.battlefield(P1, "Mulldrifter");
     t.answer(
         P0,
@@ -152,6 +152,19 @@ fn vraska_the_silencer_returns_the_card_as_a_treasure() {
         .filter(|a| matches!(&a.kind, AbilityKind::Activated(x) if x.is_mana_ability))
         .count();
     assert_eq!(mana, 1);
+    // An artifact's other subtypes go too: Red Herring is an Artifact Creature — Clue Fish.
+    let clue = t.battlefield(P1, "Red Herring");
+    t.answer(
+        P0,
+        DecisionKind::YesNo,
+        mtg_engine::decision::Answer::Bool(true),
+    );
+    t.g.destroy_all(vec![clue], None, false);
+    t.settle();
+    t.resolve_all();
+    let tr = t.named_on_battlefield("Red Herring")[0];
+    let has = |s: &str| t.obj_now(tr).chars.has_subtype(s);
+    assert!(has("Treasure") && !has("Fish") && !has("Clue"));
 }
 
 #[test]

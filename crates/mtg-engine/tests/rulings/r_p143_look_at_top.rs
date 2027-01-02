@@ -8,6 +8,7 @@ use crate::r_p116_common::{enter_together, play_forests};
 use crate::r_p117_common::grow_then_exile;
 use crate::r_p121_common::damage;
 use crate::r_p143_common::*;
+use crate::r_p181_common::revealed;
 use crate::r_s02_common::{create_token, destroy};
 use mtg_engine::decision::{Answer, Decision};
 use mtg_engine::mana::ManaType;
@@ -444,6 +445,48 @@ fn loot_and_x_costs_and_extra_land_plays() {
         t.hand(P0, "Forest");
     }
     assert_eq!(play_forests(&mut t, P0, 4), 3);
+}
+
+#[test]
+fn loot_puts_only_the_card_revealed_onto_the_battlefield() {
+    cr!("608.2c", "608.2d", "701.20a");
+    let top = [
+        "Grizzly Bears",
+        "Llanowar Elves",
+        "Hill Giant",
+        "Shock",
+        "Forest",
+        "Ornithopter",
+        "Serra Angel",
+    ];
+    for chosen in [Some(1), None] {
+        let mut t = TestGame::new(2);
+        let l = t.battlefield(P0, "Loot, Exuberant Explorer");
+        t.lands(P0, "Forest", 2);
+        let lib = set_library(&mut t, P0, &top);
+        mana(&mut t, P0, ManaType::C, 4);
+        mana(&mut t, P0, ManaType::G, 2);
+        let (from, there) = (n_asked(&t), t.g.battlefield.len());
+        let card: Vec<Entity> = chosen.iter().map(|i: &usize| obj(lib[*i])).collect();
+        t.answer_choose(P0, &card);
+        act(&mut t, P0, l, "Look at the top six", &[]).unwrap();
+        t.resolve_all();
+        // Of the six, up to one of the creature cards with mana value 2 or less.
+        let (min, max, offered) = entity_choices(&t, P0, from).remove(0);
+        assert_eq!((min, max), (0, 1));
+        assert_eq!(offered.len(), 3);
+        assert!([0, 1, 5].iter().all(|i| offered.contains(&obj(lib[*i]))));
+        let those: Vec<Entity> = revealed(&t).into_iter().map(obj).collect();
+        assert_eq!(those, card);
+        // Nothing else enters; the others are under what was the seventh card.
+        assert_eq!(t.g.battlefield.len(), there + card.len());
+        for (i, c) in lib.iter().enumerate() {
+            assert_eq!(t.on_battlefield(*c), chosen == Some(i), "{}", top[i]);
+        }
+        let left = library_top_first(&t, P0);
+        assert_eq!(left.len(), lib.len() - card.len());
+        assert_eq!(left[0], t.g.current(lib[6]));
+    }
 }
 
 #[test]

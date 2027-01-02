@@ -5,47 +5,62 @@
 use super::*;
 
 impl Renderer<'_> {
-    /// `[AddReplacement(enter with counters, those objects of a type)..., Move]`: the move,
-    /// then the counters each of them enters with.
-    pub(crate) fn enters_with_if(&mut self, v: &[Effect]) -> Option<(String, usize)> {
-        let mut parts = Vec::new();
-        let mut moved: Option<&Sel> = None;
-        for (i, e) in v.iter().enumerate() {
-            match e {
-                Effect::AddReplacement {
-                    def:
-                        ReplacementDef {
-                            event: ReplacementEvent::EntersBattlefield(Filter::And(fs)),
-                            action: ReplacementAction::EnterWithCounters(kind, Value::Const(1)),
-                            self_replacement: false,
-                            optional: false,
-                        },
-                    duration: Duration::EndOfTurn,
-                    uses: None,
-                } if fs.len() == 2 => {
-                    let Filter::In(sel) = &fs[0] else {
-                        return None;
-                    };
-                    if moved.is_some_and(|m| format!("{m:?}") != format!("{sel:?}")) {
-                        return None;
-                    }
-                    moved = Some(sel);
-                    let n = self.noun_det(&fs[1], nouns::Det::A);
-                    parts.push(format!("an additional {kind} counter on it if it's {n}"));
-                }
-                Effect::Move { what, to }
-                    if !parts.is_empty()
-                        && to.zone == ZoneKind::Battlefield
-                        && moved.is_some_and(|m| format!("{m:?}") == format!("{what:?}")) =>
-                {
-                    let m = self.effect(e);
-                    let s = format!("{m}. Each of them enters with {}", parts.join(" and "));
-                    return Some((s, i + 1));
-                }
-                _ => return None,
-            }
+    /// Several self-replacement effects of one move onto the battlefield (CR 614.15), each
+    /// giving counters to what enters as a permanent of a type: the move, then "It enters with
+    /// X additional +1/+1 counters on it if it's a creature and X additional charge counters
+    /// on it if it's a Spacecraft, where X is [value]" (Chief Montgomery Scott).
+    pub(crate) fn enters_with_by_type(&mut self, e: &Effect) -> Option<String> {
+        let mut parts: Vec<(&Filter, &CounterKind, &Value)> = Vec::new();
+        let mut inner = e;
+        while let Effect::SelfReplace {
+            replacement:
+                ReplacementDef {
+                    event: ReplacementEvent::EntersBattlefield(f),
+                    action: ReplacementAction::EnterWithCounters(kind, n),
+                    self_replacement: true,
+                    optional: false,
+                },
+            effect,
+        } = inner
+        {
+            parts.push((f, kind, n));
+            inner = effect;
         }
-        None
+        let one = matches!(parts.first()?.2, Value::Const(1));
+        let same = |n: &Value| format!("{n:?}") == format!("{:?}", parts[0].2);
+        if parts.len() < 2
+            || !parts.iter().all(|p| same(p.2))
+            || !matches!(inner, Effect::Move { to, .. } if to.zone == ZoneKind::Battlefield)
+        {
+            return None;
+        }
+        let it = match inner {
+            Effect::Move {
+                what:
+                    Sel::Choose {
+                        count: Value::Const(1),
+                        ..
+                    },
+                ..
+            } => "It enters",
+            _ => "Each of them enters",
+        };
+        let moved = self.effect(inner);
+        let mut each = Vec::new();
+        for (f, kind, _) in &parts {
+            let ty = self.noun_det(f, nouns::Det::A);
+            let kind = counter_name(kind);
+            each.push(match one {
+                true => format!("an additional {kind} on it if it's {ty}"),
+                false => format!("X additional {} on it if it's {ty}", plural(&kind)),
+            });
+        }
+        let x = match one {
+            true => String::new(),
+            false => format!(", where X is {}", self.value(parts[0].2)),
+        };
+        let each = each.join(" and ");
+        Some(format!("{moved}. {it} with {each}{x}"))
     }
 }
 

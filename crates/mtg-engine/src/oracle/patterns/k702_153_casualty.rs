@@ -40,7 +40,7 @@ fn spells_you_cast_have_casualty(
         if !end(tail).is_empty() {
             return None;
         }
-        alts.push(f);
+        alts.push(crate::oracle::phrases::without_probe_card(f));
     }
     let quality = if alts.len() == 1 {
         alts.pop()?

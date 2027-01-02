@@ -31,6 +31,8 @@ fn scripted(n: usize) -> (Arc<Mutex<Script>>, Vec<Box<dyn Agent>>) {
     let script = Arc::new(Mutex::new(Script {
         queues: vec![VecDeque::new(); n],
         asked: vec![],
+        only: vec![],
+        marks: Default::default(),
     }));
     let agents = (0..n)
         .map(|i| {

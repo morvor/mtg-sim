@@ -17,7 +17,8 @@ fn obj(id: ObjectId) -> Entity {
 
 /// The candidates of every target or entity choice asked of P0 since `from`, merged.
 fn offered(t: &TestGame, from: usize) -> Vec<Entity> {
-    let mut v: Vec<Entity> = t.asked()[from..]
+    let mut v: Vec<Entity> = t
+        .offered_since(from)
         .iter()
         .flat_map(|(p, d)| match d {
             Decision::ChooseTargets { candidates, .. } if *p == P0 => candidates.clone(),
@@ -218,26 +219,34 @@ fn dune_drifter_not_cast_x_is_zero() {
 #[test]
 fn turntimber_symbiosis_uses_the_mana_value_in_the_library() {
     cr!("614.12", "202.3");
+    interp!("conditional-entry-of-an-instruction-judged-after-copy-effects");
     ruling!(
         "Turntimber Symbiosis // Turntimber, Serpentine Wood",
         "Use the mana value of the creature card as it exists in your library to determine whether it receives +1/+1 counters, ignoring any replacement effects (such as that of Glasspool Mimic) that will change its mana value once it's on the battlefield."
     );
     supported("Turntimber Symbiosis // Turntimber, Serpentine Wood");
-    let mut t = TestGame::new(2);
-    let djinn = t.battlefield(P0, "Air Elemental");
-    let mimic = t.library_top(P0, "Glasspool Mimic");
-    let spell = t.hand(P0, "Turntimber Symbiosis // Turntimber, Serpentine Wood");
-    t.lands(P0, "Forest", 7);
-    t.answer_choose(P0, &[obj(mimic)]);
-    t.answer_yes(P0, true);
-    t.answer_choose(P0, &[obj(djinn)]);
-    t.cast(P0, spell).go();
-    t.resolve_all();
-    let copies = t.named_on_battlefield("Air Elemental");
-    assert_eq!(copies.len(), 2, "{}", t.dump_log());
-    let copy = *copies.iter().find(|c| **c != djinn).unwrap();
-    assert_eq!(t.counters(copy, counters::PLUS1), 3);
-    assert_eq!(t.pt(copy), (7, 7));
+    // Glasspool Mimic ({2}{U}) as an Air Elemental ({3}{U}{U}), and Clone ({3}{U}) as a
+    // Grizzly Bears ({1}{G}).
+    for (card, copied, n, pt) in [
+        ("Glasspool Mimic", "Air Elemental", 3, (7, 7)),
+        ("Clone", "Grizzly Bears", 0, (2, 2)),
+    ] {
+        let mut t = TestGame::new(2);
+        let original = t.battlefield(P0, copied);
+        let mimic = t.library_top(P0, card);
+        let spell = t.hand(P0, "Turntimber Symbiosis // Turntimber, Serpentine Wood");
+        t.lands(P0, "Forest", 7);
+        t.answer_choose(P0, &[obj(mimic)]);
+        t.answer_yes(P0, true);
+        t.answer_choose(P0, &[obj(original)]);
+        t.cast(P0, spell).go();
+        t.resolve_all();
+        let copies = t.named_on_battlefield(copied);
+        assert_eq!(copies.len(), 2, "{}", t.dump_log());
+        let copy = *copies.iter().find(|c| **c != original).unwrap();
+        assert_eq!(t.counters(copy, counters::PLUS1), n, "{card}");
+        assert_eq!(t.pt(copy), pt);
+    }
 }
 
 #[test]

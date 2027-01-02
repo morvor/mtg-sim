@@ -184,6 +184,31 @@ fn drain_life_gains_no_more_than_the_creature_s_toughness() {
 }
 
 #[test]
+fn drain_life_sees_the_toughness_the_creature_has_after_the_damage() {
+    cr!("608.2c", "608.2h", "615.5");
+    ruling!(
+        "Test of Faith",
+        "3 damage is prevented and three +1/+1 counters are put on the creature."
+    );
+    // Only a player's life total and a planeswalker's loyalty are said to be the ones from
+    // before the damage. Drain Life with X = 8 at a Grizzly Bears under Test of Faith: 5
+    // damage to what is a 5/5 by the time P0 gains life.
+    let mut t = TestGame::new(2);
+    t.lands(P0, "Swamp", 10);
+    let bears = t.battlefield(P1, "Grizzly Bears");
+    let faith = t.hand(P1, "Test of Faith");
+    t.lands(P1, "Plains", 2);
+    t.g.turn.priority = Some(P1);
+    t.cast(P1, faith).target(bears).go();
+    t.resolve();
+    let drain = t.hand(P0, "Drain Life");
+    t.cast(P0, drain).target(bears).x(8).go();
+    t.resolve();
+    assert_eq!(t.life(P0), 25);
+    assert!(t.in_graveyard(P1, "Grizzly Bears"));
+}
+
+#[test]
 fn soul_burn_gains_life_for_each_black_mana_spent_on_x() {
     cr!("107.3a", "601.2h");
     ruling!(

@@ -15,7 +15,7 @@ use mtg_engine::*;
 
 /// The decisions asked since `from`, without priority.
 fn decisions_since(t: &TestGame, from: usize) -> Vec<(PlayerId, Decision)> {
-    t.asked()[from..]
+    t.offered_since(from)
         .iter()
         .filter(|(_, d)| !matches!(d, Decision::Priority { .. }))
         .cloned()

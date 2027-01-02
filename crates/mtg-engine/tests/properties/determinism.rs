@@ -22,6 +22,20 @@ fn the_same_multiplayer_game_twice_is_the_same_game() {
     check(3);
 }
 
+/// The options of a decision are listed in the order of the keyword registry (Plot, then
+/// Suspend), which every build has to agree on. It was the order the linker placed the
+/// registrations in, so a seed's game changed with the build (`--random-decks --seed 4242`,
+/// game 40, whose first turn offers to suspend one card and to plot another).
+#[test]
+fn keywords_are_registered_in_an_order_every_build_has() {
+    let registry = mtg_engine::kw::registry();
+    let paths: Vec<&str> = registry.iter().map(|r| r.type_path()).collect();
+    assert!(paths.contains(&"mtg_engine::kw::suspend::Suspend"));
+    for pair in paths.windows(2) {
+        assert!(pair[0] < pair[1], "{pair:?}");
+    }
+}
+
 /// Ability ids come from a counter shared by the whole process, so an ability created during
 /// a game (the Ring's emblem, created as the Ring first tempts a player) has another id each
 /// time the game is played. The whole game's text renames them wherever the game keeps them.

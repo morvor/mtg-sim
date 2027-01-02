@@ -53,8 +53,10 @@ and the objects it applied to.
 default the owner; ignored off the battlefield and stack), `zone` (`battlefield`, `stack`,
 `graveyard`, `hand`, `library`, `exile`, `command`; default battlefield), `timestamp`
 (CR 613.7d–g: give the latest of entering the zone, becoming attached, turning face up/down,
-transforming), `token`, `printed` (a `Characteristics`: the card's printed values, or the
-values the creating effect defined for a token or card copy, 613.1), `counters`
+transforming; becoming a copy or gaining an ability isn't one, reading 6), `token`, `printed`
+(a `Characteristics`: the card's printed values, or the values the creating effect defined
+for a token or card copy, 613.1; what the object has from a later copy effect goes in
+`effects`, as its abilities' timestamps depend on that effect's, 613.7a), `counters`
 (`{kind, count, timestamp?}`; `+1/+1`-style kinds modify P/T in 7c, keyword kinds and their
 variants (`"flying"`, `"hexproof from black"`, `"trample over planeswalkers"`; ignoring case)
 grant the ability in layer 6, `loyalty`/`defense`/`hone` as in 122.1), `attached_to`, `face_down` (+
@@ -87,7 +89,8 @@ affects just its source, has no condition and wasn't granted by an effect, 604.3
 battlefield, or every zone for a CDA), `mods`.
 
 **`ContinuousEffect`** (top-level `effects`, typically from resolved spells/abilities):
-`id`, optional `source`, `controller`, `timestamp` (613.7b), informational `duration`, `kind`
+`id`, optional `source`, `controller`, `timestamp` (613.7b; for kind `static`, the one 613.7a
+gives), informational `duration`, `kind`
 (`resolved` — default — or `static` with an optional `source_ability` name it depends on),
 `cda`, `affects`, `mods`. Every listed effect is active; the caller drops expired ones.
 
@@ -416,7 +419,7 @@ creature with no abilities (1/1 from Humility, +1/+1 counter, Giant Growth); the
    layer 4.) "Even if its condition stops holding" goes beyond 613.6's words ("even if the
    ability generating the effect is removed"): debatable, rarely reachable. The engine takes
    the same reading (register `started-effect-continues-after-its-condition-stops`,
-   provisional; nversion-layers-2).
+   decided; nversion-layers-2).
 3. **Abilities granted in layer 6** generate effects in layer 6 itself (they appear as soon as
    the granting effect has applied, 613.8c) and in layer 7, but not in layers 1–5, which are
    finished. Layers are applied once, in order; 613.8 dependencies are only within a layer.
@@ -441,7 +444,7 @@ creature with no abilities (1/1 from Humility, +1/+1 counter, Giant Growth); the
    the other reading applies a dependent effect immediately after the last effect it depends
    on, ahead of independent effects with earlier timestamps (C, A, B), which matters when A
    and B are independent but order-sensitive (613.9). The engine takes the same reading
-   (register `dependent-effect-waits-without-jumping-ahead`, provisional).
+   (register `dependent-effect-waits-without-jumping-ahead`, decided).
    (b) 613.8b doesn't say what happens when a member of a loop also depends on an effect
    outside the loop. Here a loop starts as soon as its oldest remaining member depends on
    nothing outside it: a younger member's dependency on an outside effect doesn't hold back
@@ -464,24 +467,51 @@ creature with no abilities (1/1 from Humility, +1/+1 counter, Giant Growth); the
    `conspiracy_and_life_and_limb_start_before_blood_moon` and
    `maskwood_nexus_and_life_and_limb_start_before_yavimaya`; both, with made-up effects, in
    `only_the_oldest_waiting_member_holds_a_loop_back`.
-6. **Timestamps of static abilities' effects** (613.7a). Sort key: (the later of the object's
-   timestamp and the granting effect's timestamp; then the granting effect's timestamp, so an
-   object's own abilities' effects precede granted ones when the first part ties; then rank;
-   then input order). When the object gets a new timestamp the relative order is preserved,
-   as 613.7a requires (Rune of Flight example). If a granted ability's effect and the object's
-   own tie on the first part (object timestamp later than the grant), the own one is earlier.
-   Abilities an object has through a copy effect, including one the copy effect adds
-   (707.9a), are its own (copiable values, not "created" by an effect): their effects have
-   the object's timestamp, and becoming a copy gives no new timestamp (613.7d–g).
-7. **Simultaneous timestamps.** An object's own static ability precedes a resolved effect with
-   the same timestamp (613.7n); remaining ties break by position in the input (listed effects
-   by index, abilities by object and ability index). APNAP (613.7m) is the caller's job.
+6. **Timestamps of static abilities' effects** (613.7a): the later of the object's timestamp
+   and that of the effect that created the ability. Sort key: (that timestamp; then static
+   abilities' effects before resolved ones, reading 7; then the creating effect's timestamp,
+   abilities no effect created first; then input order). So when the object gets a new
+   timestamp, its abilities' effects keep their relative order, as 613.7a requires (Rune of
+   Flight example). "The effect that created the ability" is, by how the object has it:
+   - printed, defined with a token, or listed for a face-down permanent (708.2): none, so the
+     object's timestamp. The same for the object's own flipped half (710.2; flipping gives no
+     new timestamp);
+   - granted in layer 6: the granting effect;
+   - copied (707.2a), or added by a copy effect (707.9a): **the copy effect**, for the
+     flipped half of a copied flip card too. A later copy effect creates them anew; abilities
+     a copy effect lets the object *retain* (707.9c) stay as they were;
+   - taken with another object's "full text" (612.6), or added to it: the text-changing
+     effect. A change of words (612.2) creates no ability.
+
+   **Debatable for copies and full text**, since the CR doesn't say what "created" covers and
+   613.7a's only example is a granted ability. For the object's timestamp (this crate's reading
+   until January 1, 2027): a copy "acquires" abilities, "derived from its rules text" (707.2a),
+   which are its copiable values (613.2c) like those of a printed card; and becoming a copy
+   isn't among the events that give an object a new timestamp (613.7d-g). For the copy
+   effect's, which is the reading taken: 613.7a makes no exception for copiable values, and
+   the object's timestamp is only the first of the two it compares; the CR describes copy
+   effects as effects an object gains abilities from ("cause the copy to gain an ability",
+   707.9a; "ability-adding effects, text-changing effects, or copy effects", 107.3j; "any
+   abilities gained by a permanent, whether due to a copy effect, ...", 702.165c; "abilities
+   generated from ... any copiable effects", 305.7); and in timestamp order the effect
+   "generated last 'wins'" (613.9), which the object's timestamp would turn around for an
+   ability the object didn't have before. For an object that enters as a copy the readings
+   agree. Tests: `static_timestamps.rs`.
+7. **Simultaneous timestamps.** A static ability's effect precedes a resolved effect with
+   the same timestamp (613.7n), also if the ability is a copied or granted one: 613.7n speaks
+   of "a static ability of an object", though its last words, "the object's own static
+   ability", could be read as leaving out granted ones. Remaining ties break as in reading 6,
+   in the end by position in the input (listed effects by index, abilities by object and
+   ability index). APNAP (613.7m) is the caller's job.
 8. **Counters** are not effects but are applied as one in their sublayer, with their
    timestamp (613.7c): P/T counters in 7c on the object (on a creature or creature card in any
    zone, 122.1a), keyword counters as a layer-6 grant of one instance of the keyword per counter
    (Emissary of Soulfire ruling: "that many instances of exalted"; a counter named for a
    variant gives the variant, reading 30), hone counters in 7c on the equipped
    creature (only while the bearer is an Equipment attached to something).
+   A counter of a variant of a keyword (122.1b: "as well as any variants of those keywords")
+   gives that variant, beside the plain keyword a counter of its own gives: they are different
+   abilities (702.11d, 702.19c), and `add_keywords_of` finds the variant by its keyword.
 9. **Intrinsic mana abilities** (305.6) are added after layer 4 (when the land types are
    known), as abilities that layer-6 effects can remove (Humility ruling: animated lands lose
    them). They are added even if the object has its own ability with the same words (a
@@ -507,8 +537,17 @@ creature with no abilities (1/1 from Humility, +1/+1 counter, Giant Growth); the
     `subtypes-removed-with-a-card-type-stay-removed-once-it-returns`, decided by the user) but
     checks a static ability's subtypes against the card types at the end of layer 4, so a
     static "is every creature type" given to a noncreature that a later layer-4 effect makes a
-    creature counts (register `subtype-gained-only-if-it-corresponds-as-the-effect-begins`);
-    the harness counts that difference under that id (nversion-layers-2).
+    creature counts (register `subtype-gained-only-if-it-corresponds-as-the-effect-begins`).
+    A permanent a resolved spell or ability puts onto the battlefield and says "is" a creature
+    type (611.2e; Rise from the Grave's "is a black Zombie") gets that type only if it's a
+    creature as it enters; one that isn't never gets it, even if an effect makes it a creature
+    later (same register entry, decided by the user, Dec 24). One that is a creature as it
+    enters keeps being given the type for as long as the effect applies: while it's no creature
+    it doesn't have it, and once a later layer-4 effect makes it a creature again the engine
+    gives it the type (checked at the end of layer 4), where this reference doesn't restore it.
+    A resolved effect on a permanent already on the battlefield still gives a subtype only if it
+    corresponds as the effect begins. The harness counts these differences, for static abilities
+    and resolved effects alike, under this reading (nversion-layers-2).
 12. **Setting subtypes** replaces only the subtypes of the kinds being set (205.1a): "is a
     Treefolk" replaces creature types, "is a Mountain" land types. Setting card types keeps
     instant/sorcery (205.1a).
@@ -621,9 +660,9 @@ creature with no abilities (1/1 from Humility, +1/+1 counter, Giant Growth); the
   changes the text representing the name, mana cost, color indicator, power and toughness,
   with no exception for a characteristic the card lacks, so this crate takes the full text
   (a creature card with no mana cost, such as Dryad Arbor, gives the Shapeshifter none).
-  The engine follows the ruling (keeping its own mana cost, so blue and green), a reading
-  the user decided (register `full-text-undefined-mana-cost`); the harness counts this
-  disagreement under that reading (nversion-layers-2).
+  The project owner decided the same on December 23 (the Shapeshifter has the card's missing
+  mana cost, mana value 0 and its colors only), so the engine agrees and the ruling is treated
+  as outdated.
 - Lignify (2007): "Lignify will overwrite static abilities that come from the creature itself
   (such as the one on Verduran Enchantress)" — Verduran Enchantress's ability is triggered, so
   the example doesn't fit (the same set's Dauntless Dourbark, named by another Lignify ruling,
@@ -709,6 +748,7 @@ reach, and a few custom behaviors.
 characteristics is cited with `cr_example!`; rules with `cr!`; card rulings with `ruling!`
 (the macros fail the test if the citation doesn't exist). Files: `cr613_examples.rs`,
 `cr707_examples.rs`, `dependencies.rs`, `rules.rs`, `rulings.rs`, `json.rs`,
+`static_timestamps.rs` (613.7a for every way an object comes to have an ability),
 `subtype_lists.rs` (the lists of 205.3 and what depends on them), `cr_lists.rs` (the crate's
 other copies of lists the CR gives: keyword counters and variants, card types, ...), and
 `vocabulary.rs` (the constructs added by nversion-layers-3, each on real cards with the

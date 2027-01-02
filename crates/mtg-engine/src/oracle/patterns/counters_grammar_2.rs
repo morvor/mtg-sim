@@ -57,21 +57,22 @@ fn kind_list(s: &str) -> Option<Vec<CounterKind>> {
     (kinds.len() >= 2).then_some(kinds)
 }
 
-/// The choice among `kinds` of one counter put on `what`.
-fn choice_of(kinds: Vec<CounterKind>, what: &Sel) -> Effect {
+/// The choice among `kinds` of one counter put on `what`, with the counters `others` puts: the
+/// kind is chosen, then they're all put at the same time (Elspeth Resplendent's ruling).
+fn choice_of(kinds: Vec<CounterKind>, what: &Sel, others: Option<&Effect>) -> Effect {
     Effect::ChooseOne {
         who: PlayerRef::You,
         options: kinds
             .into_iter()
             .map(|kind| {
-                (
-                    format!("{kind} counter"),
-                    Effect::AddCounters {
-                        what: what.clone(),
-                        kind,
-                        n: Value::c(1),
-                    },
-                )
+                let label = format!("{kind} counter");
+                let chosen = Effect::AddCounters {
+                    what: what.clone(),
+                    kind,
+                    n: Value::c(1),
+                };
+                let all = others.cloned().into_iter().chain([chosen]).collect();
+                (label, crate::trigger_timing::one_instruction(all))
             })
             .collect(),
     }
@@ -91,7 +92,7 @@ fn counter_from_among(l: &str, b: &mut Builder) -> Option<Effect> {
             b.targets.truncate(saved);
             return None;
         }
-        return Some(choice_of(kinds, &what));
+        return Some(choice_of(kinds, &what, None));
     }
     // "put a +1/+1 counter and a counter from among ...": the first counters name the
     // object; the chosen one goes on it too.
@@ -112,7 +113,7 @@ fn counter_from_among(l: &str, b: &mut Builder) -> Option<Effect> {
             return None;
         }
     };
-    Some(Effect::seq(vec![e, choice_of(kinds, &what)]))
+    Some(choice_of(kinds, &what, Some(&e)))
 }
 
 inventory::submit! { EffectPattern { name: "counters grammar 2: a counter from among [kinds]", priority: 70, parse: counter_from_among } }
@@ -434,20 +435,27 @@ fn put_on_their_own(r: &str) -> Option<(TriggerCond, Sel, PlayerRef)> {
     }
     let (t, it, p) =
         crate::oracle::triggers::parse_trigger_condition(&format!("{head} counters on {subject}"))?;
-    if !matches!(t, TriggerCond::CountersPutBy { .. }) {
-        return None;
-    }
-    Some((
-        TriggerCond::Where {
-            trigger: Box::new(t),
-            cond: Condition::SelMatches(
-                Sel::TriggerObject,
-                Filter::ControlledBy(PlayerRel::TriggerPlayer),
-            ),
-        },
-        it,
-        p,
-    ))
+    let theirs = |trigger| TriggerCond::Where {
+        trigger,
+        cond: Condition::SelMatches(
+            Sel::TriggerObject,
+            Filter::ControlledBy(PlayerRel::TriggerPlayer),
+        ),
+    };
+    let t = match t {
+        t @ TriggerCond::CountersPutBy { .. } => theirs(Box::new(t)),
+        // Counters of every kind at once (`once_for_every_kind`): those that player put.
+        TriggerCond::Batched { trigger, per }
+            if matches!(*trigger, TriggerCond::CountersPutBy { .. }) =>
+        {
+            TriggerCond::Batched {
+                trigger: Box::new(theirs(trigger)),
+                per,
+            }
+        }
+        _ => return None,
+    };
+    Some((t, it, p))
 }
 
 inventory::submit! { super::TriggerPattern { name: "counters grammar 2: a player puts counters on a permanent they control", priority: 90, parse: put_on_their_own } }

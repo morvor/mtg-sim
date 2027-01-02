@@ -3,10 +3,37 @@
 //! their tie loop (Timesifter), a number chosen once per number and guessed by an opponent
 //! (The Toymaker's Trap), and a paid loop over the cards looked at (Lim-Dûl's Vault).
 
+use mtg_engine::card::{CardDef, Layout};
 use mtg_engine::decision::Decision;
+use mtg_engine::object::{Characteristics, Zone};
+use mtg_engine::oracle::{self, CompileContext};
 use mtg_engine::testing::*;
 use mtg_engine::turn::Step;
+use mtg_engine::types::TypeLine;
 use mtg_engine::*;
+
+/// An enchantment with `text`.
+fn custom_enchantment(name: &str, text: &str) -> CardDef {
+    let tl = TypeLine::parse("Enchantment");
+    let ctx = CompileContext {
+        card_name: name,
+        full_name: name,
+        type_line: &tl,
+        layout: Layout::Normal,
+        face_index: 0,
+        keywords: &[],
+        power: None,
+        toughness: None,
+    };
+    let compiled = oracle::compile(text, &ctx);
+    assert!(compiled.unsupported.is_empty(), "{name}");
+    CardDef::custom(Characteristics {
+        name: name.into(),
+        card_types: tl.card_types,
+        abilities: compiled.abilities,
+        ..Default::default()
+    })
+}
 
 /// The card compiles fully.
 fn compiles(name: &str) {
@@ -683,19 +710,23 @@ fn guff_rewrites_history_a_player_whose_target_became_illegal_exiles_nothing() {
 // ---------------------------------------------------------------------------
 
 #[test]
-fn rootweaver_druid_each_opponent_splits_the_lands_they_find() {
-    cr!("101.4", "101.4b", "701.23a");
-    // Each opponent searches and puts their lands onto the battlefield in turn, as the
-    // card's ruling says, not each step for all of them at once (CR 608.2e): an exception
-    // the register entry discloses (its Why, work item ruling-conflicts-14's review).
-    interp!("processes-of-several-players-one-after-another");
+fn rootweaver_druid_the_opponents_search_and_put_their_lands_at_once() {
+    cr!("101.4", "101.4b", "608.2e", "701.23a", "701.23i", "603.2c");
+    interp!("each-player-instructions-at-once-against-a-cards-ruling");
     ruling!(
         "Rootweaver Druid",
         "If they find only one, they put it onto the battlefield tapped under your control."
     );
-    ruling!("Rootweaver Druid", "Each opponent will know what players before them did when deciding what they are going to do.");
     compiles("Rootweaver Druid");
     let mut t = TestGame::new(3);
+    t.custom(
+        P0,
+        custom_enchantment(
+            "Border Watch",
+            "Whenever one or more lands enter, you gain 1 life.",
+        ),
+        Zone::Battlefield,
+    );
     let f1 = t.library_top(P1, "Forest");
     let f2 = t.library_top(P1, "Forest");
     let f3 = t.library_top(P1, "Forest");
@@ -726,17 +757,43 @@ fn rootweaver_druid_each_opponent_splits_the_lands_they_find() {
     // P2 found only one: it's yours.
     assert_eq!(lands(&t, P0, P2), 1);
     assert_eq!(lands(&t, P2, P2), 0);
-    // P1 decided, searched and split before P2 decided.
-    let asked: Vec<(PlayerId, Decision)> = t.asked()[from..].to_vec();
-    let p1_split = asked
+    // Both decided whether to search before either did (608.2e, 101.4), P1 found cards
+    // before P2 did, and only then did P1 split theirs.
+    let asked: Vec<(PlayerId, bool)> = t.asked()[from..]
         .iter()
-        .rposition(|(p, d)| *p == P1 && matches!(d, Decision::ChooseEntities { .. }))
-        .expect("P1 split its cards");
-    let p2_decides = asked
-        .iter()
-        .position(|(p, d)| *p == P2 && matches!(d, Decision::YesNo { .. }))
-        .expect("P2 decided");
-    assert!(p1_split < p2_decides);
+        .filter_map(|(p, d)| match d {
+            Decision::YesNo { .. } => Some((*p, false)),
+            Decision::ChooseEntities { .. } => Some((*p, true)),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(
+        asked,
+        [(P1, false), (P2, false), (P1, true), (P2, true), (P1, true)]
+    );
+    // All the lands entered together, whoever put them: one trigger.
+    assert_eq!(t.life(P0), 21, "{}", t.dump_log());
+}
+
+#[test]
+fn rootweaver_druid_an_opponent_who_cant_search_isnt_offered_to() {
+    cr!("701.23", "118.12b");
+    ruling!(
+        "Stranglehold",
+        "your opponents can’t choose to search, so they won’t shuffle"
+    );
+    let mut t = TestGame::new(3);
+    // "Your opponents can't search libraries."
+    t.battlefield(P2, "Stranglehold");
+    t.library_top(P1, "Forest");
+    t.library_top(P2, "Island");
+    let p1_before = t.g.player(P1).library.clone();
+    let from = t.asked().len();
+    t.enter(P0, "Rootweaver Druid");
+    t.resolve_all();
+    assert!(!t.asked()[from..].iter().any(|(p, _)| *p == P1));
+    assert_eq!(t.g.player(P1).library, p1_before, "not shuffled either");
+    assert_eq!(t.named_on_battlefield("Island").len(), 1);
 }
 
 #[test]

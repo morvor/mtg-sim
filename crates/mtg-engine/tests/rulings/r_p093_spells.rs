@@ -209,7 +209,8 @@ fn abzan_charm_counters_for_an_illegal_target_are_lost() {
         .modes(&[2])
         .targets(&[obj(a), obj(b)])
         .go();
-    assert!(t.asked()[from..]
+    assert!(t
+        .offered_since(from)
         .iter()
         .any(|(_, d)| matches!(d, Decision::Divide { total: 2, .. })));
     crate::r_s05_common::move_to(&mut t, a, Zone::Hand(P0));

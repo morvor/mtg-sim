@@ -298,7 +298,7 @@ fn cumulative_upkeep_sacrifice_a_creature_needs_different_creatures() {
         assert_eq!(t.on_battlefield(b1), !pay);
         if pay {
             // Two different creatures were to be chosen, from just the two there are.
-            let asked = t.asked();
+            let asked = t.offered();
             let (cands, min) = asked
                 .iter()
                 .rev()

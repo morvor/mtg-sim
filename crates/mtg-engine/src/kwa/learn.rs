@@ -55,6 +55,7 @@ pub fn learn(g: &mut Game, p: PlayerId, source: Option<ObjectId>) -> Learned {
                 .copied()
                 .unwrap_or(hand[0]);
             if g.discard(p, card, source).is_some() {
+                g.sequential_step();
                 g.draw_cards(p, 1);
                 Learned::Rummaged
             } else {
@@ -74,7 +75,7 @@ pub fn learn(g: &mut Game, p: PlayerId, source: Option<ObjectId>) -> Learned {
                 .first()
                 .copied()
                 .unwrap_or(lessons[0]);
-            g.log(|g| format!("{p} reveals {} from outside the game", g.describe(card)));
+            crate::reveal::reveal(g, p, &[card], source);
             match g.move_object(card, Zone::Hand(p), MoveCause::Effect, Some(p)) {
                 Some(new) => Learned::Lesson(new),
                 None => Learned::Nothing,

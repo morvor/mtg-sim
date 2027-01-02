@@ -11,6 +11,9 @@
 //! * `roundtrip [--card NAME] [--filter TEXT] [--limit N] [--list] [--clusters N]
 //!   [--write PATH] [--check] [--ast]` — renders every fully supported card's compiled
 //!   abilities back to Oracle-style text and compares it with its Oracle text.
+//! * `roundtrip --mutate [--card NAME | --names FILE] [--sample N] [--seed S] [--minutes M]
+//!   [--write PATH]`: changes the compiled abilities of the passing cards a node at a time and
+//!   reports the changes that still pass (the other options: see `roundtrip_mutate`)
 //! * `roundtrip --probe [--limit N] [--write PATH] [--card NAME] [--known]
 //!   [--sample N [--seed S]]` — ranks its mismatches by how likely they are misreadings.
 //! * `manual-check` — checks the hand-written card abilities (`mtg-engine/src/cards/`):
@@ -44,9 +47,13 @@
 //! * `forge-compare --forge PATH [--card NAME] [--report OUT.tsv] [--summary] [--dump]` — the
 //!   static card-by-card comparison with Forge's card scripts, read at run time from a Forge
 //!   checkout outside the repository (see `forge_compare/mod.rs`).
+//! * `card-votes [--forge PATH] [--mtgish PATH] [--parun PATH] [--phase FILE] ...`: where two
+//!   unrelated sources' structured cards disagree with ours (see `card_votes/mod.rs`).
 //! * `arena-replay <log or replay json>... [--grp-map FILE]... [--every-state] [--verbose]` — compares our
 //!   engine with MTG Arena's on recorded games (client logs, 17lands replay exports): static
 //!   characteristics at each turn's start and combat damage steps (see `arena/mod.rs`).
+//! * `lands17 <replay_data csv.gz>... [--check costs|triggers|combat] [--report DIR]` — compares our
+//!   engine with MTG Arena per card over 17lands' public replay data (see `lands17/mod.rs`).
 //! * `layers-diff [--snapshots DIR] [--stress] [--games N] [--state FILE]` — differential
 //!   test of the layer system against the clean-room reference `mtg-layers-ref` (see
 //!   `layers_diff/mod.rs`).
@@ -62,15 +69,21 @@
 //! * `settle-diff [--snapshots DIR] [--stress] [--games N] [--record FILE]` — differential
 //!   test of state-based actions and trigger stacking against `mtg-settle-ref` (see
 //!   `settle_diff/mod.rs`).
+//! * `xmage-tests <checkout> [--only TEXT] [--first N] [--report PATH] [--index]` — plays
+//!   XMage's own tests, read from a checkout, with our engine, and records each result in
+//!   `docs/xmage-tests/index.tsv` (see `xmage_tests/mod.rs`; `scenario/` is the neutral
+//!   format and its runner).
 //! * `referent-sweep [--dump-ast OUT.jsonl] [--report OUT.tsv] [--summary]` — every player
 //!   and zone referent of every compiled ability with the Oracle phrase it came from, the
 //!   mechanical checks on them, and a whole-pool AST dump (see `referent_sweep.rs`).
 
 mod arena;
+mod card_votes;
 mod combat_diff;
 mod costs_diff;
 mod forge_compare;
 mod game_guard;
+mod lands17;
 mod layers_diff;
 mod record_guard;
 mod referent_sweep;
@@ -80,7 +93,10 @@ mod structure_coverage;
 mod verified;
 
 mod roundtrip;
+mod roundtrip_mutate;
 mod roundtrip_probe;
+mod scenario;
+mod xmage_tests;
 
 use mtg_data::rules::RuleKind;
 use regex::Regex;
@@ -1521,15 +1537,18 @@ fn main() {
         Some("structure-coverage") => structure_coverage::run(&args[1..], repo_root()),
         Some("verified") => verified::run(&args[1..], repo_root()),
         Some("forge-compare") => forge_compare::run(&args[1..]),
+        Some("card-votes") => card_votes::run(&args[1..]),
         Some("arena-replay") => arena::run(&args[1..]),
+        Some("lands17") => lands17::run(&args[1..]),
         Some("layers-diff") => layers_diff::run(&args[1..]),
         Some("combat-diff") => combat_diff::run(&args[1..]),
         Some("costs-diff") => costs_diff::run(&args[1..]),
         Some("settle-diff") => settle_diff::run(&args[1..]),
         Some("stack-diff") => stack_diff::run(&args[1..]),
+        Some("xmage-tests") => xmage_tests::run(&args[1..]),
         Some("referent-sweep") => referent_sweep::run(&args[1..]),
         _ => {
-            eprintln!("usage: mtg-tools <cr-coverage|card-coverage|arena-replay|layers-diff|combat-diff|costs-diff|settle-diff|stack-diff|rulings-coverage|unsupported|structure-coverage|manual-check|manual-list|interpretations|rulesguru-coverage|roundtrip|verified|forge-compare|referent-sweep> [--write PATH] [--check]");
+            eprintln!("usage: mtg-tools <cr-coverage|card-coverage|arena-replay|lands17|layers-diff|combat-diff|costs-diff|settle-diff|stack-diff|rulings-coverage|unsupported|structure-coverage|manual-check|manual-list|interpretations|rulesguru-coverage|roundtrip|verified|forge-compare|card-votes|xmage-tests|referent-sweep> [--write PATH] [--check]");
             std::process::exit(2);
         }
     }

@@ -1177,9 +1177,9 @@ fn p_for_as_long_as_it_has_counter(l: &str, b: &mut Builder) -> Option<Effect> {
                     planeswalkers: false,
                     battles: false,
                 });
-                rs.push(Restriction::CantAttackPermanentsOf {
+                rs.push(Restriction::CantAttackPermanents {
                     attackers: f.clone(),
-                    controller: PlayerFilter::You,
+                    what: Filter::Permanent.you_control(),
                 });
             }
             p => rs.extend(super::statics::restriction_predicate(p, &f)?),

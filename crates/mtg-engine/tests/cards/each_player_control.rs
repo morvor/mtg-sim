@@ -81,7 +81,7 @@ fn aminatou_in_a_two_player_game_exchanges_everything_but_herself() {
 
 /// The players who were asked to choose objects since `from`.
 fn choosers_since(t: &TestGame, from: usize) -> Vec<PlayerId> {
-    t.asked()[from..]
+    t.offered_since(from)
         .iter()
         .filter(|(_, d)| matches!(d, Decision::ChooseEntities { .. }))
         .map(|(p, _)| *p)

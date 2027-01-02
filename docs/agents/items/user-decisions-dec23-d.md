@@ -43,3 +43,11 @@ with their words and the sources; keep the old reading under Alternatives.
 7, 71-77, A (`together-targets-replaced-by-the-first-group`) and B (`castability-is-optimistic`). Keep: "Decided by the user, Dec 24" (7: both entries of the answers file's row). If research-settled-1 has changed one of 72-76 or its evidence since, keep the user's reading and add the evidence; if the evidence
     contradicts it, say so in the report instead of changing it.
 Merge user-decisions-dec23-c first if it has landed. Reviewer at effort max. Land in chunks. Re-sweep the cards touched (`--names`, --threads 2). Notify.
+
+## Done, Dec 24
+Every point above has landed: 13, 14, 18, 25 (c1176a934); 6, 11, 12, 15-17, 20, 29, 30, 41, 56b (de8eabeac); 19, 23, 64, 66, 69 (ef75b81f4); 21, 22, 24, 27, 28, 31 (5906edefe); the rest, register only, with this section.
+- The user's later answers 102 and 104 (deep-review-dec24.md) take back part of 6 and 18; that item changes the engine and the entries.
+- Provisional entries this item added that still need the user: `flagbearer-that-cant-be-paid-for-stops-the-spell`, `tempt-with-discoverys-extra-lands-in-one-search`, `fixed-change-to-several-players-counters-in-one-chosen-part`. (Its other three,
+  `type-given-on-returning-goes-with-the-creature-type`, `replaced-spell-or-ability-exiles-the-permanent-too` and `a-cost-isnt-a-spell-or-ability-exiling-a-permanent`, are settled in deep-review-dec24.md.)
+- Primal Vigor left the verified tier: a hang with eight in play and Chrome Dome's token copies, as the layer code slows with the cube of the permanents. Cause and proposal in docs/agents/engine-gaps.md.
+- Register and README texts left over: points 4 and 5 of register-followups-dec24.md.

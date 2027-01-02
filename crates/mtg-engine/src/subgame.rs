@@ -169,6 +169,7 @@ pub fn begin(g: &mut Game) -> Subgame {
         if !in_game[i] {
             sub.players[i].left_game = true;
             sub.players[i].has_lost = p.has_lost;
+            sub.end.never_played.insert(p.id);
         }
     }
     for (p, name) in commanders {
@@ -490,15 +491,11 @@ impl KeywordRules for SubgameRules {
                     .get(&WINNERS)
                     .map(|v| v.iter().filter_map(|e| e.player()).collect())
                     .unwrap_or_default();
-                for p in g.apnap() {
-                    if won.contains(&p) {
-                        continue;
-                    }
-                    let life = g.player(p).life;
-                    if life > 0 {
-                        g.lose_life(p, ((life + 1) / 2) as u32);
-                    }
-                }
+                let losses: Vec<(PlayerId, i64)> = (g.apnap().into_iter())
+                    .filter(|p| !won.contains(p))
+                    .map(|p| (p, -(i64::from(g.player(p).life.max(0)) + 1) / 2))
+                    .collect();
+                g.change_life_together(&losses);
                 true
             }
             _ => false,

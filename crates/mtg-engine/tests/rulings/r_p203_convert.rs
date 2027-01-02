@@ -128,6 +128,34 @@ fn converting_into_blaster_morale_booster_gives_no_modular_counters() {
     assert_eq!(o.counter(counters::PLUS1), 1);
 }
 
+/// Blaster, Morale Booster: "{X}, {T}: Move X +1/+1 counters from Blaster onto another target
+/// artifact. That artifact gains haste until end of turn. If Blaster has no +1/+1 counters on
+/// it, convert it." It's Blaster that converts, once it has no counters left.
+#[test]
+fn blaster_morale_booster_converts_itself_once_its_counters_are_gone() {
+    cr!("701.28a", "608.2c", "122.5");
+    let mut t = TestGame::new(2);
+    let b = back_face_up(&mut t, "Blaster, Combat DJ // Blaster, Morale Booster");
+    t.g.add_counters(Entity::Object(b), counters::PLUS1, 3, None);
+    let thopter = t.battlefield(P0, "Ornithopter");
+    t.lands(P0, "Wastes", 3);
+    t.set_step(P0, Step::PrecombatMain);
+    for (x, left, name) in [
+        (2, 1, "Blaster, Morale Booster"),
+        (1, 0, "Blaster, Combat DJ"),
+    ] {
+        t.g.objects[b.0 as usize].tapped = false;
+        t.g.objects[b.0 as usize].summoning_sick = false;
+        t.answer(P0, DecisionKind::X, Answer::Number(x));
+        t.activate(P0, b, 0, &[Entity::Object(thopter)])
+            .expect("activated");
+        t.resolve_all();
+        assert_eq!(t.obj_now(b).counter(counters::PLUS1), left);
+        assert_eq!(t.obj_now(b).chars.name, name, "{}", t.dump_log());
+    }
+    assert_eq!(t.obj_now(thopter).counter(counters::PLUS1), 3);
+}
+
 const RATCHET: &str = "Ratchet, Field Medic // Ratchet, Rescue Racer";
 
 #[test]

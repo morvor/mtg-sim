@@ -107,7 +107,8 @@ fn animus_of_predation_removed_cards_arent_in_the_card_pool() {
     let from = t.asked().len();
     t.answer_yes(P0, true);
     mtg_engine::opening_hand::before_shuffle_actions(&mut t.g);
-    let offered: Vec<String> = t.asked()[from..]
+    let offered: Vec<String> = t
+        .offered_since(from)
         .iter()
         .filter_map(|(_, d)| match d {
             Decision::ChooseEntities { candidates, .. } => Some(candidates.clone()),

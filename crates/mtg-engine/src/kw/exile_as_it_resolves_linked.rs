@@ -78,15 +78,39 @@ impl KeywordRules for ExileAsItResolvesLinked {
         true
     }
 
-    fn global_resolved_destination(
+    // "You may exile that spell instead ... as it resolves" (Forger's Foundry) isn't offered for a
+    // spell that has been countered by then (CR 608.2d).
+    fn custom_effect_possible(&self, g: &Game, name: &str, ctx: &Ctx) -> Option<bool> {
+        (name == EFFECT).then(|| {
+            let mut spells = g.eval_sel(&Sel::TriggerSpell, ctx).into_iter();
+            spells.any(|e| {
+                e.object()
+                    .is_some_and(|o| g.is_live(o) && g.obj(o).zone == Zone::Stack)
+            })
+        })
+    }
+
+    fn global_resolved_destinations(
         &self,
         g: &Game,
         spell: ObjectId,
-    ) -> Option<(Zone, LibraryPosition)> {
-        (!markers(g, spell).is_empty()).then_some((Zone::Exile, LibraryPosition::Top))
+    ) -> Vec<((Zone, LibraryPosition), String)> {
+        // (Of several sources, its controller chooses which exiles it once it's exiled.)
+        let Some((source, _)) = markers(g, spell).into_iter().next() else {
+            return vec![];
+        };
+        let exile = crate::prompts::moved_instead(Zone::Exile);
+        let label = format!("{exile}, with {}", g.obj(source).chars.name);
+        vec![((Zone::Exile, LibraryPosition::Top), label)]
     }
 
-    fn global_after_spell_resolved(&self, g: &mut Game, spell: ObjectId, new: ObjectId) {
+    fn global_after_spell_resolved(
+        &self,
+        g: &mut Game,
+        spell: ObjectId,
+        _which: usize,
+        new: ObjectId,
+    ) {
         if g.obj(new).zone != Zone::Exile {
             return;
         }

@@ -10,7 +10,7 @@
 
 use crate::ability::*;
 use crate::eval::Ctx;
-use crate::events::MoveCause;
+use crate::events::{Event, MoveCause};
 use crate::game::Game;
 use crate::object::*;
 use crate::replacement::{EtbInfo, MoveEv};
@@ -43,15 +43,27 @@ pub struct UntilEffect {
     pub phase_in_tapped: bool,
 }
 
+/// Whether a permanent has left the battlefield: it was moved to another zone, or it was
+/// phased in as it left the game with its owner (CR 603.6c; glossary, "Leaves the
+/// Battlefield"). One that left the game phased out (CR 702.26k) hasn't, and never will, so
+/// what lasts "until it leaves the battlefield" doesn't end
+/// (`exiled-until-a-phased-out-permanent-leaves-the-game`).
+pub(crate) fn has_left_battlefield(g: &Game, id: ObjectId) -> bool {
+    let o = g.obj(id);
+    match o.next {
+        None if o.zone == Zone::Nowhere => !o.phased_out,
+        None => o.zone != Zone::Battlefield,
+        Some(_) => true,
+    }
+}
+
 /// Whether the event an "until" effect waits for has happened (or had already happened
 /// when the effect would start, CR 610.3a–b, 610.4b–c).
 fn ended(g: &Game, source: Option<ObjectId>, controller: PlayerId, until: &UntilEvent) -> bool {
     match until {
-        UntilEvent::SourceLeavesBattlefield | UntilEvent::TargetLeavesBattlefield(_) => source
-            .is_none_or(|s| {
-                let o = g.obj(s);
-                !g.is_live(s) || o.zone != Zone::Battlefield
-            }),
+        UntilEvent::SourceLeavesBattlefield | UntilEvent::TargetLeavesBattlefield(_) => {
+            source.is_none_or(|s| has_left_battlefield(g, s))
+        }
         // The events not yet processed (`check_untils` runs as they're flushed).
         // "until you roll a 3 or less while rolling to visit your Attractions".
         UntilEvent::YouRollToVisitAtMost(n) => g.events.iter().any(|e| {
@@ -78,6 +90,13 @@ fn watched_object(g: &mut Game, until: &UntilEvent, ctx: &mut Ctx) -> Option<Obj
             .next(),
         _ => ctx.source,
     }
+}
+
+/// Whether what "until this creature leaves the battlefield" would exile can't move any more:
+/// its source has already left (CR 610.3a–b).
+pub(crate) fn source_has_left(g: &Game, until: &UntilEvent, ctx: &Ctx) -> bool {
+    matches!(until, UntilEvent::SourceLeavesBattlefield)
+        && ended(g, ctx.source, ctx.controller, until)
 }
 
 /// "Exile [objects] until [event]" (CR 610.3). If the event already happened after the
@@ -110,7 +129,8 @@ pub fn exec_exile_until(g: &mut Game, objs: Vec<ObjectId>, until: &UntilEvent, c
     g.current_link = prev_link;
     let mut exiled = Vec::new();
     for (new, zone) in res.into_iter().zip(from) {
-        if let Some(n) = new {
+        // Each of the cards a melded or merged permanent became (CR 713.8c, 731.3c).
+        for n in crate::merge::found_moved(g, new.into_iter().collect(), ctx) {
             if g.obj(n).zone == Zone::Exile {
                 exiled.push((n, zone));
             }
@@ -212,6 +232,10 @@ pub fn check_untils(g: &mut Game) {
     if done.is_empty() {
         return;
     }
+    // CR 603.8: the return comes "immediately after" the event (CR 610.3, 610.4), so the
+    // game state between the two is one that state triggers see (Porphyry Nodes, when
+    // Banisher Priest, holding a creature, is the last one to leave).
+    g.momentary_state();
     let mut moves: Vec<MoveEv> = Vec::new();
     let mut phase_in: Vec<(ObjectId, UntilEffect)> = Vec::new();
     for u in done {
@@ -294,4 +318,46 @@ pub fn check_untils(g: &mut Game) {
     if !moves.is_empty() {
         g.move_objects(moves);
     }
+    // The state the return makes is one too, whatever the next instruction or state-based
+    // action does to what came back.
+    g.momentary_state();
+}
+
+/// [`Duration::UntilSpellCast`]: effects that last "until a player casts a creature spell"
+/// (Soul Sculptor) end as a matching spell becomes cast (CR 601.2i), the event `ev`. They
+/// end before abilities triggering on it are looked for: those are checked against the game
+/// immediately after the event (CR 603.10), when an ability the effect had taken away is
+/// back. (What happened earlier, as the spell's costs were paid, was checked without it.)
+pub fn end_until_spell_cast(g: &mut Game, ev: &Event) {
+    let Event::SpellCast { spell, player, .. } = ev else {
+        return;
+    };
+    let mut filters: Vec<Filter> = Vec::new();
+    for d in g
+        .effects
+        .iter()
+        .map(|e| &e.duration)
+        .chain(g.rule_effects.iter().map(|e| &e.duration))
+        .chain(g.player_effects.iter().map(|e| &e.duration))
+        .chain(g.replacements.iter().map(|e| &e.duration))
+    {
+        if let Duration::UntilSpellCast(f) = d {
+            if !filters.iter().any(|x| format!("{x:?}") == format!("{f:?}")) {
+                filters.push(f.clone());
+            }
+        }
+    }
+    let ctx = Ctx::new(None, *player);
+    let ended: Vec<String> = filters
+        .iter()
+        .filter(|f| g.matches(*spell, f, &ctx))
+        .map(|f| format!("{f:?}"))
+        .collect();
+    if ended.is_empty() {
+        return;
+    }
+    g.expire_effects(
+        |d| matches!(d, Duration::UntilSpellCast(f) if ended.contains(&format!("{f:?}"))),
+    );
+    g.recompute();
 }

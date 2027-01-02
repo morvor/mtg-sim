@@ -203,6 +203,222 @@ fn drawing_cards_as_the_cost() {
     assert_eq!(t.hand_size(P0), hand + 2);
 }
 
+/// What each of several age counters has done is one event, for abilities that trigger on "one or
+/// more" of something and for effects that add to it.
+#[test]
+fn what_is_done_for_each_age_counter_is_done_at_once() {
+    cr!("702.24a", "603.2c", "608.2f", "614.5");
+    interp!("cost-for-each-age-counter-is-one-event");
+    ruling!(
+        "Varchild's War-Riders",
+        "you can put the Survivor tokens onto the battlefield under the control of different players"
+    );
+    ruling!(
+        "Sheltering Ancient",
+        "but you can also choose the same creature multiple times"
+    );
+    ruling!(
+        "Wall of Shards",
+        "you may choose a different opponent for each age counter, or you can choose the same opponent multiple times"
+    );
+    ruling!(
+        "Jötun Grunt",
+        "you may choose a different graveyard for each age counter"
+    );
+    let tokens = |t: &TestGame, p: PlayerId| {
+        let its = |o: &&ObjectId| t.g.obj(**o).controller == p && t.g.obj(**o).is_token();
+        t.g.battlefield.iter().filter(its).count()
+    };
+    // "Have an opponent create a 1/1 red Survivor creature token.": two for P1, one for P2, with
+    // "Whenever one or more tokens you control enter, put a +1/+1 counter on this creature." and
+    // P1's "... those tokens plus an additional Food token are created instead."
+    let mut t = TestGame::new(3);
+    let riders = t.battlefield(P0, "Varchild's War-Riders");
+    let elves = [P1, P2].map(|p| t.battlefield(p, "Cloakwood Swarmkeeper"));
+    t.battlefield(P1, "Peregrin Took");
+    t.g.add_counters(riders.into(), "age", 2, None);
+    next_upkeep(&mut t, P0);
+    t.answer_yes(P0, true);
+    for p in [P1, P2, P1] {
+        t.answer_choose(P0, &[p.into()]);
+    }
+    t.resolve_all();
+    assert_eq!([P1, P2].map(|p| tokens(&t, p)), [3, 1]);
+    assert_eq!(elves.map(|e| t.counters(e, "+1/+1")), [1, 1]);
+    // "An opponent gains 1 life.": the same, with "Whenever you gain life, put a +1/+1 counter on
+    // this creature." and P1's "If you would gain life, you gain that much life plus 1 instead."
+    let mut t = TestGame::new(3);
+    let wall = t.battlefield(P0, "Wall of Shards");
+    let cats = [P1, P2].map(|p| t.battlefield(p, "Ajani's Pridemate"));
+    t.battlefield(P1, "Heron of Hope");
+    t.g.add_counters(wall.into(), "age", 2, None);
+    next_upkeep(&mut t, P0);
+    t.answer_yes(P0, true);
+    for p in [P1, P2, P1] {
+        t.answer_choose(P0, &[p.into()]);
+    }
+    t.resolve_all();
+    assert!(t.on_battlefield(wall));
+    assert_eq!([P0, P1, P2].map(|p| t.life(p)), [20, 23, 21]);
+    assert_eq!(cats.map(|c| t.counters(c, "+1/+1")), [1, 1]);
+    // What an effect has happen instead of that life gain is done before the game goes on: "If you
+    // would gain life, draw that many cards instead."
+    let mut t = TestGame::new(2);
+    let wall = t.battlefield(P0, "Wall of Shards");
+    t.battlefield(P1, "Nefarious Lich");
+    t.g.add_counters(wall.into(), "age", 1, None);
+    next_upkeep(&mut t, P0);
+    let had = t.hand_size(P1);
+    t.answer_yes(P0, true);
+    t.resolve();
+    assert!(t.on_battlefield(wall));
+    assert_eq!((t.life(P1), t.hand_size(P1)), (20, had + 2));
+    // "Put a +1/+1 counter on a creature an opponent controls.", with "Whenever one or more +1/+1
+    // counters are put on this creature, draw a card." and "... that many plus one ... instead."
+    let mut t = TestGame::new(2);
+    let ancient = t.battlefield(P0, "Sheltering Ancient");
+    let professor = t.battlefield(P1, "Pensive Professor");
+    let bears = t.battlefield(P1, "Grizzly Bears");
+    t.battlefield(P1, "Hardened Scales");
+    t.g.add_counters(ancient.into(), "age", 2, None);
+    next_upkeep(&mut t, P0);
+    let had = t.hand_size(P1);
+    t.answer_yes(P0, true);
+    for c in [professor, bears, professor] {
+        t.answer_choose(P0, &[c.into()]);
+    }
+    t.resolve_all();
+    assert_eq!([professor, bears].map(|c| t.counters(c, "+1/+1")), [3, 2]);
+    assert_eq!(t.hand_size(P1), had + 1);
+    // "Put two cards from a single graveyard on the bottom of their owner's library.", with
+    // "Whenever one or more creature cards leave your graveyard, create a ... Bat".
+    let mut t = TestGame::new(2);
+    let grunt = t.battlefield(P0, "Jötun Grunt");
+    t.battlefield(P0, "Desecrated Tomb");
+    let cards: Vec<ObjectId> = (0..4).map(|_| t.graveyard(P0, "Grizzly Bears")).collect();
+    t.g.add_counters(grunt.into(), "age", 1, None);
+    next_upkeep(&mut t, P0);
+    t.answer_yes(P0, true);
+    for two in cards.chunks(2) {
+        t.answer_choose(P0, &[two[0].into(), two[1].into()]);
+    }
+    t.resolve_all();
+    assert_eq!(t.g.player(P0).graveyard.len(), 0);
+    assert_eq!(tokens(&t, P0), 1);
+}
+
+/// The question whether to pay says what all the age counters ask for.
+#[test]
+fn the_question_says_what_is_paid_for_all_the_age_counters() {
+    cr!("702.24a");
+    let question = |name: &str, counters: u32| {
+        let mut t = TestGame::new(2);
+        let c = t.battlefield(P0, name);
+        t.g.add_counters(c.into(), "age", counters - 1, None);
+        next_upkeep(&mut t, P0);
+        for p in [P0, P1] {
+            t.battlefield(p, "Hill Giant");
+            for _ in 0..6 {
+                t.graveyard(p, "Ornithopter");
+            }
+        }
+        let from = t.asked().len();
+        t.resolve();
+        let asked = t.asked().split_off(from);
+        let mut asked = asked.into_iter().filter_map(|(_, d)| match d {
+            Decision::YesNo { prompt, .. } => Some(prompt),
+            _ => None,
+        });
+        asked.next().unwrap()
+    };
+    for (name, counters, asked) in [
+        ("Karplusan Minotaur", 1, "Flip a coin?"),
+        ("Karplusan Minotaur", 3, "Flip three coins?"),
+        ("Psychic Vortex", 1, "Draw a card?"),
+        ("Psychic Vortex", 3, "Draw three cards?"),
+        ("Glacial Chasm", 3, "Pay 6 life?"),
+        ("Wall of Shards", 1, "Have an opponent gain 1 life?"),
+        ("Wall of Shards", 2, "Have an opponent gain 1 life twice?"),
+        (
+            "Varchild's War-Riders",
+            3,
+            "Have an opponent create a 1/1 red Survivor creature token three times?",
+        ),
+    ] {
+        assert_eq!(question(name, counters), asked, "{name}");
+    }
+}
+
+/// "An opponent gains 1 life": an opponent who can't gain life can't be chosen for it (CR 119.7).
+#[test]
+fn an_opponent_who_cant_gain_life_isnt_chosen_to() {
+    cr!("119.7", "118.3", "702.24a");
+    for counters in [1, 2] {
+        let mut t = TestGame::new(3);
+        let wall = t.battlefield(P0, "Wall of Shards");
+        // "Your opponents can't gain life."
+        t.battlefield(P2, "Erebos, God of the Dead");
+        t.g.add_counters(wall.into(), "age", counters - 1, None);
+        next_upkeep(&mut t, P0);
+        t.answer_yes(P0, true);
+        t.answer_choose(P0, &[P1.into()]);
+        t.answer_choose(P0, &[P1.into()]);
+        t.resolve_all();
+        assert!(t.on_battlefield(wall));
+        assert_eq!([P1, P2].map(|p| t.life(p)), [20, 20 + counters as i32]);
+        let offers = t.offered().into_iter().filter_map(|(_, d)| match d {
+            Decision::ChooseEntities { candidates, .. } => Some(candidates),
+            _ => None,
+        });
+        assert_eq!(offers.last(), Some(vec![P2.into()]));
+    }
+    // With no one who can, it can't be paid.
+    let mut t = TestGame::new(2);
+    let wall = t.battlefield(P0, "Wall of Shards");
+    t.battlefield(P0, "Erebos, God of the Dead");
+    next_upkeep(&mut t, P0);
+    t.answer_yes(P0, true);
+    t.resolve_all();
+    assert!(!t.on_battlefield(wall));
+}
+
+/// "Draw a card." for each of three age counters is an instruction to draw three cards.
+#[test]
+fn cards_drawn_for_each_age_counter_are_one_draw_of_several() {
+    cr!("702.24a", "121.2a", "118.11");
+    interp!("cost-for-each-age-counter-is-one-event");
+    ruling!(
+        "Alms Collector",
+        "count how many times the word “draw” is used"
+    );
+    ruling!(
+        "Quantum Riddler",
+        "applies to that entire instruction, not the individual card draws"
+    );
+    // The age counters, a permanent and whose it is, and the cards that P0 and P1 draw.
+    for (age, with, whose, drawn) in [
+        (1, "Alms Collector", P1, (1, 0)),
+        (3, "Alms Collector", P1, (1, 1)),
+        (3, "Quantum Riddler", P0, (4, 0)),
+        (3, "Quantum Riddler", P1, (3, 0)),
+    ] {
+        let mut t = TestGame::new(2);
+        let vortex = t.battlefield(P0, "Psychic Vortex");
+        t.battlefield(whose, with);
+        if age > 1 {
+            t.g.add_counters(vortex.into(), "age", age - 1, None);
+        }
+        next_upkeep(&mut t, P0);
+        let had = t.hand_size(P1);
+        assert_eq!(t.hand_size(P0), 0);
+        t.answer_yes(P0, true);
+        t.resolve();
+        assert!(t.on_battlefield(vortex));
+        let now = (t.hand_size(P0), t.hand_size(P1) - had);
+        assert_eq!(now, drawn, "{with}, {age}");
+    }
+}
+
 #[test]
 fn counters_put_on_as_the_cost() {
     cr!("702.24a");

@@ -1,5 +1,7 @@
 //! Token-creation replacements II (CR 614.1a, 111.10): the tokens an event would create
 //! are other tokens instead, keeping how many and how they're created (tapped, attacking).
+//! They ask who would create the tokens, under whoever's control
+//! (`ReplacementEvent::TokensCreatedBy`).
 //!
 //! * "If you would create a Fish token, create a 3/3 blue Shark creature token instead."
 //!   (Fisher's Talent).
@@ -40,7 +42,7 @@ fn static_ability(def: ReplacementDef, cond: Option<Condition>, text: &str) -> V
 
 /// "a 3/3 blue Shark creature token", "a Treasure token", "that many 2/2 green Cat
 /// creature tokens with haste": one token's description.
-fn token_desc(s: &str) -> Option<TokenSpec> {
+pub(crate) fn token_desc(s: &str) -> Option<TokenSpec> {
     let s = end(s).trim();
     let (one, plural) = if let Some(r) = s.strip_prefix("that many ") {
         (r, true)
@@ -114,7 +116,10 @@ fn would_create_instead(l: &str, text: &str, _ctx: &CompileContext) -> Option<Ve
         }
         return Some(static_ability(
             replacement(
-                ReplacementEvent::CreateTokens(PlayerFilter::You),
+                ReplacementEvent::TokensCreatedBy {
+                    who: PlayerFilter::You,
+                    tokens: Filter::Any,
+                },
                 ReplacementAction::TokensInsteadOf { specs, each: false },
                 optional,
             ),
@@ -128,7 +133,7 @@ fn would_create_instead(l: &str, text: &str, _ctx: &CompileContext) -> Option<Ve
     let (kinds, rest) = r.split_once(" token, ")?;
     let kinds = token_kinds(kinds)?;
     let tokens = kinds_filter(&kinds)?;
-    let event = ReplacementEvent::CreateTokensMatching {
+    let event = ReplacementEvent::TokensCreatedBy {
         who: PlayerFilter::You,
         tokens,
     };
@@ -172,8 +177,7 @@ fn would_create_instead(l: &str, text: &str, _ctx: &CompileContext) -> Option<Ve
 inventory::submit! { StaticPattern { name: "token replacements 2: if you would create [kind] tokens, other tokens instead", priority: 70, parse: would_create_instead } }
 
 /// `Condition::Custom` name: the token-creation event being replaced is the first its
-/// player would perform this turn (no token has been created under their control this
-/// turn yet).
+/// player would perform this turn (they haven't created a token this turn yet).
 pub const FIRST_TOKENS: &str = "token replacements:first token creation this turn";
 
 /// "[As long as ~ is attached to a creature, ]the first time you would create one or more
@@ -242,7 +246,10 @@ fn first_time_copies(l: &str, text: &str, ctx: &CompileContext) -> Option<Vec<Ab
     Some(static_ability(
         replacement(
             ReplacementEvent::Where {
-                event: Box::new(ReplacementEvent::CreateTokens(PlayerFilter::You)),
+                event: Box::new(ReplacementEvent::TokensCreatedBy {
+                    who: PlayerFilter::You,
+                    tokens: Filter::Any,
+                }),
                 cond: first,
             },
             action,
@@ -654,8 +661,6 @@ fn token_with_pt_equal_to(l: &str, b: &mut Builder) -> Option<Effect> {
 
 inventory::submit! { super::EffectPattern { name: "token replacements 2: a token with power and toughness each equal to", priority: 85, parse: token_with_pt_equal_to } }
 
-/// All the tokens a run of creations made.
-const ALL_CREATED: Var = vars::USER + 5110;
 /// The token each pass of "for each of those tokens" is about.
 const EACH_TOKEN: Var = vars::USER + 5111;
 
@@ -668,15 +673,22 @@ fn for_each_of_those_tokens(l: &str, prev: &mut Effect, b: &mut Builder) -> bool
     let Some(r) = end(&lower).strip_prefix("for each of those tokens, ") else {
         return false;
     };
-    let creations: Vec<Effect> = match &*prev {
-        Effect::Seq(v)
-            if !v.is_empty() && v.iter().all(|e| matches!(e, Effect::CreateToken { .. })) =>
-        {
-            v.clone()
-        }
-        Effect::CreateToken { .. } => vec![prev.clone()],
-        _ => return false,
+    // One instruction that creates them all, which records them all
+    // (`for_each_events::create_kinds_together`).
+    let plain = |e: &Effect| {
+        matches!(
+            e,
+            Effect::CreateToken {
+                attacking: false,
+                ..
+            }
+        )
     };
+    match &*prev {
+        Effect::Seq(v) if !v.is_empty() && v.iter().all(plain) => {}
+        e if plain(e) => {}
+        _ => return false,
+    }
     let saved = (b.it.clone(), b.targets.len());
     b.it = Sel::Var(EACH_TOKEN);
     let e = crate::oracle::effects::parse_sentence(r, b);
@@ -685,23 +697,12 @@ fn for_each_of_those_tokens(l: &str, prev: &mut Effect, b: &mut Builder) -> bool
         b.targets.truncate(saved.1);
         return false;
     };
-    let mut v = vec![Effect::Store {
-        var: ALL_CREATED,
-        sel: Sel::None,
-    }];
-    for c in creations {
-        v.push(c);
-        v.push(Effect::Store {
-            var: ALL_CREATED,
-            sel: Sel::Union(vec![Sel::Var(ALL_CREATED), Sel::Var(vars::CREATED)]),
-        });
-    }
-    v.push(Effect::ForEach {
-        sel: Sel::Var(ALL_CREATED),
+    let each = Effect::ForEach {
+        sel: Sel::Var(vars::CREATED),
         var: EACH_TOKEN,
         effect: Box::new(e),
-    });
-    *prev = Effect::Seq(v);
+    };
+    *prev = Effect::Seq(vec![std::mem::take(prev), each]);
     true
 }
 

@@ -288,3 +288,34 @@ fn trinispheres_floor_counts_only_the_mana_of_a_phyrexian_symbols_way() {
     assert_eq!(untapped_lands(&t, P0), 0);
     assert_eq!(t.life(P0), 18);
 }
+
+/// Dismember ({1}{B/P}{B/P}) under Trinisphere costs three mana however many of its symbols are
+/// paid for with life: {3} and 4 life with no black mana.
+#[test]
+fn dismember_under_trinisphere_costs_three_mana_and_the_life() {
+    cr!("601.2b", "601.2f", "107.4f", "601.2h");
+    interp!("minimum-total-cost-counts-symbols-before-the-ways-are-applied");
+    ruling!(
+        "Trinisphere",
+        "Finally, apply Trinisphere's effect if the mana component of the spell's cost is less than three mana"
+    );
+    for (trinisphere, lands, castable) in [(false, 1, true), (true, 1, false), (true, 2, false)] {
+        let mut t = TestGame::new(2);
+        if trinisphere {
+            t.battlefield(P1, "Trinisphere");
+        }
+        t.battlefield(P1, "Hill Giant");
+        t.lands(P0, "Wastes", lands);
+        let dismember = t.hand(P0, "Dismember");
+        let can = can_cast(&mut t, P0, dismember, CastMethod::Normal);
+        assert_eq!(can, castable, "{trinisphere} {lands}");
+    }
+    let mut t = TestGame::new(2);
+    t.battlefield(P1, "Trinisphere");
+    let giant = t.battlefield(P1, "Hill Giant");
+    t.lands(P0, "Wastes", 3);
+    let dismember = t.hand(P0, "Dismember");
+    t.cast(P0, dismember).target(giant).go();
+    assert_eq!(untapped_lands(&t, P0), 0);
+    assert_eq!(t.life(P0), 20 - 2 - 2);
+}

@@ -11,7 +11,8 @@ use smol_str::SmolStr;
 
 /// A filter parsed from a probe phrase "card [qualifiers]" without the probe's own head
 /// noun: only the qualifiers are meant ("you control", "of the chosen type"). `Card`
-/// would exclude tokens (CR 108.2), which the qualifiers don't.
+/// would exclude tokens (CR 108.2) and copies of cards that are cast (CR 112.1b), which the
+/// qualifiers don't.
 pub fn without_probe_card(f: Filter) -> Filter {
     match f {
         Filter::Card => Filter::Any,
@@ -20,6 +21,7 @@ pub fn without_probe_card(f: Filter) -> Filter {
                 .filter(|x| !matches!(x, Filter::Card))
                 .collect(),
         ),
+        Filter::Or(v) => Filter::Or(v.into_iter().map(without_probe_card).collect()),
         other => other,
     }
 }
@@ -386,7 +388,21 @@ fn two_phrases_same_head(s: &str) -> Option<(Filter, bool, &str)> {
     if np.contains(" or ") {
         return None;
     }
-    let (a, b) = (format!("{left} {tail}"), format!("{np} {tail}"));
+    // "a Doctor spell or creature spell with doctor's companion": what the second phrase's
+    // objects have ("with ...") is said of them alone, what follows it of both.
+    let after_own = tail.strip_prefix("with").and_then(|_| {
+        let (second, _, _) = parse_object_phrase(&np)?;
+        let (_, r) = parse_stat_suffix(&tail)
+            .or_else(|| parse_with_suffix(&tail))
+            .or_else(|| {
+                super::patterns::filter_suffix_patterns()
+                    .iter()
+                    .find_map(|p| (p.parse)(&tail, &second))
+            })?;
+        Some(r.trim_start().to_string())
+    });
+    let shared = after_own.as_deref().unwrap_or(&tail);
+    let (a, b) = (format!("{left} {shared}"), format!("{np} {tail}"));
     let (f1, plural1, rest1) = parse_object_phrase(&a)?;
     let (f2, plural2, rest2) = parse_object_phrase(&b)?;
     if rest1.trim() != rest2.trim() {
@@ -543,6 +559,17 @@ fn spell_type_before_types(s: &str) -> Option<(Filter, bool, &str)> {
     }
     let (f, plural, r) = parse_object_phrase(rest)?;
     Some((Filter::and(vec![st, f]), plural, r))
+}
+
+/// "enchanted creature", "equipped creature", "enchanted artifact" (the whole phrase,
+/// without an article): the permanent this one is attached to (CR 301.5f, 303.4m), not
+/// any permanent an Aura or Equipment is attached to ("an equipped creature").
+pub fn attached_object(s: &str) -> Option<Filter> {
+    let noun = s
+        .strip_prefix("enchanted ")
+        .or_else(|| s.strip_prefix("equipped "))?;
+    let (_, plural, tail) = parse_object_phrase(noun)?;
+    (!plural && end(tail).is_empty()).then_some(Filter::AttachedToSource)
 }
 
 pub fn parse_object_phrase(s: &str) -> Option<(Filter, bool, &str)> {
@@ -754,12 +781,17 @@ pub fn parse_object_phrase(s: &str) -> Option<(Filter, bool, &str)> {
             }
             // "Saga or enchantment creature", "Vehicle or artifact creature": a subtype
             // that isn't a creature type isn't narrowed by "creature" (no Saga is a
-            // creature); it is an alternative of its own.
+            // creature); it is an alternative of its own. One right before "creature"
+            // is: "Officers, Pilots, and Spacecraft creatures" are Spacecraft that are
+            // creatures (a Spacecraft not yet one isn't among them).
+            let foreign_type =
+                |h: &Filter| matches!(h, Filter::Subtype(st) if !is_creature_type(st));
             let (foreign, group): (Vec<Filter>, Vec<Filter>) =
-                if matches!(nf, Filter::Type(CardType::Creature)) && group.len() > 1 {
-                    group
-                        .into_iter()
-                        .partition(|h| matches!(h, Filter::Subtype(st) if !is_creature_type(st)))
+                if matches!(nf, Filter::Type(CardType::Creature))
+                    && group.len() > 1
+                    && !group.last().is_some_and(foreign_type)
+                {
+                    group.into_iter().partition(foreign_type)
                 } else {
                     (vec![], group)
                 };
@@ -1269,8 +1301,12 @@ pub fn parse_object_phrase(s: &str) -> Option<(Filter, bool, &str)> {
         parts.push(f);
         s = rest;
     }
+    let mut f = Filter::and(parts);
+    if plural {
+        f = super::patterns::filters_relational::counters_on_another(f);
+    }
     // "each other creature that shares a color with it": other than "it".
-    let f = super::patterns::filters_relational::other_than_referent(Filter::and(parts));
+    let f = super::patterns::filters_relational::other_than_referent(f);
     Some((f, plural, s))
 }
 

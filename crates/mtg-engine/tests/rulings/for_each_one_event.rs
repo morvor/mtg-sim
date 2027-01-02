@@ -4,10 +4,13 @@
 //! creation, one putting of counters on each object and one life gain, whatever shape the
 //! instruction compiles to, so an additive replacement effect applies to it once.
 
-use crate::r_s01_common::{supported, with_subtype};
+use crate::r_s01_common::{attack_with, custom_card, stack_library, supported, with_subtype};
+use mtg_engine::decision::Answer;
+use mtg_engine::events::Event;
+use mtg_engine::object::Zone;
 use mtg_engine::testing::*;
 use mtg_engine::turn::Step;
-use mtg_engine::types::counters;
+use mtg_engine::types::{counters, subtype_lists};
 use mtg_engine::*;
 
 fn foods(t: &TestGame, p: PlayerId) -> usize {
@@ -354,6 +357,114 @@ fn clone_legions_copies_of_different_creatures_are_one_creation() {
     assert_eq!(foods(&t, P0), 1, "{}", t.dump_log());
 }
 
+/// Answers `p`'s next choices of a creature type (Metallic Mimic: "As this creature enters,
+/// choose a creature type.", "Each other creature you control of the chosen type enters with an
+/// additional +1/+1 counter on it.").
+fn name_types(t: &mut TestGame, p: PlayerId, types: &[&str]) {
+    let all = &subtype_lists().creature;
+    for name in types {
+        let i = all.iter().position(|x| x == name).expect("creature type");
+        t.answer(p, DecisionKind::Option, Answer::Index(i));
+    }
+}
+
+/// "Whenever this creature attacks, for each attacking modified creature you control, create a
+/// tapped and attacking token that's a copy of that creature." (Mirror-Style Master): one
+/// creation too, though what each of the tokens attacks is chosen as it's created. Metallic
+/// Mimic and Grizzly Bears, each with a +1/+1 counter, attack with the Master: with Peregrin
+/// Took one Food, and the copy of the Mimic, for which Bear is chosen, isn't there yet as the
+/// Bears enter.
+#[test]
+fn mirror_style_masters_attacking_copies_of_different_creatures_are_one_creation() {
+    cr!("608.2f", "614.1a", "614.12", "508.4");
+    interp!("for-each-tokens-counters-life-one-event");
+    ruling!(
+        "Mirror-Style Master",
+        "All of the tokens enter the battlefield at the same time."
+    );
+    ruling!(
+        "Metallic Mimic",
+        "Creatures of the chosen type that enter the battlefield at the same time as Metallic Mimic won't enter with an additional +1/+1 counter."
+    );
+    supported("Mirror-Style Master");
+    supported("Metallic Mimic");
+    let mut t = TestGame::new(3);
+    t.battlefield(P0, "Peregrin Took");
+    let master = t.battlefield(P0, "Mirror-Style Master");
+    name_types(&mut t, P0, &["Goblin", "Bear"]);
+    let mimic = t.enter(P0, "Metallic Mimic");
+    t.g.obj_mut(mimic).summoning_sick = false;
+    let bears = t.battlefield(P0, "Grizzly Bears");
+    for c in [bears, mimic] {
+        t.g.add_counters(Entity::Object(c), counters::PLUS1, 1, None);
+    }
+    t.set_step(P0, Step::BeginningOfCombat);
+    // The Mimic is sent at P1, as the Food would be if it were a creature, the Bears at P2.
+    for p in [P1, P1, P2] {
+        t.answer_choose(P0, &[Entity::Player(p)]);
+    }
+    let there = Entity::Player(P1);
+    attack_with(&mut t, &[(master, there), (bears, there), (mimic, there)]);
+    t.resolve_all();
+    let combat = t.g.combat.as_ref().expect("combat");
+    let mut sent = Vec::new();
+    for name in ["Metallic Mimic", "Grizzly Bears"] {
+        let copies = t.named_on_battlefield(name);
+        let [_, copy] = copies[..] else {
+            panic!("{copies:?}");
+        };
+        assert!(t.obj_now(copy).tapped);
+        assert_eq!(t.counters(copy, counters::PLUS1), 0, "{name}");
+        sent.push((name, combat.attack_target(copy)));
+    }
+    let at = |p| Some(Entity::Player(p));
+    assert_eq!(
+        sent,
+        [("Metallic Mimic", at(P1)), ("Grizzly Bears", at(P2))]
+    );
+    let copy = t.named_on_battlefield("Metallic Mimic")[1];
+    let named = t.g.obj(copy).choices.creature_type.as_deref();
+    assert_eq!(named, Some("Bear"));
+    assert_eq!(foods(&t, P0), 1, "{}", t.dump_log());
+}
+
+/// "Whenever this creature attacks, for each opponent, create a tapped token that's a copy of
+/// the exiled card attacking that opponent." (Mardu Siegebreaker): what each token attacks is
+/// part of what it's created as, so each opponent's is a creation of its own (with Peregrin
+/// Took, a Food for each), but they're all created at the same time: of three copies of
+/// Metallic Mimic, for each of which Shapeshifter is chosen, none enters with a counter from
+/// another.
+#[test]
+fn tokens_sent_at_each_opponent_are_created_at_the_same_time() {
+    cr!("608.2f", "614.1a", "614.12", "508.4");
+    interp!("for-each-tokens-counters-life-one-event");
+    ruling!(
+        "Metallic Mimic",
+        "Creatures of the chosen type that enter the battlefield at the same time as Metallic Mimic won't enter with an additional +1/+1 counter."
+    );
+    supported("Mardu Siegebreaker");
+    let mut t = TestGame::new(4);
+    t.battlefield(P0, "Peregrin Took");
+    let mimic = t.battlefield(P0, "Metallic Mimic");
+    t.answer_targets(P0, &[Entity::Object(mimic)]);
+    let siegebreaker = t.enter(P0, "Mardu Siegebreaker");
+    t.resolve_all();
+    assert!(t.in_exile("Metallic Mimic"));
+    name_types(&mut t, P0, &["Shapeshifter"; 3]);
+    attack_with(&mut t, &[(siegebreaker, Entity::Player(P1))]);
+    t.resolve_all();
+    let combat = t.g.combat.as_ref().expect("combat");
+    let copies = t.named_on_battlefield("Metallic Mimic");
+    let sent: Vec<_> = copies.iter().map(|m| combat.attack_target(*m)).collect();
+    assert_eq!(sent, [P1, P2, P3].map(|p| Some(Entity::Player(p))));
+    for copy in copies {
+        let named = t.g.obj(copy).choices.creature_type.as_deref();
+        assert_eq!(named, Some("Shapeshifter"));
+        assert_eq!(t.counters(copy, counters::PLUS1), 0, "{}", t.dump_log());
+    }
+    assert_eq!(foods(&t, P0), 3, "{}", t.dump_log());
+}
+
 #[test]
 fn clone_legions_copies_get_one_thopter_from_stridehangar_whichever_kind_is_first() {
     // Stridehangar Automaton: "If one or more artifact tokens would be created under your
@@ -471,4 +582,112 @@ fn each_create_of_a_sentence_is_a_creation_of_its_own() {
         assert_eq!(treasures(&t, P0), 1, "{text}");
         assert_eq!(foods(&t, P0), foods_made, "{text}: {}", t.dump_log());
     }
+}
+
+/// P0 casts council's dilemma card `name` with `lands` Forests, and each of the three players
+/// votes for its option `vote` (0 or 1).
+fn cast_council(t: &mut TestGame, name: &str, lands: usize, vote: usize) {
+    supported(name);
+    t.set_step(P0, Step::PrecombatMain);
+    t.lands(P0, "Forest", lands);
+    for p in [P0, P1, P2] {
+        t.answer(p, DecisionKind::Option, Answer::Index(vote));
+    }
+    let spell = t.hand(P0, name);
+    t.cast(P0, spell).go();
+    t.resolve_all();
+}
+
+#[test]
+fn travel_through_caradhras_finds_a_land_for_each_vote_in_one_search() {
+    // "For each Redhorn Pass vote, search your library for a basic land card and put it onto
+    // the battlefield tapped. If you search your library this way, shuffle."
+    cr!("701.23h", "701.23f", "603.2c");
+    interp!("tempt-with-discoverys-extra-lands-in-one-search");
+    ruling!(
+        "Aven Mindcensor",
+        "the top four cards remain the same throughout the entire search"
+    );
+    // Three votes; the third basic land isn't among the top four cards, where P1's Aven
+    // Mindcensor has P0 search, and doesn't get there once the other two are found.
+    let library = ["Swamp", "Shock", "Plains", "Shock", "Mountain"];
+    for (mindcensor, finds) in [(false, [1, 1, 1]), (true, [1, 1, 0])] {
+        let mut t = TestGame::new(3);
+        if mindcensor {
+            t.battlefield(P1, "Aven Mindcensor");
+        }
+        t.custom(
+            P0,
+            custom_card(
+                "Homeland Watch",
+                "Enchantment",
+                "{1}",
+                None,
+                "Whenever one or more lands you control enter, you gain 1 life.",
+            ),
+            Zone::Battlefield,
+        );
+        stack_library(&mut t, P0, &library);
+        cast_council(&mut t, "Travel Through Caradhras", 6, 0);
+        let found = ["Swamp", "Plains", "Mountain"].map(|n| t.named_on_battlefield(n).len());
+        assert_eq!(found, finds, "{}", t.dump_log());
+        // They entered together; one search, one shuffle.
+        assert_eq!(t.life(P0), 21, "{}", t.dump_log());
+        let count = |f: fn(&Event) -> bool| t.g.turn_events.iter().filter(|e| f(e)).count();
+        assert_eq!(count(|e| matches!(e, Event::Searched { .. })), 1);
+        assert_eq!(count(|e| matches!(e, Event::Shuffled { .. })), 1);
+    }
+}
+
+#[test]
+fn cards_chosen_for_each_vote_or_damage_move_together() {
+    cr!("608.2f", "603.2c");
+    interp!("tempt-with-discoverys-extra-lands-in-one-search");
+    ruling!(
+        "Desecrated Tomb",
+        "You create one Bat token each time Desecrated Tomb’s ability triggers, no matter how many cards left your graveyard."
+    );
+    let bats = |t: &TestGame| with_subtype(t, P0, "Bat").len();
+    // "For each Mines of Moria vote, return a card from your graveyard to your hand.": three
+    // votes for two creature cards.
+    let mut t = TestGame::new(3);
+    t.battlefield(P0, "Desecrated Tomb");
+    t.graveyard(P0, "Grizzly Bears");
+    t.graveyard(P0, "Hill Giant");
+    cast_council(&mut t, "Travel Through Caradhras", 6, 1);
+    assert!(t.in_hand(P0, "Grizzly Bears") && t.in_hand(P0, "Hill Giant"));
+    assert_eq!(bats(&t), 1, "{}", t.dump_log());
+    // "Exile a card from your graveyard for each 1 damage prevented this way."
+    supported("Immortal Coil");
+    let mut t = TestGame::new(2);
+    t.battlefield(P0, "Desecrated Tomb");
+    t.battlefield(P0, "Immortal Coil");
+    for _ in 0..4 {
+        t.graveyard(P0, "Grizzly Bears");
+    }
+    let giant = t.battlefield(P1, "Hill Giant");
+    t.g.deal_damage(giant, Entity::Player(P0), 3, false);
+    t.resolve_all();
+    assert_eq!(t.graveyard_size(P0), 1);
+    assert_eq!(bats(&t), 1, "{}", t.dump_log());
+}
+
+#[test]
+fn selvalas_stampedes_free_vote_cards_enter_together() {
+    // "You may put a permanent card from your hand onto the battlefield for each free vote."
+    cr!("608.2f", "603.6a");
+    interp!("tempt-with-discoverys-extra-lands-in-one-search");
+    ruling!(
+        "Selvala's Stampede",
+        "followed by the permanent cards put onto the battlefield from your hand for the free votes"
+    );
+    let mut t = TestGame::new(3);
+    let bears = t.hand(P0, "Grizzly Bears");
+    let warden = t.hand(P0, "Soul Warden");
+    t.answer_choose(P0, &[Entity::Object(bears), Entity::Object(warden)]);
+    cast_council(&mut t, "Selvala's Stampede", 6, 1);
+    assert_eq!(t.named_on_battlefield("Grizzly Bears").len(), 1);
+    assert_eq!(t.named_on_battlefield("Soul Warden").len(), 1);
+    // Soul Warden, chosen after the Bears, sees them enter with it.
+    assert_eq!(t.life(P0), 21, "{}", t.dump_log());
 }

@@ -81,7 +81,7 @@ fn cast_this_turn(c: &str) -> Option<Condition> {
 
 fn history(c: &str) -> Option<Condition> {
     match c {
-        "you've committed a crime this turn" => {
+        "you've committed a crime this turn" | "you have committed a crime this turn" => {
             return Some(Condition::Custom(COMMITTED_CRIME_THIS_TURN.into()))
         }
         "you haven't committed a crime this turn" => {

@@ -153,6 +153,7 @@ fn damage_to_random_opponent(l: &str, b: &mut Builder) -> Option<Effect> {
             " to an opponent chosen at random",
             "choose an opponent at random",
         ),
+        (" to a random opponent", "choose an opponent at random"),
         (" to a player chosen at random", "choose a player at random"),
     ] {
         let Some(head) = l.strip_suffix(suffix) else {

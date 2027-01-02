@@ -216,9 +216,9 @@ fn a_land_that_leaves_as_it_makes_mana_is_used_last_and_once() {
 }
 
 #[test]
-fn a_mana_ability_that_exiles_or_exerts_its_source_pays_as_a_last_resort() {
-    cr!("601.2g", "605.3a", "118.3", "701.43a", "113.6m");
-    interp!("source-exiled-or-exerted-for-mana-last");
+fn a_mana_ability_that_exiles_its_source_pays_as_a_last_resort() {
+    cr!("601.2g", "605.3a", "118.3", "113.6m");
+    interp!("never-exerted-for-mana-automatically");
     // Ether: "{T}, Exile this artifact: Add {U}. When you next cast an instant or sorcery spell
     // this turn, copy that spell. You may choose new targets for the copy."
     let mut t = TestGame::new(2);
@@ -229,31 +229,72 @@ fn a_mana_ability_that_exiles_or_exerts_its_source_pays_as_a_last_resort() {
     assert!(t.on_battlefield(ether) && t.g.obj(island).tapped);
     assert!(pays(&mut t, "{U}"));
     assert_eq!(t.g.obj(t.g.current(ether)).zone, Zone::Exile);
-    // Oasis Ritualist: "{T}: Add one mana of any color. / {T}, Exert this creature: Add two
-    // mana of any one color."
-    let mut t = TestGame::new(2);
-    let druid = put(&mut t, P0, "Oasis Ritualist");
-    check(&t, &["{B}", "{B}{B}", "{1}{G}"], &["{B}{G}", "{3}"]);
-    let once = |t: &TestGame, cost: &str| {
-        let mut g = t.g.clone();
-        let cost = ManaCost::parse(cost).unwrap();
-        assert!(pay_mana(&mut g, P0, &cost, &SpendContext::default(), None).is_some());
-        g.obj(druid).exerted
-    };
-    assert!(!once(&t, "{B}"));
-    assert!(once(&t, "{B}{B}"));
-    // Exerting it is the last resort among creatures too: Axebane Guardian ("{T}: Add X mana in any
-    // combination of colors, where X is the number of creatures you control with defender.")
-    // pays {B}{B}.
-    put(&mut t, P0, "Axebane Guardian");
-    put(&mut t, P0, "Wall of Wood");
-    assert!(!once(&t, "{B}{B}"));
-    assert!(once(&t, "{B}{B}{G}{G}"));
     // Elvish Spirit Guide's "Exile this card from your hand: Add {G}" can't be activated while
     // it's on the battlefield (CR 113.6m).
     let mut t = TestGame::new(2);
     put(&mut t, P0, "Elvish Spirit Guide");
     check(&t, &[], &["{G}", "{1}"]);
+}
+
+/// Whether casting `card` from P0's hand is one of the legal actions.
+fn offered(t: &mut TestGame, card: ObjectId) -> bool {
+    t.g.recompute();
+    t.g.legal_actions(P0).contains(&Action::Cast {
+        card,
+        method: CastMethod::Normal,
+    })
+}
+
+#[test]
+fn a_permanent_is_exerted_for_mana_only_by_its_player() {
+    // Oasis Ritualist: "{T}: Add one mana of any color. / {T}, Exert this creature: Add two
+    // mana of any one color."
+    cr!("601.2g", "605.3a", "701.43a");
+    interp!("never-exerted-for-mana-automatically");
+    let mut t = TestGame::new(2);
+    t.set_step(P0, Step::PrecombatMain);
+    let druid = put(&mut t, P0, "Oasis Ritualist");
+    // Its first ability pays, the second never does.
+    check(&t, &["{B}", "{G}", "{1}"], &["{B}{B}", "{1}{G}", "{2}"]);
+    let bears = t.hand(P0, "Grizzly Bears");
+    assert!(!offered(&mut t, bears));
+    assert!(t.cast(P0, bears).try_go().is_err());
+    assert!(t.in_hand(P0, "Grizzly Bears"));
+    assert!(!t.g.obj(druid).tapped && !t.g.obj(druid).exerted);
+    // Once its controller has activated it, with priority, the mana pays.
+    // (White, blue, black, red, green.)
+    t.answer(P0, DecisionKind::Option, Answer::Index(4));
+    t.activate(P0, druid, 1, &[]).unwrap();
+    assert!(t.g.obj(druid).exerted);
+    assert_eq!(pool(&t), [ManaType::G, ManaType::G]);
+    assert!(offered(&mut t, bears));
+    t.cast(P0, bears).go();
+    t.resolve_all();
+    assert_eq!(t.named_on_battlefield("Grizzly Bears").len(), 1);
+
+    // Arena of Glory: "{T}: Add {R}. / {R}, {T}, Exert this land: Add {R}{R}. If any of that
+    // mana is spent on a creature spell, it gains haste until end of turn."
+    let mut t = TestGame::new(2);
+    t.set_step(P0, Step::PrecombatMain);
+    let arena = put(&mut t, P0, "Arena of Glory");
+    let mountains = t.lands(P0, "Mountain", 2);
+    // Three mana with the three lands tapped, not four with the Arena exerted.
+    check(&t, &["{R}{R}{R}"], &["{R}{R}{R}{R}", "{3}{R}"]);
+    let giant = t.hand(P0, "Hill Giant");
+    assert!(!offered(&mut t, giant));
+    let piker = t.hand(P0, "Goblin Piker");
+    assert!(offered(&mut t, piker));
+    t.activate(P0, arena, 1, &[]).unwrap();
+    assert!(t.g.obj(arena).exerted);
+    let tapped = mountains.iter().filter(|m| t.g.obj(**m).tapped).count();
+    assert_eq!(tapped, 1);
+    // {R}{R} and a Mountain: the Piker with the Arena's mana, still not the Giant ({3}{R}).
+    assert!(offered(&mut t, piker) && !offered(&mut t, giant));
+    t.lands(P0, "Mountain", 1);
+    assert!(offered(&mut t, giant));
+    t.cast(P0, giant).go();
+    t.resolve_all();
+    assert_eq!(t.named_on_battlefield("Hill Giant").len(), 1);
 }
 
 /// Whether P0 can cast `name` from their hand with the mana their permanents make: it's then one

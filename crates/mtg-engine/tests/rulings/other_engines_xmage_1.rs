@@ -1,12 +1,15 @@
 //! Situations other engines got wrong (docs/other-engines/index.tsv, source
 //! gorge-compliance): characteristics, layers and triggered abilities.
 
+use crate::r_p008_common::hit_player;
 use crate::r_p081_common::colors;
 use crate::r_s01_common::{creatures, supported, tokens, triggers_on_stack, with_subtype};
-use crate::r_s02_common::destroy;
+use crate::r_s02_common::{create_token, destroy};
 use crate::r_s06_common::{activate_containing, attach_new, has_kw};
 use crate::r_s17_common::transform;
+use crate::r_s24_common::choose_creature_type;
 use crate::r_s25_common::{abilities_from, cast_new, name_now};
+use mtg_engine::decision::Answer;
 use mtg_engine::keywords::KeywordKind;
 use mtg_engine::object::{CastMethod, Zone};
 use mtg_engine::testing::*;
@@ -68,7 +71,7 @@ fn an_animated_changeling_artifact_is_still_every_creature_type() {
 
 #[test]
 fn each_mode_of_wild_shape_makes_its_own_creature_type() {
-    cr!("700.2", "205.1a", "613.1d", "613.4b");
+    cr!("700.2a", "205.1a", "613.1d", "613.4b");
     supported("Wild Shape");
     // "Until end of turn, target creature you control has that base power and toughness,
     // becomes that creature type, and gains that ability."
@@ -192,21 +195,36 @@ fn lifecraft_engine_gives_its_type_to_a_vehicle_crewed_later() {
 
 #[test]
 fn a_back_faces_loyalty_ability_outlives_the_planeswalker_as_that_face() {
-    cr!("113.7a", "704.5i", "712.6a", "712.6d", "608.2h");
+    cr!("113.7a", "704.5i", "712.6a", "712.6d");
     supported("Oko, Lorwyn Liege // Oko, Shadowmoor Scion");
-    let mut t = game();
-    let oko = t.battlefield(P0, "Oko, Lorwyn Liege // Oko, Shadowmoor Scion");
-    transform(&mut t, oko);
-    assert_eq!(t.counters(oko, "loyalty"), 3);
-    activate_containing(&mut t, P0, oko, "Elk").unwrap();
-    t.settle();
-    // −3: no loyalty is left, so Oko is put into the graveyard, a card with its front face's
-    // characteristics; the ability's source was the back face.
-    assert!(t.in_graveyard(P0, "Oko, Lorwyn Liege"));
-    assert_eq!(abilities_from(&t, oko).len(), 1);
-    assert_eq!(t.g.obj(oko).chars.name, "Oko, Shadowmoor Scion");
-    t.resolve_all();
-    assert_eq!(with_subtype(&t, P0, "Elk").len(), 2);
+    // −3: "Create two 3/3 green Elk creature tokens."; −6: "Choose a creature type. You get an
+    // emblem with 'Creatures you control of the chosen type get +3/+3 and have vigilance and
+    // hexproof.'"
+    for (loyalty, ability) in [(3, "Elk creature tokens"), (6, "Choose a creature type")] {
+        let mut t = game();
+        let oko = t.battlefield(P0, "Oko, Lorwyn Liege // Oko, Shadowmoor Scion");
+        transform(&mut t, oko);
+        t.g.add_counters(obj(oko), "loyalty", loyalty - 3, None);
+        assert_eq!(t.counters(oko, "loyalty"), loyalty);
+        activate_containing(&mut t, P0, oko, ability).unwrap();
+        t.settle();
+        // No loyalty is left, so Oko is put into the graveyard, a card with its front face's
+        // characteristics; the ability's source was the back face.
+        assert!(t.in_graveyard(P0, "Oko, Lorwyn Liege"));
+        assert_eq!(abilities_from(&t, oko).len(), 1);
+        assert_eq!(t.g.obj(oko).chars.name, "Oko, Shadowmoor Scion");
+        if loyalty == 3 {
+            t.resolve_all();
+            assert_eq!(with_subtype(&t, P0, "Elk").len(), 2);
+        } else {
+            choose_creature_type(&mut t, P0, "Elk");
+            t.resolve_all();
+            let elk = create_token(&mut t, P0, "Elk");
+            t.g.recompute();
+            assert_eq!(t.pt(elk), (4, 4));
+            assert!(has_kw(&t, elk, KeywordKind::Vigilance));
+        }
+    }
 }
 
 #[test]
@@ -268,7 +286,7 @@ fn a_spells_own_cast_trigger_doesnt_count_the_spell_as_another() {
 
 #[test]
 fn sanar_leaves_a_revealed_card_of_a_color_you_dont_have() {
-    cr!("105.2", "608.2c");
+    cr!("105.2", "608.2d");
     supported("Sanar, Innovative First-Year");
     // Sanar alone is blue and red: two nonland cards are revealed, and the green one can't
     // be exiled for either color.
@@ -478,7 +496,7 @@ fn valiant_counts_only_its_controllers_targeting() {
 
 #[test]
 fn if_its_a_creature_sees_a_stationed_spacecraft() {
-    cr!("608.2c", "722.2a", "722.2b");
+    cr!("608.2c", "722.2b");
     supported("Shields Up!");
     supported("Enterprise NX-01");
     // "Target artifact or creature you control gains hexproof and indestructible until end of
@@ -495,6 +513,64 @@ fn if_its_a_creature_sees_a_stationed_spacecraft() {
         assert_eq!(t.counters(ship, "+1/+1"), u32::from(charge == 6));
         assert!(has_kw(&t, ship, KeywordKind::Hexproof));
         assert!(has_kw(&t, ship, KeywordKind::Indestructible));
+    }
+    // The other cards that look for a creature see a ship, too: D-7 Battle Cruiser is red and,
+    // at 8+, a 3/3 creature.
+    for name in [
+        "Teyo, Diamondblade Mage",
+        "Teyo, Lightshield Expert",
+        "Splinter & Leo, Father & Son",
+        "Raft Security Officer",
+        "Mangara's Equity",
+        "Circle of Solace",
+    ] {
+        supported(name);
+        for charge in [7, 8] {
+            let mut t = game();
+            let ship = t.battlefield(P0, "D-7 Battle Cruiser");
+            t.g.add_counters(obj(ship), "charge", charge, None);
+            t.g.recompute();
+            let seen = match name {
+                // "... costs {1} less to activate if it targets a creature with power 3 or less."
+                "Raft Security Officer" => {
+                    let officer = t.battlefield(P0, name);
+                    t.lands(P0, "Wastes", 1);
+                    let _ = t.activate(P0, officer, 0, &[obj(ship)]);
+                    t.resolve_all();
+                    t.obj_now(ship).tapped
+                }
+                // "Whenever a creature of the chosen color deals damage to you ..."
+                "Mangara's Equity" => {
+                    t.answer(P0, DecisionKind::Option, Answer::Index(1));
+                    t.enter(P0, name);
+                    hit_player(&mut t, ship, P0, 2);
+                    t.resolve_all();
+                    t.obj_now(ship).damage == 2
+                }
+                // "The next time a creature of the chosen type would deal damage to you ..."
+                "Circle of Solace" => {
+                    t.battlefield(P0, "Maskwood Nexus");
+                    choose_creature_type(&mut t, P0, "Goblin");
+                    let circle = t.enter(P0, name);
+                    t.lands(P0, "Plains", 2);
+                    activate_containing(&mut t, P0, circle, "chosen type").unwrap();
+                    t.resolve_all();
+                    hit_player(&mut t, ship, P0, 2);
+                    t.life(P0) == 20
+                }
+                // "If it's a creature", and for Splinter & Leo "each other creature".
+                _ => {
+                    let teyo = name.starts_with("Teyo");
+                    let target = if teyo { obj(ship) } else { Entity::Player(P0) };
+                    t.answer(P0, DecisionKind::Modes, Answer::Indices(vec![1]));
+                    t.answer_targets(P0, &[target]);
+                    t.enter(P0, name);
+                    t.resolve_all();
+                    t.counters(ship, "+1/+1") == 1
+                }
+            };
+            assert_eq!(seen, charge == 8, "{name}");
+        }
     }
 }
 
@@ -617,7 +693,7 @@ fn living_brain_triggers_on_your_turn_only() {
 
 #[test]
 fn a_cost_of_x_defined_by_the_exiled_card_cant_be_paid_without_one() {
-    cr!("107.3c", "602.2b");
+    cr!("107.3c", "602.2b", "607.2a");
     ruling!(
         "Prototype Portal",
         "You may not activate the second ability if no card has been exiled with Prototype Portal. In that case, the value of {X} is undefined and can't be paid."
@@ -631,7 +707,8 @@ fn a_cost_of_x_defined_by_the_exiled_card_cant_be_paid_without_one() {
         ("Elite Arcanist", "Shock"),
     ] {
         supported(name);
-        for exiled in [false, true] {
+        // A card that has left exile again is no longer "the exiled card".
+        for (exiled, gone) in [(false, false), (true, false), (true, true)] {
             let mut t = game();
             let card_id = t.hand(P0, card);
             t.answer_yes(P0, exiled);
@@ -640,9 +717,16 @@ fn a_cost_of_x_defined_by_the_exiled_card_cant_be_paid_without_one() {
             t.resolve_all();
             assert_eq!(t.in_exile(card), exiled, "{name}");
             t.clear_answers();
+            if gone {
+                let in_exile = t.g.current(card_id);
+                cast_new(&mut t, P0, "Pull from Eternity", &[obj(in_exile)]);
+                t.resolve_all();
+                assert!(t.in_graveyard(P0, card), "{name}");
+            }
             t.g.objects[it.0 as usize].summoning_sick = false;
             t.lands(P0, "Wastes", 3);
-            assert_eq!(t.activate(P0, it, 0, &[]).is_ok(), exiled, "{name}");
+            let activated = t.activate(P0, it, 0, &[]).is_ok();
+            assert_eq!(activated, exiled && !gone, "{name}");
         }
     }
 }

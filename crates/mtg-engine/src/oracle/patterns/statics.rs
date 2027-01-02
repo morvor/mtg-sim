@@ -991,13 +991,33 @@ fn parse_group(s: &str) -> Option<Subject> {
 /// A bare group of a subtype whose plural is the same word: "Eldrazi you control",
 /// "Merfolk you control" (Path of Annihilation).
 fn invariant_plural(s: &str) -> bool {
-    const INVARIANT: &[&str] = &[
-        "eldrazi", "merfolk", "kithkin", "moonfolk", "sheep", "fish", "kor", "samurai", "deer",
-        "elk", "moose", "bison", "squid", "kavu", "slith",
-    ];
     let w = s.split(' ').next().unwrap_or("");
-    INVARIANT.contains(&w)
+    plural_like_singular(w)
         && (s.ends_with(" you control") || s.ends_with(" your opponents control"))
+}
+
+/// Whether the plural of the noun `w` is the same word.
+pub(crate) fn plural_like_singular(w: &str) -> bool {
+    const INVARIANT: &[&str] = &[
+        "eldrazi",
+        "merfolk",
+        "kithkin",
+        "moonfolk",
+        "sheep",
+        "fish",
+        "kor",
+        "samurai",
+        "deer",
+        "elk",
+        "moose",
+        "bison",
+        "squid",
+        "kavu",
+        "slith",
+        "spacecraft",
+        "nephilim",
+    ];
+    INVARIANT.contains(&w)
 }
 
 // ---------------------------------------------------------------------------
@@ -1979,6 +1999,11 @@ fn type_predicate(r: &str, subj: &Subject) -> Option<Vec<Out>> {
                 if !creature || !tw.subtypes.iter().all(|s| is_creature_type(s)) {
                     return None;
                 }
+                // "a 3/3 Elemental artifact creature that's still a land" (Stalking Stones; see
+                // `planeswalkers_modal_becomes::retain_prior_types`).
+                if artifact_creature {
+                    mods.push(Modification::RemoveAllCreatureTypes);
+                }
                 mods.push(Modification::AddSubtypes(tw.subtypes.clone()));
             }
         } else if artifact_creature {
@@ -2703,6 +2728,13 @@ fn parse_body(
                 Some(v)
             }
             None => None,
+        };
+        // "Each Skeleton you control ... gets +X/+0, where X is the number of other Skeletons
+        // you control" (Skeletal Swarming): other than each affected object, as in a group's
+        // "for each other ...".
+        let x = match subject.it {
+            None => x.map(super::filters_relational::other_than_affected),
+            Some(_) => x,
         };
         let mut outs = Vec::new();
         let mut ok = true;

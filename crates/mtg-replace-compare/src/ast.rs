@@ -14,11 +14,12 @@ use mtg_engine::ability::{
     self as ab, ChoiceKind, Destination, Effect as AEffect, Filter, PlayerFilter, PlayerRef,
     ReplacementAction, ReplacementDef, ReplacementEvent, Sel, StepKind, Value, ZoneKind,
 };
+use mtg_engine::procedures::Procedure;
 use mtg_engine::types::{CardType as ACardType, Color as AColor};
 use mtg_replace_ref::{
     Action, AmountExpr, CardType, Chars, ChoiceSet, Color, Effect, EffectId, ObjExpr, ObjFilter,
-    Origin, Pattern, PlayerExpr, PlayerRel, PreventAmount, RecipientExpr, RecipientFilter, Step,
-    Template, TokenSpec, Zone,
+    Origin, Pattern, PlayerExpr, PlayerRel, PlayersExpr, PreventAmount, RecipientExpr,
+    RecipientFilter, Step, Template, TokenSpec, Zone,
 };
 
 /// What a definition is translated against.
@@ -26,8 +27,11 @@ use mtg_replace_ref::{
 pub struct Cx {
     /// The effect's source.
     pub src: u32,
-    /// The object the source is attached to ("enchanted creature").
-    pub attached: Option<u32>,
+    /// The object the source is attached to ("enchanted creature"), and its controller.
+    pub attached: Option<(u32, u32)>,
+    /// Whether an instruction to transform the source would, if known: the reference has no
+    /// transforming, so what depends on it is said here.
+    pub can_transform: Option<bool>,
 }
 
 /// Where the effect comes from.
@@ -160,6 +164,23 @@ pub fn filter(f: &Filter, cx: &Cx, entering: bool) -> Option<ObjFilter> {
                 merge(&mut o, filter(x, cx, entering)?)?;
             }
         }
+        // "A permanent your team controls" (Pir, Imaginative Rascal; CR 102.4): yours, in a game
+        // without teams (`translate` leaves the effect out of one with them).
+        Filter::Or(v)
+            if matches!(
+                v.as_slice(),
+                [
+                    Filter::ControlledBy(ab::PlayerRel::You),
+                    Filter::ControlledBy(ab::PlayerRel::Teammate)
+                ]
+            ) =>
+        {
+            o.controller = Some(PlayerRel::You);
+        }
+        // "A card or token" (Festival of Embers): anything but a copy of a spell.
+        Filter::Or(v) if matches!(v.as_slice(), [Filter::Card, Filter::Token]) => {
+            o = crate::translate::card_or_token();
+        }
         Filter::Or(v) => {
             // Only a list of card types, of subtypes or of colors.
             let parts: Vec<ObjFilter> = v
@@ -223,14 +244,17 @@ pub fn filter(f: &Filter, cx: &Cx, entering: bool) -> Option<ObjFilter> {
         Filter::Named(n) => o.name = Some(n.to_string()),
         Filter::HasCounter(Some(k)) => o.has_counter = Some(k.to_string()),
         Filter::InZone(z) => o.zone = Some(zone(*z)?),
+        // A card or a copy on the stack (CR 112.1); the source of an ability's damage is
+        // never the ability (CR 113.7).
+        Filter::Spell => o.zone = Some(Zone::Stack),
         Filter::In(sel) => match sel.as_ref() {
             Sel::This => o.this = true,
-            Sel::AttachedTo => o.is = Some(cx.attached?),
+            Sel::AttachedTo => o.is = Some(cx.attached?.0),
             _ => return None,
         },
         Filter::Objects(ids) if ids.len() == 1 => o.is = Some(ids[0].0),
         // "Enchanted creature" (as `In(AttachedTo)`).
-        Filter::AttachedToSource => o.is = Some(cx.attached?),
+        Filter::AttachedToSource => o.is = Some(cx.attached?.0),
         _ => return None,
     }
     Some(o)
@@ -268,6 +292,21 @@ fn recipient(
             None => None,
         },
     })
+}
+
+/// What counters are put on: a player, or a permanent ("a creature" is one on the battlefield,
+/// CR 109.2, not a suspended creature card). One entering with counters (CR 122.6) is taken as it
+/// would exist there (CR 614.12).
+fn counters_on(
+    players: &Option<PlayerFilter>,
+    objects: &Option<Filter>,
+    cx: &Cx,
+) -> Option<RecipientFilter> {
+    let mut on = recipient(players, objects, cx)?;
+    if let Some(o) = &mut on.object {
+        o.zone.get_or_insert(Zone::Battlefield);
+    }
+    Some(on)
 }
 
 /// The events a definition watches, and whether it affects only its own object ("this
@@ -377,7 +416,7 @@ pub fn pattern(e: &ReplacementEvent, cx: &Cx) -> Option<(Pattern, bool)> {
         } => (
             Pattern::PutCounters {
                 by: None,
-                on: recipient(on_players, on_objects, cx)?,
+                on: counters_on(on_players, on_objects, cx)?,
                 counter: kind.as_ref().map(|k| k.to_string()),
                 effect_only: false,
             },
@@ -396,25 +435,66 @@ pub fn pattern(e: &ReplacementEvent, cx: &Cx) -> Option<(Pattern, bool)> {
                     Some(p) => Some(player_rel(p)?),
                     None => None,
                 },
-                on: recipient(on_players, on_objects, cx)?,
+                on: counters_on(on_players, on_objects, cx)?,
                 counter: kind.as_ref().map(|k| k.to_string()),
                 effect_only: *effect_only,
             },
             false,
         ),
-        // "If you would put one or more counters on a permanent or player" (Vorinclex).
+        // "If you would put one or more counters on a permanent or player" (Vorinclex): a
+        // suspended card in exile is neither (CR 110.1).
         ReplacementEvent::PutCountersBy { by, kind } => (
             Pattern::PutCounters {
                 by: Some(player_rel(by)?),
-                on: RecipientFilter::any(),
+                on: RecipientFilter::either(
+                    PlayerRel::Any,
+                    ObjFilter {
+                        zone: Some(Zone::Battlefield),
+                        ..ObjFilter::any()
+                    },
+                ),
                 counter: kind.as_ref().map(|k| k.to_string()),
                 effect_only: false,
             },
             false,
         ),
-        ReplacementEvent::CreateTokens(p) => (
+        // The reference tells no creator from the player under whose control the tokens are
+        // created: they're the same but for Crafty Cutpurse, whose effect isn't translated.
+        ReplacementEvent::CreateTokens(p)
+        | ReplacementEvent::TokensCreatedBy {
+            who: p,
+            tokens: Filter::Any,
+        } => (
             Pattern::CreateTokens {
                 controller: player_filter(p)?,
+                effect_only: false,
+            },
+            false,
+        ),
+        // "If an effect would create one or more tokens under your control" (CR 614.16).
+        ReplacementEvent::CreateTokensByEffect(p) => (
+            Pattern::CreateTokens {
+                controller: player_filter(p)?,
+                effect_only: true,
+            },
+            false,
+        ),
+        // "If your life total would be reduced to 0 or less" (Enduring Angel).
+        ReplacementEvent::LifeReducedTo { who, to } => (
+            Pattern::LifeReduced {
+                player: player_filter(who)?,
+                to: i64::from(*to),
+            },
+            false,
+        ),
+        // "If an opponent would mill one or more cards" (The Water Crystal).
+        ReplacementEvent::Action {
+            kind: ab::ReplaceableAction::Mill,
+            who,
+            objects: None,
+        } => (
+            Pattern::Mill {
+                player: player_filter(who)?,
             },
             false,
         ),
@@ -466,11 +546,13 @@ fn is_event_object(s: &Sel) -> bool {
     matches!(s, Sel::TriggerObject | Sel::TriggerLki)
 }
 
-/// The instructions an effect performs instead of (or after) the event, in order.
-pub fn templates(e: &AEffect) -> Option<Vec<Template>> {
+/// The instructions an effect performs instead of (or after) the event, `damage` or another,
+/// in order.
+pub fn templates(e: &AEffect, damage: bool) -> Option<Vec<Template>> {
     let mut env = Env {
         you: PlayerExpr::You,
         vars: vec![],
+        damage,
     };
     env.templates(e)
 }
@@ -480,6 +562,8 @@ pub fn templates(e: &AEffect) -> Option<Vec<Template>> {
 struct Env {
     you: PlayerExpr,
     vars: Vec<(ab::Var, AmountExpr)>,
+    /// The event is damage: "that creature" is the one it would be dealt to.
+    damage: bool,
 }
 
 impl Env {
@@ -495,6 +579,11 @@ impl Env {
     fn amount(&self, v: &Value) -> Option<AmountExpr> {
         Some(match v {
             Value::EventAmount => AmountExpr::EventAmount,
+            // "Prevent that damage. Each opponent mills that many cards": the damage, whether or
+            // not it could be prevented (CR 615.12).
+            Value::Var(mtg_engine::prevention::THAT_DAMAGE) if self.damage => {
+                AmountExpr::EventDamage
+            }
             Value::Var(x) => self.vars.iter().find(|(k, _)| k == x)?.1,
             _ => AmountExpr::Fixed(fixed(v)?),
         })
@@ -537,6 +626,32 @@ impl Env {
                 player: self.player(who)?,
                 amount: self.amount(n)?,
             }],
+            // "Each opponent mills that many cards" (The Mindskinner).
+            AEffect::Mill {
+                who: PlayerRef::EachOpponent,
+                n,
+            } if matches!(self.you, PlayerExpr::You) => vec![Template::ForEach {
+                players: PlayersExpr::EachOpponent,
+                template: Box::new(Template::Mill {
+                    player: PlayerExpr::Each,
+                    count: self.amount(n)?,
+                }),
+            }],
+            AEffect::Mill { who, n } => vec![Template::Mill {
+                player: self.player(who)?,
+                count: self.amount(n)?,
+            }],
+            // "For each 1 damage prevented this way, create a 3/1 red Elemental Shaman creature
+            // token with haste." (Hostility): that many tokens.
+            AEffect::Repeat { times, effect } if creates_one(effect) => {
+                let count = self.amount(times)?;
+                let mut out = self.templates(effect)?;
+                let [Template::CreateTokens { count: n, .. }] = out.as_mut_slice() else {
+                    return None;
+                };
+                *n = count;
+                out
+            }
             AEffect::Exile {
                 what,
                 face_down: false,
@@ -571,6 +686,13 @@ impl Env {
                 counter: kind.to_string(),
                 amount: self.amount(n)?,
             }],
+            AEffect::AddCounters { what, kind, n } if self.damage && is_event_object(what) => {
+                vec![Template::PutCounters {
+                    on: RecipientExpr::EventRecipient,
+                    counter: kind.to_string(),
+                    amount: self.amount(n)?,
+                }]
+            }
             // Umbra armor (CR 702.89a): "instead remove all damage marked on it and destroy
             // this Aura".
             AEffect::Custom(c) if c.as_str() == mtg_engine::kw::umbra_armor::REMOVE_DAMAGE => {
@@ -596,6 +718,7 @@ impl Env {
                     &Cx {
                         src: 0,
                         attached: None,
+                        can_transform: None,
                     },
                     false,
                 )
@@ -622,7 +745,7 @@ impl Env {
                 controller,
                 tapped: false,
                 attacking: false,
-            } if spec.abilities.is_empty() => vec![Template::CreateTokens {
+            } if only_keywords(spec) => vec![Template::CreateTokens {
                 controller: self.player(controller)?,
                 count: self.amount(count)?,
                 token: token_spec(spec)?,
@@ -630,6 +753,53 @@ impl Env {
             _ => return None,
         })
     }
+}
+
+/// Whether `e` creates one token.
+fn creates_one(e: &AEffect) -> bool {
+    matches!(e, AEffect::CreateToken { count, .. } if fixed(count) == Some(1))
+}
+
+/// Whether a token has no abilities but keywords (the reference is told those it looks at,
+/// [`token_spec`]).
+fn only_keywords(s: &ab::TokenSpec) -> bool {
+    s.abilities
+        .iter()
+        .all(|a| matches!(a.kind, ab::AbilityKind::Keyword(_)))
+}
+
+/// What Enduring Angel's effect does instead: "transform this creature and your life total
+/// becomes 3. Then if this creature didn't transform this way, you lose the game." The
+/// reference has no transforming (no event, and it doesn't look at what the permanent is
+/// afterwards), so the last sentence is there if the permanent can't.
+fn life_becomes(e: &AEffect, cx: &Cx) -> Option<Vec<Template>> {
+    let AEffect::Seq(v) = e else { return None };
+    let [AEffect::Transform { what: Sel::This }, life @ AEffect::SetLife { .. }, AEffect::If {
+        cond: ab::Condition::Not(c),
+        then,
+        otherwise,
+    }] = v.as_slice()
+    else {
+        return None;
+    };
+    let transformed = matches!(c.as_ref(), ab::Condition::SelMatches(Sel::This, Filter::In(s))
+        if matches!(s.as_ref(), Sel::Var(mtg_engine::transform_rules::TRANSFORMED_THIS_WAY)));
+    let loses = matches!(
+        then.as_ref(),
+        AEffect::LoseGame {
+            who: PlayerRef::You
+        }
+    );
+    if !transformed || !loses || !matches!(otherwise.as_ref(), AEffect::Noop) {
+        return None;
+    }
+    let mut out = templates(life, false)?;
+    if !cx.can_transform? {
+        out.push(Template::LoseGame {
+            player: PlayerExpr::You,
+        });
+    }
+    Some(out)
 }
 
 /// The zones of "[all the cards in] your hand, your graveyard, all permanents you own":
@@ -663,6 +833,12 @@ fn owned_zones(s: &Sel) -> Option<Vec<Zone>> {
 }
 
 fn token_spec(s: &ab::TokenSpec) -> Option<TokenSpec> {
+    let keywords = || {
+        s.abilities.iter().filter_map(|a| match &a.kind {
+            ab::AbilityKind::Keyword(k) => Some(k),
+            _ => None,
+        })
+    };
     Some(TokenSpec {
         chars: Chars {
             name: s.name.to_string(),
@@ -673,6 +849,13 @@ fn token_spec(s: &ab::TokenSpec) -> Option<TokenSpec> {
                 .collect::<Option<_>>()?,
             subtypes: s.subtypes.iter().map(|t| t.to_string()).collect(),
             colors: s.colors.iter().map(color).collect(),
+            keywords: keywords()
+                .map(|k| format!("{:?}", k.kind).to_lowercase())
+                .collect(),
+            toxic: keywords()
+                .filter(|k| k.kind == mtg_engine::keywords::KeywordKind::Toxic)
+                .filter_map(|k| u32::try_from(k.n?).ok())
+                .sum(),
             power: s.power.map(i64::from),
             toughness: s.toughness.map(i64::from),
             ..Default::default()
@@ -712,7 +895,7 @@ pub fn action(
     let damage = matches!(pat, Pattern::Damage { .. });
     let counting = matches!(
         pat,
-        Pattern::PutCounters { .. } | Pattern::CreateTokens { .. }
+        Pattern::PutCounters { .. } | Pattern::CreateTokens { .. } | Pattern::Mill { .. }
     ) || matches!(pat, Pattern::ZoneChange { to, .. } if to == &[Zone::Battlefield]);
     let life = matches!(pat, Pattern::GainLife { .. } | Pattern::LoseLife { .. });
     let mut shield = None;
@@ -748,6 +931,7 @@ pub fn action(
                 &Cx {
                     src: 0,
                     attached: None,
+                    can_transform: None,
                 },
                 false,
             )?,
@@ -784,6 +968,11 @@ pub fn action(
                     mtg_replace_ref::Target::Object(v[0].0)
                 }
                 Sel::Players(PlayerRef::Player(p)) => mtg_replace_ref::Target::Player(p.0 as u32),
+                // ("All damage that would be dealt to enchanted creature is dealt to its
+                // controller instead", Treacherous Link.)
+                Sel::Players(PlayerRef::ControllerOf(of)) if matches!(**of, Sel::AttachedTo) => {
+                    mtg_replace_ref::Target::Player(cx.attached?.1)
+                }
                 _ => return None,
             },
         },
@@ -842,7 +1031,7 @@ pub fn action(
         },
         ReplacementAction::PreventAndThen(None, e) if damage => Action::Prevent {
             amount: PreventAmount::All,
-            then: templates(e)?,
+            then: templates(e, true)?,
         },
         ReplacementAction::Multiply(k) if damage => Action::MultiplyDamage {
             factor: u32::try_from(*k).ok()?,
@@ -886,11 +1075,16 @@ pub fn action(
             multiply: 1,
             add: i64::from(fixed(v)?),
         },
+        ReplacementAction::Instead(e) if matches!(pat, Pattern::LifeReduced { .. }) => {
+            Action::ReplaceWith {
+                events: life_becomes(e, cx)?,
+            }
+        }
         ReplacementAction::Instead(e) => Action::ReplaceWith {
-            events: templates(e)?,
+            events: templates(e, damage)?,
         },
         ReplacementAction::Also(e) => Action::After {
-            events: templates(e)?,
+            events: templates(e, damage)?,
         },
         _ => return None,
     };
@@ -928,6 +1122,42 @@ fn as_enters(e: &AEffect) -> Option<Vec<Action>> {
             counter: kind.to_string(),
             amount: fixed(n)?,
         }],
+        // "... as a copy of ..., except it enters with X additional +1/+1 counters on it"
+        // (Altered Ego, CR 707.9e): the counters go with the copy effect, in one
+        // `Action::All` with it (`effect_of_parts`). Where they depend on what's copied
+        // ("if it's a creature", "the same number and kinds of counters the copied permanent
+        // has") the reference, given a number and a kind, can't say them.
+        AEffect::EnterCopyExtra {
+            only_if: None,
+            mods,
+            effect,
+        } if mods.is_empty() => match effect.as_ref() {
+            AEffect::EnterWithCounters { kind, n } if kind.as_str() != ab::EACH_KIND_ON_COPIED => {
+                vec![Action::EnterWithCounters {
+                    counter: kind.to_string(),
+                    amount: fixed(n)?,
+                }]
+            }
+            _ => return None,
+        },
+        // "You may exile two creature cards from graveyards. If you do, it enters as a copy
+        // of one of those cards with a number of additional +1/+1 counters on it equal to
+        // the power of the other card." (The Mimeoplasm.)
+        AEffect::Procedure(p) => match p.as_ref() {
+            Procedure::EnterAsCopyOfOneExiled { what, counter } => {
+                let cx = Cx {
+                    src: 0,
+                    attached: None,
+                    can_transform: None,
+                };
+                vec![Action::EnterAsCopyOfOneExiled {
+                    of: filter(what, &cx, false)?,
+                    optional: true,
+                    counter: counter.to_string(),
+                }]
+            }
+            _ => return None,
+        },
         AEffect::Choose {
             who: PlayerRef::You,
             kind,
@@ -968,6 +1198,7 @@ fn optional_cost(v: &[AEffect]) -> Option<Vec<Template>> {
     let cx = Cx {
         src: 0,
         attached: None,
+        can_transform: None,
     };
     cost.parts
         .iter()
@@ -1093,9 +1324,12 @@ pub fn effect(
     }
     let (action, shield) = action(&def.action, &pattern, from, cx)?;
     // "You may": only where the reference's action has the choice.
-    if def.optional && !matches!(action, Action::EnterAsCopy { .. }) {
-        return None;
-    }
+    let action = match action {
+        Action::Redirect { to } if def.optional => Action::MayRedirect { to },
+        Action::EnterAsCopy { .. } => action,
+        _ if def.optional => return None,
+        _ => action,
+    };
     let mut e = Effect::static_ability(id, cx.src, controller, pattern, action).at(timestamp);
     match from {
         From::Static => {
@@ -1111,6 +1345,50 @@ pub fn effect(
         }
     }
     Some(e)
+}
+
+/// Whether a static ability's effect, by its `text` in lower case, is about a source dealing
+/// damage ("If a source you control would deal damage to an opponent"), not something being
+/// dealt damage.
+fn about_a_source(text: &str) -> bool {
+    text.contains("would deal") && !text.contains("would be dealt")
+}
+
+/// "If a source (a spell, a creature) would deal damage ..., prevent that damage and [do
+/// something]": the rest happens for each source's damage to each recipient (Nine Lives's,
+/// Ironscale Hydra's and The Mindskinner's rulings; the reference's reading 26), where "If
+/// damage would be dealt to ..." happens once for all of it (Phantom Tiger's). By the words of a
+/// static ability's `text` in lower case.
+pub fn prevent_each(e: &mut Effect, text: &str) {
+    if let (true, Action::Prevent { amount, then }) = (about_a_source(text), &e.action) {
+        e.action = Action::PreventEach {
+            amount: *amount,
+            then: then.clone(),
+        };
+    }
+}
+
+/// What damage dealt at the same time a static ability's effect is applied to at once, by the
+/// words of its `text` in lower case (the reference's reading 32): "if a source would deal
+/// damage to you" is each source's, "if damage would be dealt to you", all of it. Said only
+/// where the reference would take it otherwise from the shape alone.
+pub fn once_for(e: &mut Effect, text: &str) {
+    if !matches!(e.pattern, Pattern::Damage { .. })
+        || !matches!(
+            e.action,
+            Action::ReplaceWith { .. } | Action::Redirect { .. } | Action::MayRedirect { .. }
+        )
+    {
+        return;
+    }
+    let each_source = about_a_source(text);
+    let usual = e.damage_extent();
+    if usual.each_source != each_source {
+        e.once_for = Some(mtg_replace_ref::OnceFor {
+            each_source,
+            ..usual
+        });
+    }
 }
 
 /// The reference's effect for the parts one printed ability was compiled into ("~ enters
@@ -1166,27 +1444,44 @@ pub fn effect_of_parts(
         .map(|d| effect(d, id, controller, timestamp, cx, from))
         .collect::<Option<Vec<Effect>>>()?;
     if !exceptions.is_empty() {
-        let [copy] = parts.as_mut_slice() else {
-            return None;
-        };
-        let Action::EnterAsCopy { add_types: a, .. } = &mut copy.action else {
+        let mut copies = parts.iter_mut().filter_map(|p| match &mut p.action {
+            Action::EnterAsCopy { add_types, .. } => Some(add_types),
+            _ => None,
+        });
+        let (Some(a), None) = (copies.next(), copies.next()) else {
             return None;
         };
         a.extend(add_types);
+    }
+    // In an `Action::All` with a copy, the counters are the copy effect's (CR 707.9e; the
+    // reference's reading 29): only the counters our language says are, `EnterCopyExtra`'s.
+    let copy_extra = |d: &ReplacementDef| {
+        matches!(&d.action, ReplacementAction::AsEnters(e)
+            if matches!(e.as_ref(), AEffect::EnterCopyExtra { .. }))
+    };
+    let copy = |a: &Action| matches!(a, Action::EnterAsCopy { .. });
+    let with_copy = parts.iter().filter(|p| copy(&p.action)).count() == 1
+        && defs
+            .iter()
+            .zip(&parts)
+            .all(|(d, p)| copy(&p.action) || copy_extra(d));
+    if !with_copy && defs.iter().any(|d| copy_extra(d)) {
+        return None;
     }
     if parts.len() == 1 {
         return parts.pop();
     }
     let first = parts[0].clone();
     let modifies = |a: &Action| {
-        matches!(
-            a,
-            Action::EnterTapped { .. }
-                | Action::EnterWithCounters { .. }
-                | Action::EnterUnderYourControl
-                | Action::EnterBackFaceUp
-                | Action::ChangeDestination { .. }
-        )
+        (with_copy && copy(a))
+            || matches!(
+                a,
+                Action::EnterTapped { .. }
+                    | Action::EnterWithCounters { .. }
+                    | Action::EnterUnderYourControl
+                    | Action::EnterBackFaceUp
+                    | Action::ChangeDestination { .. }
+            )
     };
     if parts
         .iter()
@@ -1231,13 +1526,23 @@ fn lock(p: &mut Pattern, id: u32) -> Option<()> {
 
 /// "Counters can't be put on ..." (Solemnity, Blightbeetle), which our ability language
 /// says as an effect preventing the counters: a "can't" effect (CR 614.17), not a
-/// replacement effect. The events it stops, or `None` for any other definition.
-pub fn cant_of(def: &ReplacementDef, cx: &Cx) -> Option<Pattern> {
+/// replacement effect. The events it stops, and whether they are only about the permanent with
+/// the ability ("~ can't have counters put on it", Tatterkite), which holds for a copy of it as
+/// that enters (CR 614.12); or `None` for any other definition.
+pub fn cant_of(def: &ReplacementDef, cx: &Cx) -> Option<(Pattern, bool)> {
     if def.self_replacement || def.optional || !matches!(def.action, ReplacementAction::Prevent) {
         return None;
     }
+    let of_itself = match &def.event {
+        ReplacementEvent::PutCounters {
+            on_objects: Some(f),
+            on_players: None,
+            ..
+        } => is_source(f),
+        _ => false,
+    };
     match pattern(&def.event, cx)? {
-        (p @ Pattern::PutCounters { .. }, _) => Some(p),
+        (p @ Pattern::PutCounters { .. }, _) => Some((p, of_itself)),
         _ => None,
     }
 }
@@ -1344,6 +1649,13 @@ pub fn def_with_logged(
     let mut d = def_of(v)?;
     if let (ReplacementAction::EnterWithCounters(_, n), Some(a)) = (&mut d.action, amount) {
         *n = Value::Const(i32::try_from(a).ok()?);
+    }
+    if let (ReplacementAction::AsEnters(e), Some(a)) = (&mut d.action, amount) {
+        if let AEffect::EnterCopyExtra { effect, .. } = e.as_mut() {
+            if let AEffect::EnterWithCounters { n, .. } = effect.as_mut() {
+                *n = Value::Const(i32::try_from(a).ok()?);
+            }
+        }
     }
     if let (ReplacementAction::AsEnters(e), Some(holds)) = (&mut d.action, cond) {
         if let AEffect::If {

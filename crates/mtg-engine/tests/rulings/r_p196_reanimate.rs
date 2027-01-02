@@ -542,7 +542,8 @@ fn drana_attacking_a_planeswalker_its_controller_chooses() {
     let from = t.asked().len();
     crate::r_s01_common::attack_with(&mut t, &[(drana, obj(pw))]);
     t.resolve_all();
-    let choosers: Vec<PlayerId> = t.asked()[from..]
+    let choosers: Vec<PlayerId> = t
+        .offered_since(from)
         .iter()
         .filter(|(_, d)| matches!(d, Decision::ChooseEntities { .. }))
         .map(|(p, _)| *p)

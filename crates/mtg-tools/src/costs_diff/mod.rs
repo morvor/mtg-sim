@@ -58,7 +58,6 @@ pub mod scenarios;
 
 use mtg_costs_ref::*;
 use serde_json::{json, Value as J};
-use std::borrow::Cow;
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 
 /// One disagreement.
@@ -435,22 +434,6 @@ pub fn subject(rec: &J) -> Result<Subject, String> {
     }
 }
 
-/// The game `tc` is paid in: "If the total cost includes a mana payment, the player then has
-/// a chance to activate mana abilities" (CR 601.2g), so for a cost without mana (reduced to
-/// {0}, or its Phyrexian symbols all announced as 2 life) the payer has none. The reference
-/// activates them for any cost.
-fn paid_in<'a>(game: &'a Game, tc: &TotalCost) -> Cow<'a, Game> {
-    let mut game = Cow::Borrowed(game);
-    if tc.mana.is_zero() {
-        for p in &mut game.to_mut().battlefield {
-            if p.controller == tc.payer {
-                p.mana_abilities.clear();
-            }
-        }
-    }
-    game
-}
-
 /// `rec` with each permanent's mana abilities that sacrifice it listed last. The reference
 /// goes through a permanent's mana abilities once, in the order listed, but a permanent can
 /// be tapped for mana and then sacrificed for more (CR 601.2g: the player activates them in
@@ -587,7 +570,7 @@ pub fn compare(rec: &J) -> Result<Outcome, Failure> {
     let mut payable = false;
     let mut budget = false;
     for (_, t) in &common {
-        match can_pay(&paid_in(&subj.game, t), t) {
+        match can_pay(&subj.game, t) {
             Ok(true) => {
                 payable = true;
                 break;
@@ -675,7 +658,7 @@ pub fn compare(rec: &J) -> Result<Outcome, Failure> {
                 // casting (CR 734.1). With those choices kept, is the rest payable?
                 let mut rest = false;
                 for (_, t) in &common {
-                    if payable_with_choices(&paid_in(&subj.game, t), t, pay) {
+                    if payable_with_choices(&subj.game, t, pay) {
                         rest = true;
                         break;
                     }
@@ -717,7 +700,7 @@ pub fn compare(rec: &J) -> Result<Outcome, Failure> {
             let mut ok = false;
             let mut over = false;
             for (_, t) in &common {
-                match replay(&paid_in(&subj.game, t), t, pay, rec) {
+                match replay(&subj.game, t, pay, rec) {
                     Ok(()) => {
                         ok = true;
                         break;
@@ -1045,7 +1028,7 @@ fn x_payable(r: &J, n: u64) -> Result<XPayable, Failure> {
             continue;
         };
         for t in ts {
-            match can_pay(&paid_in(&subj.game, &t), &t) {
+            match can_pay(&subj.game, &t) {
                 Ok(true) => return Ok(XPayable::Known(true)),
                 Ok(false) => {}
                 Err(PayError::Budget) => budget = true,

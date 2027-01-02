@@ -119,11 +119,16 @@ pub(crate) fn ways(name: &str, tapped: bool) -> Vec<(Vec<Mana>, bool)> {
     }
 }
 
-/// Permanents with mana abilities the payment doesn't plan such a cost with (register
-/// `default-cost-helpers`), or that `ways` doesn't describe.
-const OTHERS: [&str; 6] = [
+/// Permanents whose mana abilities `ways` doesn't describe, so that a cost offered with one of
+/// them is only checked to be paid: those that sacrifice any of a kind, with which the payment
+/// plans to exile the card of one permanent, and some it doesn't plan such a cost with (register
+/// `default-cost-helpers`).
+const OTHERS: [&str; 9] = [
     "Phyrexian Altar",
     "Ashnod's Altar",
+    "Skirk Prospector",
+    "Thermopod",
+    "Krark-Clan Ironworks",
     "Molt Tender",
     "Chromatic Star",
     "Overeager Apprentice",

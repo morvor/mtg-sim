@@ -181,6 +181,37 @@ fn a_controlled_players_view_is_shared_with_its_controller() {
 }
 
 #[test]
+fn a_controlled_players_secret_choice_is_shown_to_the_player_controlling_them() {
+    cr!("724.4");
+    interp!("hidden-information");
+    // P1's Stalking Leonin: "When this creature enters, secretly choose an opponent."
+    let mut t = TestGame::new(3);
+    t.answer_choose(P1, &[Entity::Player(P2)]);
+    let leonin = t.enter(P1, "Stalking Leonin");
+    t.resolve_all();
+    let seen = |t: &TestGame| {
+        [P0, P1, P2].map(|v| {
+            let mut all = observe(&t.g, Some(v)).battlefield.into_iter();
+            all.find(|o| o.id == leonin.0).unwrap().choices
+        })
+    };
+    let (secret, shown) = (["P1 chose secretly"], ["P1 chose P2"]);
+    assert_eq!(seen(&t), [secret, shown, secret]);
+    // P0 controls P1's turn (Mindslaver).
+    let ts = t.g.new_timestamp();
+    t.g.player_control
+        .active
+        .push(mtg_engine::player_control::ControlEffect {
+            controller: P0,
+            player: P1,
+            span: mtg_engine::player_control::ControlSpan::NextTurn,
+            timestamp: ts,
+            extra_turn_after: false,
+        });
+    assert_eq!(seen(&t), [shown, shown, secret]);
+}
+
+#[test]
 fn events_dont_link_a_hidden_draw_to_where_the_card_went() {
     cr!("402.3");
     let (mut t, _, _) = secrets();
@@ -350,6 +381,100 @@ fn an_open_choice_is_shown_to_every_player() {
     let o = observe(&t.g, Some(P1));
     let a = o.battlefield.iter().find(|o| o.id == angel.0).unwrap();
     assert_eq!(a.choices, vec!["P0 chose war", "P1 chose peace"]);
+}
+
+#[test]
+fn a_choice_of_two_things_is_shown_whole() {
+    cr!("607.2d");
+    // "As Greymond enters, choose two abilities from among first strike, vigilance, and
+    // lifelink. Humans you control have each of the chosen abilities."
+    let entered = |name: &str, picks: [usize; 2]| {
+        let mut t = TestGame::new(2);
+        t.battlefield(P0, "Forest");
+        for i in picks {
+            let pick = mtg_engine::decision::Answer::Index(i);
+            t.answer(P0, DecisionKind::Option, pick);
+        }
+        let id = t.enter(P0, name);
+        t.settle();
+        let seen = observe(&t.g, Some(P1)).battlefield;
+        let of = |id: u32| seen.iter().find(|o| o.id == id).unwrap().clone();
+        (of(id.0), seen[0].card.subtypes.clone())
+    };
+    let (greymond, _) = entered("Greymond, Avacyn's Stalwart", [1, 0]);
+    assert_eq!(greymond.choices, ["P0 chose vigilance, first strike"]);
+    assert_eq!(greymond.card.keywords, ["Vigilance", "First Strike"]);
+    // "As this enchantment enters, choose two basic land types. Basic lands of the first
+    // chosen type are the second chosen type."
+    let (terrain, land) = entered("Illusionary Terrain", [4, 1]);
+    assert_eq!(terrain.choices, ["P0 chose Forest, Island"]);
+    assert_eq!(land, ["Island"]);
+}
+
+#[test]
+fn every_name_that_counts_as_the_chosen_name_is_shown() {
+    cr!("607.2d");
+    interp!("the-chosen-name-is-any-name-chosen");
+    // Yarok makes Petrified Hamlet's "When this land enters, choose a land card name" trigger
+    // twice, and its other abilities refer to both names.
+    for (second, shown) in [
+        ("Mishra's Factory", "Mutavault, Mishra's Factory"),
+        ("Mutavault", "Mutavault"),
+    ] {
+        let mut t = TestGame::new(2);
+        t.set_step(P0, mtg_engine::turn::Step::PrecombatMain);
+        t.battlefield(P0, "Yarok, the Desecrated");
+        for name in ["Mutavault", second] {
+            t.answer(
+                P0,
+                DecisionKind::Name,
+                mtg_engine::decision::Answer::Text(name.into()),
+            );
+        }
+        let hamlet = t.enter(P0, "Petrified Hamlet");
+        t.resolve_all();
+        let o = observe(&t.g, Some(P1));
+        let h = o.battlefield.iter().find(|o| o.id == hamlet.0).unwrap();
+        assert_eq!(h.choices, vec![format!("P0 chose {shown}")]);
+    }
+}
+
+#[test]
+fn a_name_that_no_longer_counts_isnt_shown() {
+    cr!("607.2d");
+    interp!("the-chosen-name-is-any-name-chosen");
+    // Conundrum Sphinx: "Whenever this creature attacks, each player chooses a card name. ...
+    // If the card a player revealed has the name they chose, that player puts it into their
+    // hand." One ability both has a name chosen and refers to it, so of the names chosen as it
+    // attacks twice only the second time's count then.
+    let mut t = TestGame::new(2);
+    let sphinx = t.battlefield(P0, "Conundrum Sphinx");
+    for (names, taken) in [(["Shock", "Forest"], 1), (["Gray Ogre", "Swamp"], 0)] {
+        t.advance_to(P0, mtg_engine::turn::Step::BeginningOfCombat);
+        for (p, name) in [P0, P1].into_iter().zip(names) {
+            t.library_top(p, "Shock");
+            t.answer(
+                p,
+                DecisionKind::Name,
+                mtg_engine::decision::Answer::Text(name.into()),
+            );
+        }
+        let hand = t.g.player(P0).hand.len();
+        t.answer(
+            P0,
+            DecisionKind::Attackers,
+            mtg_engine::decision::Answer::Attackers(vec![(sphinx, Entity::Player(P1))]),
+        );
+        t.advance_to(P0, mtg_engine::turn::Step::DeclareAttackers);
+        t.resolve_all();
+        assert_eq!(t.g.player(P0).hand.len(), hand + taken, "{names:?}");
+        let o = observe(&t.g, Some(P1));
+        let s = o.battlefield.iter().find(|o| o.id == sphinx.0).unwrap();
+        let chose = [P0, P1].iter().zip(names);
+        let shown: Vec<String> = chose.map(|(p, n)| format!("{p} chose {n}")).collect();
+        assert_eq!(s.choices, shown);
+        t.advance_to(P1, mtg_engine::turn::Step::PrecombatMain);
+    }
 }
 
 #[test]
@@ -524,16 +649,16 @@ fn objects_chosen_secretly_are_hidden_from_the_other_player_until_revealed() {
     assert_eq!(
         seen,
         vec![
-            (P0, vec!["P0 chose Hill Giant".to_string()]),
+            (P0, vec![format!("P0 chose Hill Giant #{}", giant.0)]),
             (P1, vec!["P0 chose secretly".to_string()]),
         ]
     );
     // Then the choices are revealed: everyone sees both, and both creatures were
     // sacrificed.
     let picked = if t.on_battlefield(bears) {
-        "Hill Giant"
+        format!("Hill Giant #{}", giant.0)
     } else {
-        "Grizzly Bears"
+        format!("Grizzly Bears #{}", bears.0)
     };
     for v in [P0, P1] {
         let choices = observe(&t.g, Some(v))
@@ -545,7 +670,7 @@ fn objects_chosen_secretly_are_hidden_from_the_other_player_until_revealed() {
         assert_eq!(
             choices,
             vec![
-                "P0 chose Hill Giant".to_string(),
+                format!("P0 chose Hill Giant #{}", giant.0),
                 format!("P1 chose {picked}"),
             ]
         );
@@ -822,6 +947,7 @@ fn the_toymakers_trap_number_is_hidden_from_the_guesser_until_revealed() {
         "To secretly choose a number, write a number from 1 to 5 down without showing it to anyone else."
     );
     let mut t = TestGame::new(2);
+    t.g.event_feed.enable();
     let trap = t.battlefield(P0, "The Toymaker's Trap");
     let seen = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
     t.g.set_agent(P1, Box::new(GuessSpy(seen.clone(), trap)));
@@ -872,6 +998,17 @@ fn the_toymakers_trap_number_is_hidden_from_the_guesser_until_revealed() {
         ]
     );
     assert_eq!(t.life(P1), 18);
+    // Each time everyone was told the number revealed: that one, whatever P0 has chosen for
+    // the Trap since, and nothing else P0 chose for it (who guesses).
+    let events = t.g.event_feed.since(0);
+    let told: Vec<String> = describe_events(&t.g, Some(P1), &events)
+        .into_iter()
+        .map(|e| e.text)
+        .filter(|text| text.contains("revealed their choice"))
+        .collect();
+    let trap = format!("The Toymaker's Trap #{}", trap.0);
+    let numbers = [3, 5].map(|n| format!("P0 revealed their choice for {trap}: {n}"));
+    assert_eq!(told, numbers);
 }
 
 #[test]
@@ -1554,4 +1691,199 @@ fn a_discarded_card_put_into_the_library_is_named_if_it_was_revealed() {
     };
     assert!(discard(false, "Progenitus").contains("Progenitus"));
     assert!(!discard(true, "Grizzly Bears").contains("Grizzly Bears"));
+}
+
+/// What an ability on the stack will note, said as its cost was paid, is known to every player.
+#[test]
+fn an_opponent_sees_the_mana_an_ability_on_the_stack_will_note() {
+    cr!("601.2h", "602.2b", "607.2e");
+    interp!("noted-mana-excludes-cost-increases");
+    interp!("jeweled-amulet-several-types");
+    use mtg_engine::mana::ManaType::{G, R};
+    // Each costs {2} more with Suppression Field out. The answers: one of the green mana, then
+    // the other, paid Ice Cauldron's increase; green mana paid Jeweled Amulet's {1}.
+    let cases: [(&str, &[usize], &str); 2] = [
+        ("Ice Cauldron", &[1, 1], "R"),
+        ("Jeweled Amulet", &[1], "G"),
+    ];
+    for (name, answers, noted) in cases {
+        let mut t = TestGame::new(2);
+        let artifact = t.battlefield(P0, name);
+        t.battlefield(P1, "Suppression Field");
+        let pool = &mut t.g.players[P0.idx()].mana_pool;
+        pool.add_type(R, 1);
+        pool.add_type(G, 2);
+        if name == "Ice Cauldron" {
+            t.answer(P0, DecisionKind::X, Answer::Number(1));
+        }
+        for k in answers {
+            t.answer(P0, DecisionKind::Option, Answer::Index(*k));
+        }
+        t.activate(P0, artifact, 0, &[]).unwrap();
+        for viewer in [Some(P0), Some(P1), None] {
+            let o = observe(&t.g, viewer);
+            assert_eq!(o.stack[0].notes_mana, [noted], "{name}");
+        }
+    }
+}
+
+#[test]
+fn a_card_a_creature_reveals_as_it_explores_is_shown_to_everyone() {
+    cr!("701.44a", "701.20a");
+    // River Herald Scout: "When this creature enters, it explores."
+    let mut t = TestGame::new(2);
+    t.g.event_feed.enable();
+    t.library_top(P0, "Hill Giant");
+    let before = t.g.event_feed.len();
+    t.enter(P0, "River Herald Scout");
+    t.answer_yes(P0, false);
+    t.resolve_all();
+    let events = t.g.event_feed.since(before);
+    let for_p1 = json(&describe_events(&t.g, Some(P1), &events));
+    assert!(for_p1.contains("P0 revealed Hill Giant"), "{for_p1}");
+    // It stays on top of the library, no longer revealed.
+    let top = *t.g.player(P0).library.last().unwrap();
+    assert_eq!(t.obj(top).chars.name, "Hill Giant");
+    let p1 = observe(&t.g, Some(P1));
+    assert!(p1.players[0].library_known.is_empty());
+}
+
+#[test]
+fn a_companion_is_shown_to_everyone_for_as_long_as_its_outside_the_game() {
+    cr!("103.2b", "702.139a", "701.20a");
+    ruling!(
+        "Lurrus of the Dream-Den",
+        "It remains revealed outside the game as the game begins."
+    );
+    let mut t = TestGame::new(2);
+    t.g.event_feed.enable();
+    let lurrus = t.custom(
+        P0,
+        (*mtg_engine::card::card("Lurrus of the Dream-Den")).clone(),
+        mtg_engine::object::Zone::Outside(P0),
+    );
+    let companion = |t: &TestGame| observe(&t.g, Some(P1)).players[0].companion.clone();
+    assert_eq!(companion(&t), None);
+    let before = t.g.event_feed.len();
+    assert!(mtg_engine::kw::companion::choose_companion(
+        &mut t.g, P0, lurrus
+    ));
+    t.g.flush_events();
+    let events = t.g.event_feed.since(before);
+    let for_p1 = json(&describe_events(&t.g, Some(P1), &events));
+    assert!(
+        for_p1.contains("P0 revealed Lurrus of the Dream-Den"),
+        "{for_p1}"
+    );
+    let shown = companion(&t).expect("the companion");
+    assert_eq!(shown.id, lurrus.0);
+    assert_eq!(shown.card.name.as_deref(), Some("Lurrus of the Dream-Den"));
+    // Put into the hand for {3}, it's a card in a hand like any other.
+    t.lands(P0, "Plains", 3);
+    t.set_step(P0, mtg_engine::turn::Step::PrecombatMain);
+    t.g.turn.priority = Some(P0);
+    let to_hand = mtg_engine::decision::SpecialAction::CompanionToHand { card: lurrus };
+    t.g.perform_action(P0, mtg_engine::decision::Action::Special(to_hand))
+        .unwrap();
+    assert!(t.in_hand(P0, "Lurrus of the Dream-Den"));
+    assert_eq!(companion(&t), None);
+    let p1 = observe(&t.g, Some(P1));
+    assert_eq!(p1.players[0].hand_count, 1);
+    assert!(p1.players[0].hand.is_empty());
+}
+
+#[test]
+fn goblin_games_numbers_are_hidden_until_every_player_has_chosen() {
+    cr!("101.4");
+    // "Each player hides at least one item, then all players reveal them simultaneously."
+    let mut t = TestGame::new(2);
+    t.g.event_feed.enable();
+    let seen = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
+    t.g.set_agent(P1, Box::new(Peeker(seen.clone())));
+    t.answer(
+        P0,
+        DecisionKind::Number,
+        mtg_engine::decision::Answer::Number(13),
+    );
+    t.lands(P0, "Mountain", 7);
+    let game = t.hand(P0, "Goblin Game");
+    t.set_step(P0, mtg_engine::turn::Step::PrecombatMain);
+    let spell = t.cast(P0, game).go().0;
+    let before = t.g.event_feed.len();
+    t.resolve_all();
+    let seen = seen.lock().unwrap();
+    assert_eq!(seen.len(), 1, "P1 chose a number");
+    assert!(!seen[0].contains("chose 13"), "{}", seen[0]);
+    assert!(seen[0].contains("P0 chose secretly"), "{}", seen[0]);
+    // Revealed, both numbers are told to everyone.
+    let events = t.g.event_feed.since(before);
+    let after = json(&describe_events(&t.g, Some(P1), &events));
+    for (p, number) in [("P0", 13), ("P1", 3)] {
+        let shown = format!("{p} revealed their choice for Goblin Game #{spell}: {number}");
+        assert!(after.contains(&shown), "{after}");
+    }
+    // 20 - 13; and 20 - 3, then half of that, rounded up.
+    assert_eq!((t.life(P0), t.life(P1)), (7, 8));
+}
+
+#[test]
+fn both_creatures_each_player_chose_for_call_to_the_void_are_told() {
+    cr!("101.4", "708.2", "708.5");
+    interp!("hidden-information");
+    ruling!(
+        "Call to the Void",
+        "Each player then keeps their choices secret until all players simultaneously reveal their choices."
+    );
+    // "Each player secretly chooses a creature they control and a creature they don't control.
+    // Then those choices are revealed."
+    let mut t = TestGame::new(2);
+    t.g.event_feed.enable();
+    let bears = t.battlefield(P0, "Grizzly Bears");
+    let akroma = t.battlefield(P1, "Akroma, Angel of Fury");
+    assert!(mtg_engine::facedown::turn_face_down(&mut t.g, akroma));
+    t.g.recompute();
+    for (p, chosen) in [(P0, [bears, akroma]), (P1, [akroma, bears])] {
+        for c in chosen {
+            t.answer_choose(p, &[Entity::Object(c)]);
+        }
+    }
+    t.lands(P0, "Swamp", 5);
+    let void = t.hand(P0, "Call to the Void");
+    t.set_step(P0, mtg_engine::turn::Step::PrecombatMain);
+    let spell = t.cast(P0, void).go().0;
+    let before = t.g.event_feed.len();
+    t.resolve_all();
+    assert!(!t.on_battlefield(bears) && !t.on_battlefield(akroma));
+    // P0 can't look at the face-down creature P1 controls (CR 708.5).
+    let bears = format!("Grizzly Bears #{}", bears.0);
+    let akroma = format!("face-down creature #{}", akroma.0);
+    let events = t.g.event_feed.since(before);
+    let told: Vec<String> = describe_events(&t.g, Some(P0), &events)
+        .into_iter()
+        .map(|e| e.text)
+        .filter(|text| text.contains("revealed their choice"))
+        .collect();
+    let both = [("P0", &bears, &akroma), ("P1", &akroma, &bears)].map(|(p, own, other)| {
+        format!("{p} revealed their choice for Call to the Void #{spell}: {own}, {other}")
+    });
+    assert_eq!(told, both);
+}
+
+#[test]
+fn a_player_with_no_creature_to_choose_for_call_to_the_void_chose_nothing() {
+    cr!("609.3");
+    let mut t = TestGame::new(2);
+    t.g.event_feed.enable();
+    t.lands(P0, "Swamp", 5);
+    let void = t.hand(P0, "Call to the Void");
+    t.set_step(P0, mtg_engine::turn::Step::PrecombatMain);
+    let spell = t.cast(P0, void).go().0;
+    let before = t.g.event_feed.len();
+    t.resolve_all();
+    let events = t.g.event_feed.since(before);
+    let told = json(&describe_events(&t.g, Some(P1), &events));
+    for p in [P0, P1] {
+        let chose = format!("{p} revealed their choice for Call to the Void #{spell}: nothing");
+        assert!(told.contains(&chose), "{told}");
+    }
 }

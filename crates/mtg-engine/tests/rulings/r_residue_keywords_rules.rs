@@ -322,6 +322,7 @@ fn ravenous_dinosaurs_cant_devour_creatures_entering_with_them() {
         "Ravenous Tyrannosaurus",
         "Ravenous Tyrannosaurus can't devour creatures entering the battlefield at the same time as it."
     );
+    release_note!("Ravenous Tyrannosaurus", "c1407ddb");
     for name in ["Ravenous Gigantotherium", "Ravenous Tyrannosaurus"] {
         supported(name);
         let mut t = TestGame::new(2);

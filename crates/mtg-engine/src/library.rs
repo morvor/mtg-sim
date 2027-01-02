@@ -307,24 +307,14 @@ pub fn search_excluding(
     taken: &[ObjectId],
     ctx: &Ctx,
 ) -> Vec<ObjectId> {
-    if g.player_restricted(searcher, |r| matches!(r, Restriction::CantSearch(_)))
-        || crate::rule_statics::caused_actions::search_forbidden(g, searcher, owner, ctx)
-    {
+    if !crate::search_rules::can_search(g, searcher, owner, ctx) {
         return vec![];
     }
+    let new_search = crate::search_rules::look_through(g, searcher, owner, ctx);
     // CR 701.23f: an effect may replace searching the library with searching its top
     // cards.
-    if searcher == owner {
-        crate::cast_rules::searching_library(g, searcher);
-    }
-    let portion = crate::search_rules::portion(g, searcher, owner).unwrap_or(usize::MAX);
-    let mut cands: Vec<ObjectId> = g
-        .player(owner)
-        .library
-        .iter()
-        .rev()
-        .take(portion)
-        .copied()
+    let mut cands: Vec<ObjectId> = crate::search_rules::searched_cards(g, searcher, owner, ctx)
+        .into_iter()
         .filter(|c| !taken.contains(c) && g.matches(*c, filter, ctx))
         .filter(|c| !crate::search_rules::already_found(g, searcher, owner, *c, ctx))
         .collect();
@@ -402,7 +392,7 @@ pub fn search_excluding(
         )
     };
     // CR 701.23h: searching a library again before it's shuffled is the same search.
-    if crate::search_rules::begin(g, searcher, owner, ctx) {
+    if new_search {
         g.emit(Event::Searched {
             player: searcher,
             library: owner,

@@ -21,7 +21,7 @@ fn attached(t: &TestGame, id: ObjectId) -> Option<Entity> {
 
 /// The candidates of the last "choose" decision `p` was asked.
 fn last_choice(t: &TestGame, p: PlayerId) -> Vec<Entity> {
-    t.asked()
+    t.offered()
         .into_iter()
         .rev()
         .find_map(|(q, d)| match d {

@@ -34,7 +34,7 @@ fn play_heart(first: usize) -> (TestGame, ObjectId, ObjectId) {
 /// The lands P1 was offered to sacrifice for Land Equilibrium (the decision after the
 /// Forest's).
 fn sacrifice_offers(t: &TestGame) -> Vec<Vec<Entity>> {
-    t.asked()
+    t.offered()
         .into_iter()
         .filter_map(|(p, d)| match d {
             Decision::ChooseEntities { candidates, .. } if p == P1 => Some(candidates),
@@ -62,7 +62,7 @@ fn land_equilibriums_sacrifice_comes_after_heart_of_yavimaya_enters_in_either_or
     for first in [0, 1] {
         let (t, heart, mountain) = play_heart(first);
         let orders: Vec<(PlayerId, Vec<String>)> = t
-            .asked()
+            .offered()
             .into_iter()
             .filter_map(|(p, d)| match d {
                 Decision::ChooseReplacement { options } => Some((p, options)),
@@ -176,7 +176,7 @@ fn land_equilibriums_sacrifice_comes_after_a_land_whose_as_enters_choice_sacrifi
         t.play_land(P1, land).unwrap();
         t.resolve_all();
         let orders: Vec<(PlayerId, Vec<String>)> = t
-            .asked()
+            .offered()
             .into_iter()
             .filter_map(|(p, d)| match d {
                 Decision::ChooseReplacement { options } => Some((p, options)),

@@ -891,6 +891,52 @@ fn each_keyword_counter_is_an_instance_of_its_keyword() {
     );
 }
 
+/// Found by the differential harness (user-decisions-dec23-d): counters of variants of a
+/// keyword gave nothing. Super-Adaptoid choosing Thrasta, Tempest's Roar (trample, haste and
+/// trample over planeswalkers) gets a counter for each variant of trample (CR 702.1c).
+#[test]
+fn a_counter_of_a_keywords_variant_gives_that_variant() {
+    cr!("122.1b", "613.1f", "702.11d", "702.19c");
+    ruling!(
+        "Kathril, Aspect Warper",
+        "a counter of each variant kind will be put onto a creature"
+    );
+    let out = run(
+        vec![
+            perm("bear", 1, grizzly_bears())
+                .with_counter("haste", 1)
+                .with_counter("trample", 1)
+                .with_counter("trample over planeswalkers", 1),
+            perm("ogre", 2, gray_ogre())
+                .with_counter("hexproof", 1)
+                .with_counter("hexproof from white", 1)
+                .with_counter("hexproof from black", 1),
+            perm("angel", 3, serra_angel()).with_counter("trample over planeswalkers", 1),
+        ],
+        vec![eff(
+            "ogre-loses-hexproof-from-white",
+            9,
+            &["ogre"],
+            vec![Modification::RemoveAbilities(vec![
+                "Hexproof from white".into()
+            ])],
+        )],
+    );
+    let sorted = |id: &str| {
+        let mut names = out.o(id).ability_names();
+        names.sort();
+        names
+    };
+    assert_eq!(
+        sorted("bear"),
+        ["Haste", "Trample", "Trample over planeswalkers"]
+    );
+    assert_eq!(sorted("ogre"), ["Hexproof", "Hexproof from black"]);
+    // The variant alone doesn't give the plain keyword.
+    let angel = out.o("angel");
+    assert!(angel.has_ability("Trample over planeswalkers") && !angel.has_ability("Trample"));
+}
+
 /// Found by the differential harness (nversion-layers-2): a land with its own "{T}: Add {G}."
 /// that gains the Forest type didn't get the Forest's intrinsic ability too.
 #[test]

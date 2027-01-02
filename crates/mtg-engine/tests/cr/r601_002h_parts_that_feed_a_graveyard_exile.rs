@@ -423,7 +423,7 @@ fn a_creature_isnt_returned_when_another_part_needs_it() {
     assert_eq!(zone_now(&t, theirs), Zone::Hand(P1));
     assert_eq!(zone_now(&t, own), Zone::Exile);
     // Only what leaves the other parts payable was offered.
-    let returned = t.asked().into_iter().find_map(|(_, d)| match d {
+    let returned = t.offered().into_iter().find_map(|(_, d)| match d {
         Decision::ChooseEntities {
             prompt, candidates, ..
         } if prompt.contains("return") => Some(candidates),

@@ -138,17 +138,26 @@ fn a_flagbearer_that_must_be_the_target_says_which_defending_player() {
     // they control or activating an ability they control, that player must choose at least one
     // Flagbearer on the battlefield if able."
     cr!("508.5a", "601.2c", "608.2b");
-    interp!("flagbearer-among-the-announced-number");
+    interp!("flagbearer-must-be-chosen-whatever-the-number");
     supported("Coalition Honor Guard");
-    let (mut t, c, [_, _, x, _]) = two_attacked("Yare", "Plains", Step::DeclareAttackers);
-    let guard = t.battlefield(P2, "Coalition Honor Guard");
-    // P0 chooses P1's creature, but P2's Flagbearer must be chosen: P2 is the defending
-    // player meant, and the target is still legal as Yare resolves.
-    let spell = t.cast(P0, c).target(x).go();
-    let targets = &t.obj(spell).stack.as_ref().unwrap().chosen[0].targets;
-    assert_eq!(*targets, [[obj(guard)]]);
-    t.resolve_all();
-    assert_eq!((t.pt(guard), t.pt(x)), ((2 + 3, 4), (6, 4)));
+    for callaphe in [false, true] {
+        let (mut t, c, [_, _, x, _]) = two_attacked("Yare", "Plains", Step::DeclareAttackers);
+        let guard = t.battlefield(P2, "Coalition Honor Guard");
+        if callaphe {
+            // "Creatures and enchantments you control have "Spells your opponents cast that
+            // target this permanent cost {1} more to cast."" (A cost that depends on the
+            // target: the engine takes any legal target for an answer, then replaces it.)
+            t.battlefield(P2, "Callaphe, Beloved of the Sea");
+            t.lands(P0, "Plains", 1);
+        }
+        // P0 chooses P1's creature, but P2's Flagbearer must be chosen: P2 is the defending
+        // player meant, and the target is still legal as Yare resolves.
+        let spell = t.cast(P0, c).target(x).go();
+        let targets = &t.obj(spell).stack.as_ref().unwrap().chosen[0].targets;
+        assert_eq!(*targets, [[obj(guard)]]);
+        t.resolve_all();
+        assert_eq!((t.pt(guard), t.pt(x)), ((2 + 3, 4), (6, 4)));
+    }
 }
 
 #[test]

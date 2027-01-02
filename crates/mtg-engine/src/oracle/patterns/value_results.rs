@@ -841,13 +841,7 @@ fn players_who_counted(who: PlayerRel, x: &str) -> Option<(Value, String)> {
         _ => return None,
     };
     let (amount, k, rest) = if let Some(y) = x.strip_prefix("drew a card this way") {
-        // The cards the latest draw instruction drew (also because a replacement effect
-        // replaced one of its draws), in their owners' hands.
-        let drawn = Sel::Matching(
-            Box::new(Sel::Var(crate::draw_rules::DRAWN_THIS_WAY)),
-            Filter::OwnedBy(PlayerRel::Iterated),
-        );
-        (Value::CountSel(Box::new(drawn)), 1, y)
+        (crate::draw_rules::drew_this_way(PlayerRel::Iterated), 1, y)
     } else if let Some(y) = x.strip_prefix("drew ") {
         let (n, z) = parse_number(y)?;
         let k = n.as_const()?;
@@ -1250,7 +1244,7 @@ fn raw_text_named() -> String {
 
 /// Whether the ability being compiled triggers on an event of this kind ("damage",
 /// "gain life", "lose life"), judged by its text.
-fn triggers_on(b: &Builder, what: &[&str]) -> bool {
+pub(super) fn triggers_on(b: &Builder, what: &[&str]) -> bool {
     if !b.in_trigger {
         return false;
     }
@@ -1468,7 +1462,7 @@ inventory::submit! { super::ConditionPattern { name: "value results: no life is 
 // ---------------------------------------------------------------------------
 
 /// The relation "they"/"their"/"that player" names, if any.
-fn their_rel(b: &Builder) -> Option<PlayerRel> {
+pub(super) fn their_rel(b: &Builder) -> Option<PlayerRel> {
     match &b.it_player {
         PlayerRef::TriggerPlayer => Some(PlayerRel::TriggerPlayer),
         PlayerRef::Target(t) => Some(PlayerRel::Target(*t)),
@@ -1541,7 +1535,8 @@ pub fn this_way_sel(r: &str, b: &Builder) -> Option<(Sel, String)> {
         // stack, wherever they went.
         (" countered", COUNTERED, None),
         (" tapped", vars::TAPPED, None),
-        (" drawn", vars::REVEALED, None),
+        // Also because a replacement effect replaced a draw (Ancient Excavation's ruling).
+        (" drawn", crate::draw_rules::DRAWN_THIS_WAY, None),
         (" revealed", vars::REVEALED, None),
     ];
     // "for each card discarded this way" in a "whenever you discard one or more cards"
@@ -1591,7 +1586,7 @@ pub fn this_way_sel(r: &str, b: &Builder) -> Option<(Sel, String)> {
     if head.ends_with(" revealed") && b.sentences == 0 {
         return None;
     }
-    let (noun, mut var, extra) = verbs
+    let (noun, var, extra) = verbs
         .iter()
         .find_map(|(v, var, extra)| head.strip_suffix(v).map(|n| (n, *var, extra.clone())))?;
     // "You and defending player each discard a card or sacrifice a permanent. You draw a
@@ -1626,10 +1621,10 @@ pub fn this_way_sel(r: &str, b: &Builder) -> Option<(Sel, String)> {
         if let Some(n) = noun.strip_suffix(p) {
             parts.push(Filter::ControlledBy(rel?));
             noun = n;
-            if var == vars::IT && head.contains(" put into ") {
-                var = DESTROYED;
-            }
-            if var != DESTROYED && var != vars::SACRIFICED && var != vars::TAPPED {
+            // (Those put into a graveyard: see `from` below.)
+            let put_there = head.contains(" put into ") && head.contains("graveyard");
+            let kept = [DESTROYED, vars::SACRIFICED, vars::TAPPED];
+            if !kept.contains(&var) && !(var == vars::IT && put_there) {
                 return None;
             }
         }
@@ -1665,24 +1660,61 @@ pub fn this_way_sel(r: &str, b: &Builder) -> Option<(Sel, String)> {
             ])),
             Filter::InZone(ZoneKind::Graveyard),
         )))
+    } else if head.contains(" returned to ") {
+        // "Returned to your hand this way": those that got there (register
+        // `put-a-card-this-way-asks-where-it-went`).
+        Sel::Before(Box::new(Sel::Matching(
+            Box::new(Sel::Var(vars::IT)),
+            Filter::Custom(crate::custom::PUT_INTO_HAND.into()),
+        )))
     } else if [vars::IT, DISCARDED].contains(&var) {
         Sel::Before(Box::new(Sel::Var(var)))
     } else if head.ends_with(" revealed") {
-        // The cards a reveal instruction revealed: a whole hand, the cards revealed
-        // until one was found (that one included), or
-        // the cards a player chose to reveal from their hand.
-        Sel::Union(vec![
-            Sel::Var(vars::DUG),
-            Sel::Matching(
-                Box::new(Sel::Var(vars::REVEALED)),
-                Filter::not(Filter::In(Box::new(Sel::Var(vars::DUG)))),
-            ),
-            Sel::Var(crate::kw::reveal_from_hand::REVEALED),
-        ])
+        match revealed_before_a_draw() {
+            Some(true) => Sel::Var(crate::kw::parley::REVEALED),
+            Some(false) => return None,
+            // The cards a reveal instruction revealed: a whole hand, the cards revealed
+            // until one was found (that one included), or
+            // the cards a player chose to reveal from their hand.
+            None => Sel::Union(vec![
+                Sel::Var(vars::DUG),
+                Sel::Matching(
+                    Box::new(Sel::Var(vars::REVEALED)),
+                    Filter::not(Filter::In(Box::new(Sel::Var(vars::DUG)))),
+                ),
+                Sel::Var(crate::kw::reveal_from_hand::REVEALED),
+            ]),
+        }
     } else {
         Sel::Var(var)
     };
     Some((Sel::Matching(Box::new(from), f), rest.to_string()))
+}
+
+/// Whether cards are drawn between a reveal and "[cards] revealed this way": the cards drawn
+/// then take the place of the revealed ones in [`vars::REVEALED`], and they can be others, as
+/// a draw can be replaced (CR 614.11; Notion Thief, Thought Reflection). If so, whether the
+/// reveal is "each player reveals the top card of their library" (Alexander, Ship's Fool),
+/// whose cards are remembered apart.
+fn revealed_before_a_draw() -> Option<bool> {
+    const TOPS: &str = "each player reveals the top card of their library";
+    let raw = crate::oracle::raw_text().to_lowercase();
+    raw.lines().find_map(|l| {
+        let (before, _) = l.rsplit_once(" revealed this way")?;
+        let at = ["reveal ", "reveals "]
+            .iter()
+            .filter_map(|v| before.rfind(v))
+            .max()?;
+        let words: Vec<&str> = before[at..].split(|c: char| !c.is_alphabetic()).collect();
+        words
+            .windows(2)
+            .any(|w| matches!(w[0], "draw" | "draws") && w[1] != "step")
+            .then(|| {
+                before
+                    .rfind(TOPS)
+                    .is_some_and(|t| t < at && at < t + TOPS.len())
+            })
+    })
 }
 
 /// Whether "for each [s]" counts objects an earlier instruction acted on, read by
@@ -2105,6 +2137,46 @@ pub fn cost_sacrificed_text(cost: &Cost, effect: &str) -> Option<String> {
         }
     }
     changed.then_some(text)
+}
+
+/// The words the effect of an ability with this cost has for the card of the one permanent
+/// the cost sacrifices ("Sacrifice another nontoken creature: Return that card to the
+/// battlefield ...", "Return the sacrificed card ..."). "That card" isn't it when the effect
+/// mentions another card or the cost moves another one ("Sacrifice a creature, Discard a
+/// card: ...").
+pub fn cost_sacrificed_card(cost: &Cost, effect: &str) -> Option<&'static str> {
+    let mut sacrificed = 0;
+    let mut moves_another = false;
+    for p in &cost.parts {
+        match p {
+            CostPart::Sacrifice {
+                count: Value::Const(1),
+                ..
+            } => sacrificed += 1,
+            CostPart::Sacrifice { .. } | CostPart::SacrificeSelf => return None,
+            CostPart::Tap
+            | CostPart::Untap
+            | CostPart::PayLife(_)
+            | CostPart::PayEnergy(_)
+            | CostPart::PayPlayerCounters { .. }
+            | CostPart::RemoveCounters { .. }
+            | CostPart::RemoveCountersFromAmong { .. }
+            | CostPart::RemoveCountersFromOne { .. }
+            | CostPart::AddCounters { .. }
+            | CostPart::TapUntapped { .. }
+            | CostPart::UntapTapped { .. } => {}
+            _ => moves_another = true,
+        }
+    }
+    if sacrificed != 1 {
+        return None;
+    }
+    let text = effect.to_lowercase();
+    if text.contains("the sacrificed card") {
+        return Some("the sacrificed card");
+    }
+    let one = text.contains("that card") && !text.replace("that card", "").contains("card");
+    (one && !moves_another).then_some("that card")
 }
 
 /// "Sacrifice a creature. You gain life equal to that creature's toughness.", "you may

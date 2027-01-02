@@ -202,6 +202,10 @@ fn choose_option_when_offered(t: &mut TestGame, label: &str) {
             }
             a
         }
+
+        fn only_choice(&mut self, g: &mtg_engine::game::Game, p: PlayerId, d: &Decision) {
+            self.inner.only_choice(g, p, d);
+        }
     }
     let mut agents = t.g.agents.0.lock().unwrap();
     let inner = std::mem::replace(

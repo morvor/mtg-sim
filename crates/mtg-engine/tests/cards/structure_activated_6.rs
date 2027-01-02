@@ -25,7 +25,7 @@ pub fn attack(t: &mut TestGame, ap: PlayerId, defender: PlayerId, attackers: &[O
 
 /// The candidates offered by each "choose entities" decision asked of `p` so far.
 pub fn entity_choices(t: &TestGame, p: PlayerId) -> Vec<Vec<Entity>> {
-    t.asked()
+    t.offered()
         .into_iter()
         .filter_map(|(q, d)| match d {
             Decision::ChooseEntities { candidates, .. } if q == p => Some(candidates),

@@ -13,3 +13,8 @@ Every test uses a real card, asserts what the Oracle text and the CR give, and h
 of a card is read, and the question researched online, before a reading is called open; one you choose is provisional. Leave the never-cast cards and Phoenix Fleet Airship to engine-fixes-dec23-5.
 At the end regenerate the tier file and coverage reports and write the next ranking (the 771 cards with two or more structures). Reviewer at effort max samples at least 30 tests a family and mutates
 expected values. Yield row; notify after the last chunk.
+
+## Progress
+
+Ranked again on Dec 30 (32,674 cards): 1,467 cards each blocked by one structure, all taken, in four chunks of 358 to 383 cards (two halves each).
+- Chunk 1 (Jan 1): triggered abilities that return things, put or count counters, draw: 358 cards (`tests/cards/vg6a_*`, `vg6b_*`).

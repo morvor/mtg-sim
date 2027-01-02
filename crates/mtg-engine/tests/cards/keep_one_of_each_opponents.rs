@@ -56,7 +56,7 @@ fn only_opponents_choose_and_sacrifice_the_rest() {
     t.activate(P0, ajani, 2, &[]).expect("can't activate −4");
     t.resolve_all();
     // Only P1 chose.
-    assert!(t.asked()[from..].iter().all(|(p, _)| *p == P1));
+    assert!(t.offered_since(from).iter().all(|(p, _)| *p == P1));
     for kept in [thopter, giant, anthem, island] {
         assert!(t.on_battlefield(kept));
     }

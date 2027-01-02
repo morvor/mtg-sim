@@ -95,6 +95,30 @@ fn enters_rider(x: &str) -> Option<(Effect, bool)> {
     Some((e, tapped))
 }
 
+/// "Once during each of your turns, you may cast an artifact creature spell from your
+/// graveyard. If you cast a spell this way, that artifact creature enters with a finality
+/// counter on it." (Overflow Submatrix): `rider` with "it" for "that artifact creature", if
+/// that's just what `permission` lets be cast.
+pub(crate) fn named_by_the_permission(permission: &str, rider: &str) -> String {
+    let named = || {
+        let (head, r) = rider.split_once(" this way, that ")?;
+        let (kinds, r) = r.split_once(" enters ")?;
+        let types = kinds.split(' ');
+        let cast = [
+            format!(" cast an {kinds} spell "),
+            format!(" cast a {kinds} spell "),
+            format!(" cast {kinds} spells "),
+        ];
+        (kinds.contains(' ')
+            && types
+                .into_iter()
+                .all(|k| crate::types::CardType::from_word(k).is_some())
+            && cast.iter().any(|c| permission.contains(c.as_str())))
+        .then(|| format!("{head} this way, it enters {r}"))
+    };
+    named().unwrap_or_else(|| rider.to_string())
+}
+
 /// "it has affinity for artifacts", "that spell has undaunted", "it gains flying": a
 /// keyword the spell gets as it's cast (CR 601.2f: before its total cost is determined),
 /// kept by the permanent it becomes (CR 400.7a).

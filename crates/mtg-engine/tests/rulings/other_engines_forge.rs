@@ -213,6 +213,7 @@ fn exiling_a_graveyard_shuffles_nothing() {
     t.activate(P0, bomb, 0, &[pl(P1)]).unwrap();
     t.resolve_all();
     assert!(t.g.player(P1).graveyard.is_empty());
+    assert!(t.in_exile("Shock"));
     assert!(shufflers(&t).is_empty());
     assert_eq!(t.g.player(P1).library, before);
 }
@@ -310,6 +311,7 @@ fn putting_the_rest_into_your_graveyard_shuffles_nothing() {
             "Swamp",
         ],
     );
+    let before = [P0, P1].map(|p| t.g.player(p).library.clone());
     t.answer_choose(P0, &[obj(ids[0])]);
     t.answer_choose(P0, &[obj(ids[1])]);
     cast_new(&mut t, P0, "Wakanda Forever!", &[]);
@@ -322,6 +324,23 @@ fn putting_the_rest_into_your_graveyard_shuffles_nothing() {
     let library = &t.g.player(P0).library;
     assert_eq!(library[library.len() - 1], ids[6]);
     assert_eq!(library[library.len() - 2], ids[7]);
+    // Both libraries are in their old order, P0's without its top six cards.
+    assert_eq!(library[..], before[0][..before[0].len() - 6]);
+    assert_eq!(t.g.player(P1).library, before[1]);
+    // "Shuffle this artifact and your graveyard into their owner's library": only that one.
+    supported("Elixir of Immortality");
+    let mut t = game();
+    let elixir = t.battlefield(P0, "Elixir of Immortality");
+    let shock = t.graveyard(P0, "Shock");
+    t.lands(P0, "Wastes", 2);
+    let theirs = t.g.player(P1).library.clone();
+    activate_containing(&mut t, P0, elixir, "gain 5 life").unwrap();
+    t.resolve_all();
+    assert!([elixir, shock]
+        .iter()
+        .all(|c| t.zone(*c) == Zone::Library(P0)));
+    assert_eq!(shufflers(&t), [P0]);
+    assert_eq!(t.g.player(P1).library, theirs);
 }
 
 #[test]
@@ -397,7 +416,7 @@ fn a_spacecraft_with_a_cloaking_device() {
 
 #[test]
 fn enters_abilities_of_new_cards_do_all_they_say() {
-    cr!("603.6a", "608.2c", "603.7a");
+    cr!("603.6a", "608.2c", "603.7a", "603.12");
     // Enterprise NX-01: "tap target creature an opponent controls and put a stun counter on it".
     supported("Enterprise NX-01");
     let mut t = game();
@@ -449,6 +468,23 @@ fn enters_abilities_of_new_cards_do_all_they_say() {
     t.resolve_all();
     assert_eq!(t.g.player(P0).graveyard.len(), 7);
     assert_eq!(t.hand_size(P0), 3);
+
+    // Seven of Nine, Tertiary Adjunct: "When you discard a nonland card this way, ...".
+    supported("Seven of Nine, Tertiary Adjunct");
+    for (card, charge) in [("Shock", 2), ("Plains", 0)] {
+        let mut t = game();
+        let seven = t.battlefield(P0, "Seven of Nine, Tertiary Adjunct");
+        let stone = t.battlefield(P0, "Mind Stone");
+        let discarded = t.hand(P0, card);
+        t.answer_choose(P0, &[obj(discarded)]);
+        t.answer_targets(P0, &[obj(stone)]);
+        t.activate(P0, seven, 0, &[]).unwrap();
+        t.resolve();
+        assert_eq!(t.stack_len(), usize::from(charge > 0), "{card}");
+        t.resolve_all();
+        assert!(t.in_graveyard(P0, card));
+        assert_eq!(t.counters(stone, "charge"), charge, "{card}");
+    }
 }
 
 #[test]
@@ -568,13 +604,16 @@ fn only_the_tapped_creature_gets_the_stun_counter() {
 
 #[test]
 fn a_solved_case_triggers_once_each_combat_and_isnt_solved_again() {
-    cr!("720.3a", "720.3c", "702.169c", "603.2b");
+    cr!("720.3a", "720.3c", "702.169c", "603.2b", "603.6a");
     supported("Case of the Shattered Pact");
     // "To solve — There are five colors among permanents you control. Solved — At the
     // beginning of combat on your turn, target creature you control gains flying, double
     // strike, and vigilance until end of turn."
     let mut t = game();
-    let case = t.battlefield(P0, "Case of the Shattered Pact");
+    let case = t.enter(P0, "Case of the Shattered Pact");
+    t.settle();
+    assert_eq!(t.stack_len(), 1, "it entered");
+    t.resolve_all();
     let [knight, ..] = [
         "White Knight",
         "Fugitive Wizard",

@@ -1202,9 +1202,9 @@ fn dance_with_calamity_you_choose_the_order_to_cast_the_exiled_cards() {
         t.library_top(P0, "Llanowar Elves");
         let spell = t.hand(P0, "Dance with Calamity");
         t.set_step(P0, Step::PrecombatMain);
+        // (With no card left in the library, whether to repeat isn't asked again.)
         t.answer_yes(P0, true);
         t.answer_yes(P0, true);
-        t.answer_yes(P0, false);
         if reversed {
             t.answer(P0, DecisionKind::Order, Answer::Indices(vec![1, 0]));
         }
@@ -1213,7 +1213,8 @@ fn dance_with_calamity_you_choose_the_order_to_cast_the_exiled_cards() {
         let from = t.asked().len();
         t.cast(P0, spell).go();
         t.resolve();
-        let items = t.asked()[from..]
+        let items = t
+            .offered_since(from)
             .iter()
             .find_map(|(p, d)| match d {
                 Decision::Order { items, .. } if *p == P0 => Some(items.clone()),

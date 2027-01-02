@@ -838,6 +838,7 @@ pub fn our_replacement_action(a: &str) -> Vec<String> {
         "Instead" | "Also" | "AlsoFirst" | "Then" | "AsEnters" => vec![],
         "EnterTapped" => t("r:entertapped"),
         "EnterUntapped" => t("r:enteruntapped"),
+        "EnterAttacking" => t("r:enterattacking"),
         "EnterWithCounters" => t("r:enterwithcounters"),
         "EnterAsCopy" => t("becomecopy"),
         "EnterUnderControl" => t("gaincontrol"),
@@ -1121,11 +1122,16 @@ pub fn canonical_trigger(raw: &str) -> String {
         "ours:R:Damage" | "ours:R:NoncombatDamage" => s("r:damage"),
         "ours:R:Draw" | "ours:R:DrawCards" => "r:draw".into(),
         "ours:R:GainLife" => "r:gainlife".into(),
-        "ours:R:LoseLife" | "ours:R:LifeLossFromDamage" => "r:loselife".into(),
+        "ours:R:LoseLife" | "ours:R:LifeLossFromDamage" | "ours:R:LifeReducedTo" => {
+            "r:loselife".into()
+        }
         "ours:R:PutCounters" | "ours:R:PutCountersBy" | "ours:R:PutCountersMatching" => {
             s("r:counters")
         }
-        "ours:R:CreateTokens" | "ours:R:CreateTokensMatching" => "r:token".into(),
+        "ours:R:CreateTokens"
+        | "ours:R:CreateTokensByEffect"
+        | "ours:R:CreateTokensMatching"
+        | "ours:R:TokensCreatedBy" => "r:token".into(),
         "ours:R:Destroy" => s("r:destroy"),
         "ours:R:LoseGame" => "r:losegame".into(),
         "ours:R:ProduceMana" => s("r:mana"),
@@ -2189,7 +2195,7 @@ pub fn token_token(pt: &str, kws: &BTreeSet<String>, mut kinds: BTreeSet<String>
 pub fn our_restriction_tokens(v: &str, _node: &Node) -> Vec<String> {
     let t = |s: &[&str]| s.iter().map(|x| x.to_string()).collect::<Vec<_>>();
     match v {
-        "CantAttack" | "CantAttackPlayer" | "CantAttackPermanentsOf" | "CantAttackPlayerAgain" => {
+        "CantAttack" | "CantAttackPlayer" | "CantAttackPermanents" | "CantAttackPlayerAgain" => {
             t(&["cant:attack"])
         }
         "CantBlock" => t(&["cant:block"]),

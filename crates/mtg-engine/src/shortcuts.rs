@@ -146,6 +146,7 @@ fn next_choice(g: &mut Game, p: PlayerId, actions: &[Action]) -> Option<Action> 
 /// The choices `p` may not make now: after a shortened shortcut, the proposed one
 /// (CR 733.2c); in a fragmented loop, the one that would continue it (CR 733.3).
 fn forbidden(g: &mut Game, p: PlayerId) -> Vec<Action> {
+    g.shortcuts.current = None;
     let key = (g.turn.number, g.turn.step);
     if g.shortcuts.watch_key != Some(key) {
         g.shortcuts.watch_key = Some(key);
@@ -167,7 +168,9 @@ fn forbidden(g: &mut Game, p: PlayerId) -> Vec<Action> {
     let fp = g.loop_fingerprint();
     g.shortcuts.current = Some(fp);
     let n = g.shortcuts.seen.entry(fp).or_insert(0);
-    *n += 1;
+    // (A player asked again because their illegal action was reversed is where they were, CR
+    // 734.2: nothing was repeated.)
+    *n += u32::from(g.turn.illegal_attempts == 0);
     let repeats = *n;
     if repeats >= FRAGMENTED_REPEATS {
         // The players involved in the loop: those who took an action other than passing
@@ -204,12 +207,13 @@ fn forbidden(g: &mut Game, p: PlayerId) -> Vec<Action> {
     forbid
 }
 
-/// Records the choice `p` made at the current decision point.
-fn record_choice(g: &mut Game, p: PlayerId, action: &Action) {
+/// Records the choice `p` made at the current decision point: a pass, or another action once
+/// it's taken (an illegal one is reversed, CR 734.1: `p` took none).
+pub(crate) fn record_choice(g: &mut Game, p: PlayerId, action: &Action) {
     if let Some(fp) = g.shortcuts.current.take() {
         g.shortcuts.last_choice.insert((fp, p), action.clone());
     }
-    if !matches!(action, Action::Pass | Action::Concede) {
+    if !matches!(action, Action::Pass) {
         g.shortcuts.involved.insert(p);
     }
 }
@@ -318,13 +322,6 @@ impl Game {
                 actions = kept;
             }
         }
-        // CR 104.4b, 733.4: a loop of mandatory actions is a draw.
-        let forced = actions
-            .iter()
-            .all(|a| matches!(a, Action::Pass | Action::Concede));
-        if forced && self.check_mandatory_loop(true) {
-            return None;
-        }
         let (action, asked) = match next_choice(self, p, &actions) {
             Some(a) => (a, false),
             None => {
@@ -347,23 +344,16 @@ impl Game {
                 (a, true)
             }
         };
-        if !forced {
-            // CR 733.5: no player can be forced to take an action that would end a loop:
-            // a player who passes keeps a loop of mandatory actions going; any other
-            // action ends the stretch.
-            let passing = matches!(action, Action::Pass);
-            if asked {
-                self.actions_taken -= 1;
-            }
-            let ended = self.check_mandatory_loop(passing);
-            if asked {
-                self.actions_taken += 1;
-            }
-            if ended {
+        // Having priority interrupts no stretch of mandatory actions: an action other than
+        // passing ends it once it's taken, and an illegal one is reversed (`take_action`).
+        self.end.loop_mark += u64::from(asked);
+        if let Action::Pass = action {
+            // CR 104.4b, 733.4: a loop of mandatory actions is a draw.
+            if self.check_mandatory_loop() {
                 return None;
             }
+            record_choice(self, p, &action);
         }
-        record_choice(self, p, &action);
         Some(action)
     }
 }

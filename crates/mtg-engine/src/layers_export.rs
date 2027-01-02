@@ -181,10 +181,15 @@ struct Tx<'a> {
     /// Depth of granted abilities being translated whose holder isn't known (an effect on
     /// several objects): a condition this engine evaluates can't be given as a constant.
     unknown_holder: u32,
+    /// The cards whose text is being read ([`Tx::text_refers_to_a_choice`]).
+    texts_read: Vec<ObjectId>,
     /// Whether a condition was given as a constant this engine evaluated.
     const_conditions: bool,
     /// Whether any effect changes text (layer 3).
     text_changes: bool,
+    /// The cards whose full text an effect gives permanents (Volrath's Shapeshifter), with
+    /// those permanents.
+    text_takers: BTreeMap<ObjectId, Vec<ObjectId>>,
 }
 
 /// Exports the game state (see the module docs). The game's characteristics must be
@@ -216,8 +221,10 @@ pub fn export(g: &Game) -> Result<Export, Skip> {
         control_changes: false,
         holder: None,
         unknown_holder: 0,
+        texts_read: Vec::new(),
         const_conditions: false,
         text_changes: false,
+        text_takers: BTreeMap::new(),
     };
     tx.precheck()?;
     let mut objects = Vec::new();
@@ -351,17 +358,36 @@ impl Tx<'_> {
         }
         for id in self.ids.clone() {
             let o = g.obj(id);
-            if o.flipped || o.face == FaceState::Flipped {
+            // The parts of a card that a permanent can be without (`card_parts`), those of a
+            // merged one too: not modelled.
+            let parts = || o.copiable.abilities.iter().filter_map(|a| a.part);
+            let flips = parts().any(|p| p == CardPart::Flipped);
+            if flips || o.flipped || o.face == FaceState::Flipped {
                 return Err("flip card".into());
             }
             if crate::kw::prototype::is_prototyped(o) {
                 return Err("prototype".into());
             }
-            if o.chars.has_subtype("Room") || o.base.has_subtype("Room") {
+            let halves = parts().any(|p| matches!(p, CardPart::Half(_)));
+            if halves || o.chars.has_subtype("Room") || o.base.has_subtype("Room") {
                 return Err("room".into());
             }
             if o.phased_out_indirectly && !o.phased_out {
                 return Err("phasing".into());
+            }
+            // What merging makes of a permanent is a copiable effect with a timestamp of its own
+            // (CR 731.2a, 613.2a), exported as part of the printed characteristics: only right
+            // while no other copiable effect applies before it.
+            if let Some(at) = crate::merge::last_merge(g, id) {
+                let copiable = |e: &ContinuousEffect| {
+                    e.layer1.is_some()
+                        && e.timestamp < at
+                        && matches!(&e.affected, Affected::Objects(v) if v.contains(&id))
+                };
+                let copies = |s: &ObjectId| crate::static_copy::makes_copies(g.obj(*s));
+                if g.effects.iter().any(copiable) || self.ids.iter().any(copies) {
+                    return Err("merged after a copy effect".into());
+                }
             }
             if o.is_spell() {
                 // Text changes keywords make on their own spells (overload, bestow; applied
@@ -406,13 +432,16 @@ impl Tx<'_> {
             for m in &e.mods {
                 self.note_mod_keywords(m);
             }
-            if let Some(Layer1::Copy { values, exceptions }) = &e.layer1 {
-                for a in &values.abilities {
-                    self.note_keywords(a);
-                }
-                for m in exceptions {
-                    self.note_mod_keywords(m);
-                }
+            let (values, exceptions) = match &e.layer1 {
+                Some(Layer1::Copy { values, exceptions }) => (&values.abilities[..], exceptions),
+                Some(Layer1::FaceExceptions(exceptions)) => (&[][..], exceptions),
+                _ => continue,
+            };
+            for a in values {
+                self.note_keywords(a);
+            }
+            for m in exceptions {
+                self.note_mod_keywords(m);
             }
         }
         let mana_change = |m: &Modification| {
@@ -482,7 +511,47 @@ impl Tx<'_> {
             any = true;
         }
         self.text_change_targets = (!any).then_some(targets);
+        self.text_takers = self.full_text_takers();
         Ok(())
+    }
+
+    /// The cards whose full text a permanent's own ability gives it ("has the full text of
+    /// that card", CR 612.6), with those permanents.
+    fn full_text_takers(&self) -> BTreeMap<ObjectId, Vec<ObjectId>> {
+        let g = self.g;
+        let mut takers: BTreeMap<ObjectId, Vec<ObjectId>> = BTreeMap::new();
+        for id in &self.ids {
+            let o = g.obj(*id);
+            if o.zone != Zone::Battlefield {
+                continue;
+            }
+            let lists = [&o.base.abilities, &o.copiable.abilities, &o.chars.abilities];
+            for a in lists.into_iter().flatten() {
+                let AbilityKind::Static(s) = &a.kind else {
+                    continue;
+                };
+                let StaticEffect::Continuous { affected, mods } = &s.effect else {
+                    continue;
+                };
+                if !matches!(affected, Filter::Source) {
+                    continue;
+                }
+                for m in mods {
+                    let Modification::FullTextOf(sel) = m else {
+                        continue;
+                    };
+                    let mut ctx = Ctx::for_object(g, *id);
+                    ctx.link = a.link;
+                    if let Some(card) = g.eval_sel_objects(sel, &ctx).first() {
+                        let v = takers.entry(*card).or_default();
+                        if !v.contains(id) {
+                            v.push(*id);
+                        }
+                    }
+                }
+            }
+        }
+        takers
     }
 
     fn note_keywords(&mut self, a: &AbilityDef) {
@@ -521,31 +590,12 @@ impl Tx<'_> {
 
     // ----- objects -----
 
-    fn object(&mut self, id: ObjectId) -> Result<J, Skip> {
+    /// The characteristics of the object's face with what "as [this] enters" abilities that set
+    /// power and toughness made of it (CR 613.2a): part of the copiable values, exported as if
+    /// they were printed, when no copy effect applied before them.
+    fn as_entered(&self, id: ObjectId) -> Result<Characteristics, Skip> {
         let g = self.g;
-        let o = g.obj(id);
-        let zone = zone_name(o.zone).ok_or("zone")?;
-        let mut m = Map::new();
-        m.insert("id".into(), json!(oid(id)));
-        m.insert("owner".into(), json!(o.owner.0));
-        if matches!(o.zone, Zone::Battlefield | Zone::Stack) {
-            m.insert("controller".into(), json!(o.base_controller.0));
-        }
-        m.insert("zone".into(), json!(zone));
-        m.insert("timestamp".into(), json!(o.timestamp));
-        if o.kind == ObjKind::Token {
-            m.insert("token".into(), json!(true));
-        }
-        // A face-down card outside the battlefield and the stack (exiled face down, a card
-        // in an Attraction or planar deck) has no characteristics (CR 406.3a, 708.2).
-        let exiled_face_down = o.face_down && !matches!(o.zone, Zone::Battlefield | Zone::Stack);
-        let mut base = if exiled_face_down {
-            Characteristics::default()
-        } else {
-            o.base.clone()
-        };
-        // "As [this] enters" P/T (CR 613.2a): part of the copiable values. Baked into the
-        // printed values when no copy effect applied before it.
+        let mut base = g.obj(id).base.clone();
         for (i, e) in g.effects.iter().enumerate() {
             let Some(Layer1::Copiable(mods)) = &e.layer1 else {
                 continue;
@@ -553,17 +603,15 @@ impl Tx<'_> {
             let Affected::Objects(v) = &e.affected else {
                 continue;
             };
-            // A double-faced token copy's exceptions (CR 707.8a): exported as a copy effect
-            // with those exceptions (`resolved_effect`), so the reference applies 707.9d.
-            if crate::copy_rules::is_double_faced_token(g, id) {
-                continue;
-            }
             if !v.contains(&id) {
                 continue;
             }
             let earlier_copy = g.effects.iter().enumerate().any(|(j, f)| {
                 j != i
-                    && matches!(f.layer1, Some(Layer1::Copy { .. }))
+                    && matches!(
+                        f.layer1,
+                        Some(Layer1::Copy { .. } | Layer1::FaceExceptions(_))
+                    )
                     && matches!(&f.affected, Affected::Objects(w) if w.contains(&id))
                     && (f.timestamp, j) < (e.timestamp, i)
             });
@@ -602,12 +650,39 @@ impl Tx<'_> {
                             kind: AbilityKind::Keyword(k.clone()),
                             text: String::new(),
                             link: 0,
+                            part: None,
                         }));
                     }
                     other => return Err(format!("as-enters copiable {}", variant(other))),
                 }
             }
         }
+        Ok(base)
+    }
+
+    fn object(&mut self, id: ObjectId) -> Result<J, Skip> {
+        let g = self.g;
+        let o = g.obj(id);
+        let zone = zone_name(o.zone).ok_or("zone")?;
+        let mut m = Map::new();
+        m.insert("id".into(), json!(oid(id)));
+        m.insert("owner".into(), json!(o.owner.0));
+        if matches!(o.zone, Zone::Battlefield | Zone::Stack) {
+            m.insert("controller".into(), json!(o.base_controller.0));
+        }
+        m.insert("zone".into(), json!(zone));
+        m.insert("timestamp".into(), json!(o.timestamp));
+        if o.kind == ObjKind::Token {
+            m.insert("token".into(), json!(true));
+        }
+        // A face-down card outside the battlefield and the stack (exiled face down, a card
+        // in an Attraction or planar deck) has no characteristics (CR 406.3a, 708.2).
+        let exiled_face_down = o.face_down && !matches!(o.zone, Zone::Battlefield | Zone::Stack);
+        let base = if exiled_face_down {
+            Characteristics::default()
+        } else {
+            self.as_entered(id)?
+        };
         m.insert("printed".into(), self.chars(&base, id)?);
         let mut counters = Vec::new();
         for (k, n) in &o.counters {
@@ -781,7 +856,39 @@ impl Tx<'_> {
         Ok(J::Object(m))
     }
 
+    /// The effect of a static ability of `of`, whose "this" it's about. A permanent with the
+    /// full text of `of` has the ability too, and the reference takes it over from `of` as
+    /// exported, so there it's exported about the objects it functions on: the one, or each of
+    /// them (as an ability granted to several objects is).
     fn static_effect(
+        &mut self,
+        s: &StaticAbility,
+        a: &AbilityDef,
+        of: ObjectId,
+    ) -> Result<Option<J>, Skip> {
+        let Some(takers) = self.text_takers.get(&of) else {
+            return self.static_effect_about(s, a, of);
+        };
+        let g = self.g;
+        let holders: Vec<ObjectId> = (takers.iter().copied().chain([of]))
+            .filter(|id| g.ability_functions(g.obj(*id), s.zone, s.is_cda))
+            .collect();
+        let Some((first, others)) = holders.split_first() else {
+            return self.static_effect_about(s, a, of);
+        };
+        let one = self.static_effect_about(s, a, *first)?;
+        for h in others {
+            if self.static_effect_about(s, a, *h)? != one {
+                self.unknown_holder += 1;
+                let r = self.static_effect_about(s, a, of);
+                self.unknown_holder -= 1;
+                return r;
+            }
+        }
+        Ok(one)
+    }
+
+    fn static_effect_about(
         &mut self,
         s: &StaticAbility,
         a: &AbilityDef,
@@ -878,6 +985,7 @@ impl Tx<'_> {
             FunctionZone::Command => vec!["command"],
             FunctionZone::Anywhere => ALL_ZONES.to_vec(),
             FunctionZone::GraveyardOrExile => vec!["graveyard", "exile"],
+            FunctionZone::BattlefieldOrCommand => vec!["battlefield", "command"],
             FunctionZone::AnywhereExcept(z) => {
                 let z = zone_kind_name(z);
                 ALL_ZONES
@@ -1288,9 +1396,13 @@ impl Tx<'_> {
             }
             Filter::Named(n) if self.name_changes => json!({ "named": n.as_str() }),
             Filter::ChosenName => {
-                match self.g.source_choices(ctx).and_then(|c| c.card_name.clone()) {
-                    Some(n) if !n.is_empty() => json!({ "named": n.as_str() }),
-                    _ => json!({ "or": [] }),
+                let named = |n: &smol_str::SmolStr| json!({ "named": n.as_str() });
+                match self.g.source_choices(ctx).map(|c| c.chosen_names()) {
+                    Some([n]) => named(n),
+                    names => {
+                        let names = names.unwrap_or_default().iter().map(named);
+                        json!({ "or": names.collect::<Vec<_>>() })
+                    }
                 }
             }
             Filter::Power(cmp, v) | Filter::Toughness(cmp, v) | Filter::ManaValue(cmp, v)
@@ -1470,15 +1582,28 @@ impl Tx<'_> {
         })
     }
 
+    /// Whether the text of the card `of` refers to a choice.
+    fn text_refers_to_a_choice(&mut self, of: ObjectId) -> Result<bool, Skip> {
+        // A Volrath's Shapeshifter on top of the graveyard says it has its own text.
+        if self.texts_read.contains(&of) {
+            return Ok(false);
+        }
+        self.texts_read.push(of);
+        let text = self.chars(&self.g.obj(of).base, of);
+        self.texts_read.pop();
+        Ok(text?.to_string().contains("\"chosen\""))
+    }
+
     /// A chosen value of the ability's source: `{"chosen": key}` when it's the object's own
     /// choice (exported with it), the value itself for a linked choice.
     fn choice_ref(&self, ctx: &Ctx, key: &str) -> Option<J> {
-        if self.g.linked_choice(ctx).is_some() {
+        if self.g.linked_choice(ctx).is_some() || ctx.link != 0 {
             // A choice linked to the ability (CR 607.2d): exported with the object under
-            // "<key>#<link>", so a text change doesn't rewrite it (Glamerdye's ruling).
+            // "<key>#<link>", so a text change doesn't rewrite it (Glamerdye's ruling). If none
+            // was made for it, the object lacks that key, which matches nothing (CR 607.5a).
             return Some(json!({ "chosen": format!("{key}#{}", ctx.link) }));
         }
-        // Nothing chosen: a key the object lacks, which matches nothing (CR 607.5a).
+        // No link: whatever was chosen for the object (`Game::source_choices`).
         Some(json!({ "chosen": key }))
     }
 
@@ -2061,7 +2186,7 @@ impl Tx<'_> {
             Modification::AllCreatureNames => json!("all_creature_names"),
             // Each other color word becomes the chosen color's (the choice isn't text).
             Modification::ColorWordsToChosen => {
-                let Some(to) = ctx.source.and_then(|s| g.obj(s).choices.color) else {
+                let Some(to) = g.source_choices(ctx).and_then(|c| c.color) else {
                     return Ok(None);
                 };
                 let swaps: Vec<J> = Color::ALL
@@ -2075,6 +2200,11 @@ impl Tx<'_> {
                 return Err("full text in an ability granted to several objects".into())
             }
             Modification::FullTextOf(sel) => match g.eval_sel_objects(sel, ctx).first() {
+                // The object with a card's text has its choices under other links than the
+                // card's abilities have on the card (`ability_origin::abilities_of_card`).
+                Some(t) if self.text_refers_to_a_choice(*t)? => {
+                    return Err("full text that refers to a choice".into())
+                }
                 Some(t) if self.ids.contains(t) => json!({ "full_text": { "of": oid(*t) } }),
                 Some(_) => return Err("full text of an object not exported".into()),
                 None => return Ok(None),
@@ -2497,26 +2627,43 @@ impl Tx<'_> {
                 }
                 m.insert("mods".into(), J::Array(mods));
             }
-            // A double-faced token created as a copy "except ..." (CR 707.8a): a copy of its
-            // own values with those exceptions, so the reference decides which of its
-            // characteristic-defining abilities the exceptions override (CR 707.9d).
-            Some(Layer1::Copiable(mods)) => {
-                let target = match &e.affected {
-                    Affected::Objects(v) => v.iter().copied().find(|o| {
-                        self.ids.contains(o) && crate::copy_rules::is_double_faced_token(g, *o)
-                    }),
-                    _ => None,
+            Some(Layer1::Copiable(_)) => return Ok(None), // baked into `printed`
+            // A double-faced token created as a copy "except ..." (CR 707.8a), or a copy of a
+            // double-faced spell (CR 707.10g): a copy of its own face's values with those
+            // exceptions, so the reference decides what they come to (the characteristic-
+            // defining abilities they override, CR 707.9d; the power and toughness a
+            // noncreature face doesn't get).
+            Some(Layer1::FaceExceptions(mods)) => {
+                let Some(target) = single else {
+                    return Ok(None);
                 };
-                let Some(target) = target else {
-                    return Ok(None); // baked into `printed`
-                };
-                let mut v = g.obj(target).base.clone();
+                let mut v = self.as_entered(target)?;
+                for f in &g.effects {
+                    let Some(Layer1::FaceExceptions(before)) = &f.layer1 else {
+                        continue;
+                    };
+                    if !matches!(&f.affected, Affected::Objects(w) if w.contains(&target)) {
+                        continue;
+                    }
+                    // What a copy "except ..." of such a copy copies has the first one's
+                    // exceptions: they're in the values the last effect is exported with.
+                    match (f.timestamp, f.id).cmp(&(e.timestamp, e.id)) {
+                        std::cmp::Ordering::Greater => return Ok(None),
+                        std::cmp::Ordering::Less => {
+                            v = g.with_copy_exceptions(v, before, &ctx, target, None);
+                        }
+                        std::cmp::Ordering::Equal => {}
+                    }
+                }
                 let ex = self.copy_exceptions(&mut v, mods, &ctx, target)?;
                 let mut copy = Map::new();
                 copy.insert("values".into(), self.chars(&v, target)?);
                 if !ex.is_empty() {
                     copy.insert("except".into(), J::Object(ex));
                 }
+                // No copy effect applied to it later (`FaceExceptions` are how it was created),
+                // so what it gives is as old as the object (CR 613.7a).
+                m.insert("timestamp".into(), json!(g.obj(target).created_at));
                 m.insert("affects".into(), json!({ "objects": [oid(target)] }));
                 m.insert("mods".into(), json!([{ "copy": copy }]));
             }
@@ -2618,13 +2765,20 @@ impl Tx<'_> {
                         .collect();
                     set.insert("supertypes".into(), json!(left));
                 }
-                Modification::AddAbility(a) => add_abilities.push(self.ability(a, target, false)?),
+                Modification::AddAbility(a) => {
+                    // One that defines power and toughness replaces what the copied object
+                    // has for that (this engine's reading of 707.9d, which the reference
+                    // applies to specific values only).
+                    crate::copy::drop_overridden_cdas(values, std::slice::from_ref(m));
+                    add_abilities.push(self.ability(a, target, false)?);
+                }
                 Modification::AddKeyword(k) => {
                     let a = AbilityDef {
                         uid: 0,
                         kind: AbilityKind::Keyword(k.clone()),
                         text: String::new(),
                         link: 0,
+                        part: None,
                     };
                     add_abilities.push(self.ability(&a, target, false)?);
                 }
@@ -2814,6 +2968,7 @@ fn char_free_custom_value(name: &str) -> bool {
 fn char_free_condition(c: &Condition) -> bool {
     match c {
         Condition::Always | Condition::Never | Condition::YourTurn | Condition::NotYourTurn => true,
+        c if c.is_opponents_turn() => true,
         Condition::Not(c) => char_free_condition(c),
         Condition::SelMatches(Sel::This, f) => context_free_atom(f),
         _ => false,

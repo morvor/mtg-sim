@@ -1,8 +1,10 @@
 //! "The first time you would draw a card each turn, ..." (Scion of Halaster's granted
 //! ability): a draw replacement effect that applies only to the first draw event of that
 //! player this turn. That draw counts even if another replacement effect replaced it (no
-//! card was drawn), and a draw performed by the replacement's own instructions ("Then draw
-//! a card.") isn't the first one (CR 614.1a, 121.2).
+//! card was drawn). The draw such a replacement's own instructions perform in its place
+//! ("Then draw a card.") is the same time the player would draw a card, so another such
+//! ability applies to it too (CR 614.5, 616.1f; register
+//! `first-time-you-would-draw-replaced-by-a-draw`); any further draw isn't the first.
 //! `Condition::Custom(FIRST_DRAW)`, evaluated with the draw event as the trigger event.
 
 use super::{KeywordRegistration, KeywordRules};

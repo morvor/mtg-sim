@@ -227,7 +227,7 @@ pub fn cost(c: &Cost, out: &mut BTreeSet<String>) {
     }
     for p in &c.parts {
         let n = to_node(p);
-        if let Some((_, v)) = n.variant() {
+        if let Some((_, v)) = n.variant().filter(|(_, v)| *v != "And") {
             out.insert(mapping::our_cost_part(v, &n));
         }
     }
@@ -996,7 +996,7 @@ fn flat_cost(c: &Node, out: &mut BTreeSet<String>) {
 }
 
 /// A serialized `ManaCost` → sorted symbols ("{2}", "{W}", "{W/U}", ...).
-fn mana_symbols(m: &Node) -> Vec<String> {
+pub(crate) fn mana_symbols(m: &Node) -> Vec<String> {
     let mut out = Vec::new();
     m.walk(&mut |x| {
         if let Some(("ManaSymbol", v)) = x.variant() {

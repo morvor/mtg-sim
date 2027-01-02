@@ -179,3 +179,89 @@ fn each_instance_of_myriad_triggers_separately() {
     assert!(tokens_of(&t, P0).is_empty());
     assert_eq!(t.zone(giant), Zone::Battlefield);
 }
+
+/// The tokens of one instance enter at the same time, so each of two copies of Soul Warden
+/// ("Whenever another creature enters, you gain 1 life.") sees the other enter, and the one
+/// that attacks sees both.
+#[test]
+fn the_tokens_of_an_instance_see_each_other_enter() {
+    cr!("702.116a", "603.6a");
+    ruling!(
+        "Warchief Giant",
+        "The token creatures all enter the battlefield at the same time."
+    );
+    ruling!(
+        "Soul Warden",
+        "If this creature enters at the same time as one or more other creatures, its ability will trigger for each of those other creatures."
+    );
+    assert_supported_card("Legion Loyalty");
+    let mut t = TestGame::new(4);
+    t.battlefield(P0, "Legion Loyalty");
+    let warden = t.battlefield(P0, "Soul Warden");
+    declare_attack(&mut t, &[(warden, Entity::Player(P1))]);
+    t.resolve_all();
+    assert_eq!(tokens_of(&t, P0).len(), 2);
+    assert_eq!(t.life(P0), 20 + 2 + 2);
+}
+
+/// And none of them is there as another enters: Metallic Mimic ("Each other creature you
+/// control of the chosen type enters with an additional +1/+1 counter on it.") attacks naming
+/// Shapeshifter, as its copies do. Each gets a counter from the original, none from the other.
+#[test]
+fn a_token_of_an_instance_does_nothing_to_the_others_as_they_enter() {
+    cr!("702.116a", "614.12");
+    ruling!(
+        "Metallic Mimic",
+        "Creatures of the chosen type that enter the battlefield at the same time as Metallic Mimic won't enter with an additional +1/+1 counter."
+    );
+    assert_supported_card("Metallic Mimic");
+    let mut t = TestGame::new(4);
+    t.battlefield(P0, "Legion Loyalty");
+    let types = &subtype_lists().creature;
+    let shapeshifter = types.iter().position(|x| x == "Shapeshifter").unwrap();
+    for _ in 0..3 {
+        let named = decision::Answer::Index(shapeshifter);
+        t.answer(P0, DecisionKind::Option, named);
+    }
+    let mimic = t.enter(P0, "Metallic Mimic");
+    t.g.obj_mut(mimic).summoning_sick = false;
+    declare_attack(&mut t, &[(mimic, Entity::Player(P1))]);
+    t.resolve();
+    let copies = tokens_of(&t, P0);
+    assert_eq!(copies.len(), 2);
+    for c in copies {
+        let named = t.g.obj(c).choices.creature_type.as_deref();
+        assert_eq!(named, Some("Shapeshifter"));
+        assert_eq!(t.counters(c, counters::PLUS1), 1);
+    }
+}
+
+/// Each opponent's token is still a creation of its own (each is told what it attacks), so
+/// Peregrin Took ("If one or more tokens would be created under your control, those tokens plus
+/// an additional Food token are created instead.") adds a Food token to each, tapped and exiled
+/// as the others are.
+#[test]
+fn each_opponents_token_is_a_creation_of_its_own() {
+    cr!("702.116a", "614.1a");
+    interp!("for-each-tokens-counters-life-one-event");
+    ruling!(
+        "Peregrin Took",
+        "Anything else specified in the effect creating the token (such as tapped or \"Exile that token at end of combat\") applies to both the original tokens and the Food."
+    );
+    assert_supported_card("Peregrin Took");
+    let mut t = TestGame::new(4);
+    t.battlefield(P0, "Peregrin Took");
+    let giant = t.battlefield(P0, "Warchief Giant");
+    declare_attack(&mut t, &[(giant, Entity::Player(P1))]);
+    t.resolve();
+    let foods = t.named_on_battlefield("Food Token");
+    assert_eq!(foods.len(), 2);
+    assert!(foods.iter().all(|f| t.obj_now(*f).tapped));
+    assert_eq!(tokens_of(&t, P0).len(), 4);
+    for p in [P2, P3] {
+        assert_eq!(attackers_at(&t, Entity::Player(p)).len(), 1);
+    }
+    to_step(&mut t, Step::EndOfCombat);
+    t.resolve_all();
+    assert!(tokens_of(&t, P0).is_empty());
+}

@@ -28,7 +28,8 @@ use super::statics::{granted_abilities, mask_quotes};
 use super::EffectPattern;
 use crate::ability::*;
 use crate::oracle::effects::{
-    duration_suffix, keyword_mods, object_ref, parse_clause, parse_pt_mod, Builder,
+    duration_suffix, in_your_graveyard, keyword_mods, object_ref, parse_clause, parse_pt_mod,
+    Builder,
 };
 use crate::oracle::phrases::*;
 use crate::oracle::statics::parse_value_phrase;
@@ -148,6 +149,25 @@ fn leading_duration(l: &str, b: &mut Builder) -> Option<Effect> {
 }
 
 inventory::submit! { EffectPattern { name: "pump: leading duration", priority: 90, parse: leading_duration } }
+
+/// Whether `second`, the half of a sentence after its "and", creates a continuous effect
+/// with no duration although the first half opens with one ("Until end of turn, target
+/// creature gains hexproof and you gain hexproof."): that duration is the whole
+/// sentence's, so the second half can't be read on its own, as an effect for the rest of
+/// the game (CR 611.2a).
+pub(crate) fn outlasts_leading_duration(first: &str, second: &Effect) -> bool {
+    fn endless(e: &Effect) -> bool {
+        match e {
+            Effect::Seq(v) => v.iter().any(endless),
+            Effect::AsPlayer { effect, .. }
+            | Effect::ForEachPlayer { effect, .. }
+            | Effect::May { effect, .. } => endless(effect),
+            e => crate::duration_windows::duration_of(e)
+                .is_some_and(|d| matches!(d, Duration::Permanent)),
+        }
+    }
+    first.starts_with("until ") && first.contains(", ") && endless(second)
+}
 
 // ---------------------------------------------------------------------------
 // Predicate lists
@@ -708,7 +728,7 @@ fn with_counters_on_it(s: &str) -> Option<Vec<(CounterKind, Value)>> {
 fn return_to_battlefield(l: &str, b: &mut Builder) -> Option<Effect> {
     let r = end(l).strip_prefix("return ")?;
     let names_source = r.starts_with('~');
-    let (what, tail) = object_ref(r, b)?;
+    let (mut what, tail) = object_ref(r, b)?;
     // What returns must be findable where it is: the source, the object of a dies
     // trigger (CR 400.7e), or a target card in a graveyard. (A permanent exiled earlier
     // in the same effect is a new object in exile, CR 400.7; that's another pattern's.)
@@ -727,11 +747,11 @@ fn return_to_battlefield(l: &str, b: &mut Builder) -> Option<Effect> {
     if !ok {
         return None;
     }
-    let tail = tail.trim();
-    let tail = tail
-        .strip_prefix("from your graveyard")
-        .map(str::trim_start)
-        .unwrap_or(tail);
+    let mut tail = tail.trim();
+    if let Some(r) = tail.strip_prefix("from your graveyard") {
+        what = in_your_graveyard(what);
+        tail = r.trim_start();
+    }
     let mut t = tail.strip_prefix("to the battlefield")?.trim_start();
     let mut d = Destination::battlefield().under_your_control();
     loop {

@@ -7,6 +7,38 @@ use mtg_engine::testing::*;
 use mtg_engine::turn::Step;
 use mtg_engine::*;
 
+/// P0 controls `creatures` and attacks with `attackers` (their places in the list); which of
+/// the creatures, untapped again after combat, are on the battlefield after the end step's
+/// trigger.
+fn survivors_of_an_attack(
+    creatures: &[&str],
+    attackers: &[usize],
+    also: impl FnOnce(&mut TestGame),
+) -> Vec<bool> {
+    let mut t = TestGame::new(2);
+    t.battlefield(P1, "Season of the Witch");
+    let ids: Vec<ObjectId> = creatures
+        .iter()
+        .map(|c| {
+            supported(c);
+            t.battlefield(P0, c)
+        })
+        .collect();
+    also(&mut t);
+    let decl: Vec<(ObjectId, Entity)> = attackers
+        .iter()
+        .map(|i| (ids[*i], Entity::Player(P1)))
+        .collect();
+    t.attack(&decl, &[]);
+    assert_eq!(t.g.history.attackers.len(), decl.len(), "{}", t.dump_log());
+    for c in &ids {
+        t.g.untap(*c);
+    }
+    t.advance_to(P0, Step::End);
+    t.resolve_all();
+    ids.iter().map(|c| t.on_battlefield(*c)).collect()
+}
+
 /// P0 controls `creatures` and doesn't attack; which of them are on the battlefield after
 /// the end step's trigger.
 fn survivors(creatures: &[&str], also: impl FnOnce(&mut TestGame)) -> Vec<bool> {
@@ -60,6 +92,119 @@ fn a_creature_that_cant_attack_alone_couldnt_attack_without_a_companion() {
         }),
         [true, false]
     );
+}
+
+#[test]
+fn a_creature_that_couldnt_have_joined_the_attack_made_is_spared() {
+    cr!("508.1a", "508.1c", "508.1d");
+    interp!("could-attack-is-an-attack-option-as-attackers-are-declared");
+    ruling!(
+        "Season of the Witch",
+        "A creature won’t be destroyed if it was unable to attack that turn"
+    );
+    let limit = |name: &'static str| {
+        move |t: &mut TestGame| {
+            t.battlefield(P1, name);
+        }
+    };
+    let three = ["Grizzly Bears", "Hill Giant", "Gray Ogre"];
+    // Silent Arbiter: "No more than one creature can attack each combat." The one that
+    // attacked left no room for another; if nobody attacked, each could have.
+    assert_eq!(
+        survivors_of_an_attack(&three, &[0], limit("Silent Arbiter")),
+        [true, true, true]
+    );
+    assert_eq!(
+        survivors_of_an_attack(&three, &[], limit("Silent Arbiter")),
+        [false, false, false]
+    );
+    // Crawlspace: "No more than two creatures can attack you each combat."
+    assert_eq!(
+        survivors_of_an_attack(&three, &[0], limit("Crawlspace")),
+        [true, false, false]
+    );
+    assert_eq!(
+        survivors_of_an_attack(&three, &[0, 1], limit("Crawlspace")),
+        [true, true, true]
+    );
+    // Another attack, on the planeswalker P1 controls, was possible: Crawlspace limits
+    // attacks on P1 only.
+    assert_eq!(
+        survivors_of_an_attack(&three, &[0, 1], |t| {
+            t.battlefield(P1, "Crawlspace");
+            t.battlefield(P1, "Jace Beleren");
+        }),
+        [true, true, false]
+    );
+    // No limit.
+    assert_eq!(
+        survivors_of_an_attack(&three, &[0], |_| ()),
+        [true, false, false]
+    );
+    // Errantry: "Enchanted creature gets +3/+0 and can only attack alone." Whichever
+    // attacked, the others couldn't have joined.
+    supported("Errantry");
+    let errantry = |t: &mut TestGame| {
+        let giant = t.named_on_battlefield("Hill Giant")[0];
+        let aura = t.battlefield(P1, "Errantry");
+        t.g.attach(aura, Entity::Object(giant));
+    };
+    assert_eq!(
+        survivors_of_an_attack(&three, &[1], errantry),
+        [true, true, true]
+    );
+    assert_eq!(
+        survivors_of_an_attack(&three, &[0], errantry),
+        [true, true, false]
+    );
+}
+
+#[test]
+fn a_creature_that_could_have_joined_the_attack_with_another_that_stayed_home_isnt_spared() {
+    cr!("508.1c", "508.1h");
+    interp!("could-attack-is-an-attack-option-as-attackers-are-declared");
+    interp!("could-attack-if-its-cost-to-attack-could-be-paid");
+    // Mogg Flunkies ("can't attack or block alone") and Orcish Conscripts ("can't attack
+    // unless at least two other creatures attack") could have joined the Bears, the
+    // Conscripts only with the Flunkies.
+    assert_eq!(
+        survivors_of_an_attack(
+            &["Grizzly Bears", "Mogg Flunkies", "Orcish Conscripts"],
+            &[0],
+            |_| ()
+        ),
+        [true, false, false]
+    );
+    assert_eq!(
+        survivors_of_an_attack(&["Grizzly Bears", "Orcish Conscripts"], &[0], |_| ()),
+        [true, true]
+    );
+    // An attack for which a cost was paid: Hill Giant would have needed a payment of its
+    // own to join.
+    assert_eq!(
+        survivors_of_an_attack(&["Grizzly Bears", "Hill Giant"], &[0], |t| {
+            t.battlefield(P1, "Propaganda");
+            t.lands(P0, "Forest", 6);
+        }),
+        [true, true]
+    );
+    // Oppressive Rays: "Enchanted creature can't attack or block unless its controller
+    // pays {3}." Hill Giant could have joined the enchanted Bears for nothing.
+    assert_eq!(
+        survivors_of_an_attack(&["Grizzly Bears", "Hill Giant"], &[0], |t| {
+            let bears = t.named_on_battlefield("Grizzly Bears")[0];
+            let aura = t.battlefield(P1, "Oppressive Rays");
+            t.g.attach(aura, Entity::Object(bears));
+            t.lands(P0, "Forest", 6);
+        }),
+        [true, false]
+    );
+    // Viashino Bey: "If this creature attacks, all creatures you control attack if able."
+    // It could have joined, with the others.
+    let bears = [&["Viashino Bey"][..], &["Grizzly Bears"; 6]].concat();
+    let mut alive = vec![false; 7];
+    alive[1] = true;
+    assert_eq!(survivors_of_an_attack(&bears, &[1], |_| ()), alive);
 }
 
 #[test]
@@ -130,12 +275,13 @@ fn a_creature_whose_attack_would_disobey_a_requirement_couldnt_attack() {
         survivors(&["Juggernaut", "Master of Cruelties"], |_| ()),
         [true, true]
     );
-    // Either of two Juggernauts could have attacked, the Bears couldn't.
-    let alive = survivors(&["Juggernaut", "Juggernaut", "Grizzly Bears"], |t| {
-        t.battlefield(P1, "Dueling Grounds");
-    });
-    assert_eq!(alive[..2].iter().filter(|x| **x).count(), 1, "{alive:?}");
-    assert!(alive[2]);
+    // One of two Juggernauts attacked; the other couldn't have joined it, nor the Bears.
+    assert_eq!(
+        survivors(&["Juggernaut", "Juggernaut", "Grizzly Bears"], |t| {
+            t.battlefield(P1, "Dueling Grounds");
+        }),
+        [true, true, true]
+    );
     // Two attackers: both Juggernauts.
     supported("Crawlspace");
     assert_eq!(
@@ -147,23 +293,22 @@ fn a_creature_whose_attack_would_disobey_a_requirement_couldnt_attack() {
 }
 
 #[test]
-fn a_creature_that_could_join_another_of_the_best_attacks_could_have_attacked() {
+fn which_of_the_attacks_that_could_be_required_was_made_decides_who_could_join_it() {
     cr!("508.1c", "508.1d");
     interp!("could-attack-is-an-attack-option-as-attackers-are-declared");
     // Master of Cruelties ("can only attack alone") enchanted with Furor of the Bitten
     // ("attacks each combat if able"): either it attacks alone, or Juggernaut does, which the
     // Bears could have joined.
     supported("Furor of the Bitten");
-    let alive = survivors(
-        &["Juggernaut", "Grizzly Bears", "Master of Cruelties"],
-        |t| {
+    let creatures = ["Juggernaut", "Grizzly Bears", "Master of Cruelties"];
+    for (attacker, alive) in [(0, [true, false, true]), (2, [true, true, true])] {
+        let survivors = survivors_of_an_attack(&creatures, &[attacker], |t| {
             let master = t.named_on_battlefield("Master of Cruelties")[0];
             let furor = t.battlefield(P0, "Furor of the Bitten");
             t.g.attach(furor, Entity::Object(master));
-        },
-    );
-    assert_eq!(alive.iter().filter(|x| **x).count(), 1, "{alive:?}");
-    assert!(!alive[1]);
+        });
+        assert_eq!(survivors, alive, "{}", creatures[attacker]);
+    }
 }
 
 #[test]
@@ -306,4 +451,40 @@ fn who_could_attack_is_found_on_a_big_board() {
         30
     );
     assert_eq!(alive("Mogg Flunkies", |_| ()), 0);
+}
+
+#[test]
+fn a_creature_that_could_have_attacked_in_a_second_combat_phase_isnt_spared() {
+    interp!("could-attack-is-an-attack-option-as-attackers-are-declared");
+    cr!("500.8", "508.1c");
+    ruling!(
+        "Season of the Witch",
+        "A creature won’t be destroyed if it was unable to attack that turn"
+    );
+    supported("Relentless Assault");
+    // Silent Arbiter: "No more than one creature can attack each combat." The Bears attack, so
+    // the Giant couldn't in that combat; in a second one, in which nothing attacks, it could.
+    for second in [false, true] {
+        let mut t = TestGame::new(2);
+        t.battlefield(P1, "Season of the Witch");
+        t.battlefield(P1, "Silent Arbiter");
+        let bears = t.battlefield(P0, "Grizzly Bears");
+        let giant = t.battlefield(P0, "Hill Giant");
+        t.lands(P0, "Mountain", 4);
+        let assault = t.hand(P0, "Relentless Assault");
+        t.attack(&[(bears, Entity::Player(P1))], &[]);
+        t.advance_to(P0, Step::PostcombatMain);
+        if second {
+            // "Untap all creatures that attacked this turn. After this main phase, there is an
+            // additional combat phase followed by an additional main phase."
+            t.cast(P0, assault).go();
+            t.resolve_all();
+        } else {
+            t.g.untap(bears);
+        }
+        t.advance_to(P0, Step::End);
+        t.resolve_all();
+        assert!(t.on_battlefield(bears), "attacked");
+        assert_eq!(t.on_battlefield(giant), !second, "{}", t.dump_log());
+    }
 }

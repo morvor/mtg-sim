@@ -171,3 +171,44 @@ fn a_revealed_card_in_an_opponents_hand_is_read() {
         1
     );
 }
+
+/// The same of a group: The Skullspore Nexus, "Whenever one or more nontoken creatures you
+/// control die, create a green Fungus Dinosaur creature token with base power and toughness
+/// each equal to the total power of those creatures."
+#[test]
+fn the_total_power_of_the_creatures_that_died_is_the_power_they_had() {
+    cr!("603.10a", "608.2h", "731.3c");
+    ruling!(
+        "The Skullspore Nexus",
+        "Use the power of the nontoken creatures that died as they last existed on the battlefield"
+    );
+    let size_after = |board: &dyn Fn(&mut TestGame)| {
+        let mut t = TestGame::new(2);
+        t.battlefield(P0, "The Skullspore Nexus");
+        board(&mut t);
+        t.lands(P0, "Plains", 4);
+        let wrath = t.hand(P0, "Wrath of God");
+        t.cast(P0, wrath).go();
+        t.resolve_all();
+        let made = t.named_on_battlefield("Fungus Dinosaur Token");
+        assert_eq!(made.len(), 1, "{}", t.dump_log());
+        t.pt(made[0])
+    };
+    // Grizzly Bears with a +1/+1 counter, and a Memnite with Bonesplitter.
+    let one_and_one = |t: &mut TestGame| {
+        let bears = t.battlefield(P0, "Grizzly Bears");
+        t.g.add_counters(Entity::Object(bears), "+1/+1", 1, None);
+        let memnite = t.battlefield(P0, "Memnite");
+        let splitter = t.battlefield(P0, "Bonesplitter");
+        assert!(t.g.attach(splitter, Entity::Object(memnite)));
+    };
+    assert_eq!(size_after(&one_and_one), (6, 6));
+    // Hanweir, the Writhing Township (7/4), melded of a 2/3 creature card and a land card, is
+    // one creature.
+    let melded = |t: &mut TestGame| {
+        let cards = ["Hanweir Garrison", "Hanweir Battlements"].map(|c| t.exile(P0, c));
+        let whole = card("Hanweir, the Writhing Township");
+        merge::meld(&mut t.g, cards[0], cards[1], whole, P0).expect("melded");
+    };
+    assert_eq!(size_after(&melded), (7, 7));
+}

@@ -241,7 +241,7 @@ fn historic_cast_triggers_ignore_lands_played_and_permanents_transforming() {
 }
 
 #[test]
-fn stridehangar_and_effects_changing_who_creates_or_controls_the_tokens() {
+fn stridehangar_and_effects_changing_under_whose_control_the_tokens_are_created_or_enter() {
     cr!("614.1a", "614.12", "111.2");
     ruling!(
         "Stridehangar Automaton",
@@ -253,9 +253,10 @@ fn stridehangar_and_effects_changing_who_creates_or_controls_the_tokens() {
     );
     supported("Crafty Cutpurse");
     supported("Gather Specimens");
-    // Crafty Cutpurse (P0's) changes who creates P1's Thopter first. With the Automaton on
-    // P1's side, the token is no longer one created under P1's control, so no extra
-    // Thopter; with the Automaton on P0's side, it now is one created under P0's control.
+    // Crafty Cutpurse (P0's) first changes under whose control P1's Thopter is created (P1
+    // still creates it). With the Automaton on P1's side, the token is no longer one created
+    // under P1's control, so no extra Thopter; with the Automaton on P0's side, it now is
+    // one created under P0's control.
     for automaton in [P1, P0] {
         let mut t = TestGame::new(2);
         t.set_step(P1, Step::PrecombatMain);

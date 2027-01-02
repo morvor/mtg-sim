@@ -212,9 +212,82 @@ fn rock_hydra_counts_its_counters_down_across_simultaneous_damage() {
     assert_eq!(t.g.obj(hydra).damage, 1);
 }
 
+/// Which damage the counters are for is its controller's to say, as for a shield: P1's Child of
+/// Night has lifelink, their Grizzly Bears doesn't.
+#[test]
+fn rock_hydras_controller_chooses_which_damage_its_counters_prevent() {
+    cr!("615.7", "616.1");
+    interp!("counters-that-prevent-each-1-damage-chosen-like-a-shield");
+    assert_supported(&["Rock Hydra", "Child of Night"]);
+    for (counters, first, gained) in [(2, 0, 0), (2, 1, 2), (3, 1, 1), (4, 1, 0)] {
+        for reversed in [false, true] {
+            let mut t = TestGame::new(2);
+            let hydra = t.battlefield(P0, "Rock Hydra");
+            t.g.add_counters(Entity::Object(hydra), "+1/+1", counters, None);
+            let child = t.battlefield(P1, "Child of Night");
+            let bears = t.battlefield(P1, "Grizzly Bears");
+            let mut damage = vec![
+                (child, Entity::Object(hydra), 2),
+                (bears, Entity::Object(hydra), 2),
+            ];
+            let mut order = vec![first, 1 - first];
+            if reversed {
+                damage.reverse();
+                order.reverse();
+            }
+            t.answer(P0, DecisionKind::Order, Answer::Indices(order));
+            t.g.deal_damage_batch(damage, true);
+            let asked = t.asked();
+            let mut orders = asked
+                .iter()
+                .filter(|(p, d)| *p == P0 && matches!(d, Decision::Order { .. }));
+            // With a counter for each 1 damage there's nothing to choose.
+            assert_eq!(orders.next().is_some(), counters < 4, "{counters}");
+            assert_eq!(t.life(P1), 20 + gained, "{counters}, {first}, {reversed}");
+            assert_eq!(t.g.obj(hydra).damage, 4 - counters);
+            assert_eq!(t.counters(hydra, "+1/+1"), 0);
+        }
+    }
+}
+
+/// Damage that can't be prevented costs it its counters too: they're gone for what comes after
+/// it, if its controller has it come first.
+#[test]
+fn rock_hydras_counters_removed_for_unpreventable_damage_prevent_no_other() {
+    cr!("615.12", "615.7");
+    ruling!(
+        "Rock Hydra",
+        "If damage that would be dealt to Rock Hydra can't be prevented, you still remove a +1/+1 counter from it for each 1 damage dealt."
+    );
+    interp!("counters-that-prevent-each-1-damage-chosen-like-a-shield");
+    // "Damage that would be dealt by this creature can't be prevented."
+    assert_supported(&["Rock Hydra", "Excruciator"]);
+    for (counters, first, dealt) in [(2, 0, 4), (2, 1, 2), (3, 0, 3), (3, 1, 2)] {
+        let mut t = TestGame::new(2);
+        let hydra = t.battlefield(P0, "Rock Hydra");
+        t.g.add_counters(Entity::Object(hydra), "+1/+1", counters, None);
+        let excruciator = t.battlefield(P1, "Excruciator");
+        let bears = t.battlefield(P1, "Grizzly Bears");
+        t.answer(
+            P0,
+            DecisionKind::Order,
+            Answer::Indices(vec![first, 1 - first]),
+        );
+        t.g.deal_damage_batch(
+            vec![
+                (excruciator, Entity::Object(hydra), 2),
+                (bears, Entity::Object(hydra), 2),
+            ],
+            true,
+        );
+        assert_eq!(t.g.obj(hydra).damage, dealt, "{counters}, {first}");
+        assert_eq!(t.counters(hydra, "+1/+1"), 0);
+    }
+}
+
 #[test]
 fn bloatfly_swarm_turns_damage_into_counters_removed_and_rad_counters() {
-    cr!("615.5", "122.1");
+    cr!("615.5", "615.12", "122.1");
     ruling!(
         "Bloatfly Swarm",
         "If damage that can't be prevented is dealt to Bloatfly Swarm, you still remove"
@@ -231,6 +304,25 @@ fn bloatfly_swarm_turns_damage_into_counters_removed_and_rad_counters() {
     assert_eq!(t.counters(fly, "+1/+1"), 2);
     assert_eq!(t.g.player(P0).counter("rad"), 3);
     assert_eq!(t.g.player(P1).counter("rad"), 3);
+    // Leyline of Punishment: the damage is dealt, and the counters are removed all the same.
+    // With fewer counters than damage, a rad counter only for each counter removed.
+    for (counters, rad) in [(9, 3), (2, 2)] {
+        let mut t = TestGame::new(2);
+        t.battlefield(P1, "Leyline of Punishment");
+        let fly = t.battlefield(P0, "Bloatfly Swarm");
+        t.g.add_counters(Entity::Object(fly), "+1/+1", counters, None);
+        t.lands(P1, "Mountain", 1);
+        let bolt = t.hand(P1, "Lightning Bolt");
+        t.cast(P1, bolt).target(fly).go();
+        t.resolve();
+        if counters == 9 {
+            assert_eq!(t.g.obj(fly).damage, 3);
+            assert_eq!(t.counters(fly, "+1/+1"), 6);
+        } else {
+            assert!(!t.on_battlefield(fly));
+        }
+        assert_eq!([P0, P1].map(|p| t.g.player(p).counter("rad")), [rad, rad]);
+    }
 }
 
 #[test]

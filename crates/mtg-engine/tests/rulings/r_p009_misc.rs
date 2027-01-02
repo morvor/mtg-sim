@@ -156,7 +156,8 @@ fn nicol_bolas_opponents_discard_at_the_same_time() {
     t.resolve_all();
     assert_eq!((t.hand_size(P1), t.hand_size(P2)), (1, 0));
     // P1 (next in turn order) chooses before P2.
-    let choosers: Vec<PlayerId> = t.asked()[from..]
+    let choosers: Vec<PlayerId> = t
+        .offered_since(from)
         .iter()
         .filter(|(_, d)| matches!(d, mtg_engine::decision::Decision::ChooseEntities { .. }))
         .map(|(p, _)| *p)

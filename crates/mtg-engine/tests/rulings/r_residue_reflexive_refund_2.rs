@@ -30,6 +30,10 @@ pub fn order_on_top(t: &mut TestGame, p: PlayerId, top: &'static str) {
             }
             self.inner.decide(g, p, d)
         }
+
+        fn only_choice(&mut self, g: &mtg_engine::game::Game, p: PlayerId, d: &Decision) {
+            self.inner.only_choice(g, p, d);
+        }
     }
     let mut agents = t.g.agents.0.lock().unwrap();
     let inner = std::mem::replace(
@@ -318,7 +322,8 @@ fn gilgamesh_cant_attach_equipment_that_cant_legally_be_attached() {
         t.settle();
         t.resolve_all();
         // The last choice was the creature to attach it to.
-        let offered = t.asked()[from..]
+        let offered = t
+            .offered_since(from)
             .iter()
             .rev()
             .find_map(|(_, d)| match d {

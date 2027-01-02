@@ -16,6 +16,8 @@
 //! * `--clusters N`: print the N largest mismatch clusters.
 //! * `--probe`: rank the mismatches by how likely they are misreadings rather than other
 //!   wordings (see [`crate::roundtrip_probe`] for its options).
+//! * `--mutate`: change the compiled abilities of the passing cards a node at a time, and
+//!   report the changes that still pass (see [`crate::roundtrip_mutate`] for its options).
 
 use mtg_engine::card::CardDef;
 use mtg_engine::oracle::render::compare::{check_card, normalize_unit, CardCheck};
@@ -97,7 +99,7 @@ Each was a card the compiler accepted but misread; each is fixed and has an in-g
 | \"If ~ would enter, sacrifice a Swamp instead. If you do, put ~ onto the battlefield. If you don't, put it into its owner's graveyard.\" was an offer (\"you may sacrifice\", as for Mox Diamond's \"you may discard\"), so a player could keep the land and put ~ into the graveyard | Lake of the Dead, Heart of Yavimaya, Soldevi Excavations, Balduvian Trading Post, Kjeldoran Outpost, Lotus Vale, Scorched Ruins | `patterns/replacement_bodies.rs` (`enter_only_if_sacrificed`: the sacrifice, then whether all of it was done) |\n\
 | \"Whenever you activate an ability of an artifact or creature that isn't a mana ability\" (and \"... of an artifact, if it isn't a mana ability\") also triggered for an ability of a card in another zone, such as a creature card's cycling from a hand (CR 109.2) | Crackdown Construct, Kurkesh, Onakke Ancient, Ashnod the Uncaring | `patterns/triggers_ability_of_activated.rs`, `patterns/triggers_activate_ability.rs` (of a permanent unless a zone is named) |\n\
 | \"Put a creature card from any graveyard onto the battlefield under your control. When that creature dies, its owner loses the game.\": \"its owner\" was the owner of a target the delayed ability doesn't have, so nobody lost (test in `tests/cards/roundtrip_pairs_5.rs`) | The Deck of Many Things | `patterns/r104_game_end.rs` (\"its owner\"/\"its controller\" through `effects::player_ref`: the object \"it\" is) |\n\
-| The grandeur cost \"Discard another card named ~\" was read as a card sharing a name with the object as it is now, not as a card with the printed name: with Spy Kit equipped (CR 612.7) a Grizzly Bears card could pay it (found reading the equivalence list, item register-sweep-1; test in `tests/cards/register_sweep_1.rs`) | Baru, Fist of Krosa; Korlash, Heir to Blackblade; Oriss, Samite Guardian; Page, Loose Leaf; Skoa, Embermage; Tarox Bladewing | `oracle/costs.rs` (`phrases::named_this_card`) |\n\n\
+| The grandeur cost \"Discard another card named ~\" was read as a card sharing a name with the object as it is now, not as a card with the printed name: with Spy Kit equipped (CR 612.7) a Grizzly Bears card could pay it (found reading the equivalence list, item register-sweep-1; test in `tests/cards/register_sweep_1.rs`) | Baru, Fist of Krosa; Korlash, Heir to Blackblade; Oriss, Samite Guardian; Page, Loose Leaf; Skoa, Embermage; Tarox Bladewing | `oracle/costs.rs` (`phrases::named_this_card`) |\n\
 | \"Flip a coin for each creature that isn't a Demon, Devil, or Imp. Destroy each creature whose coin comes up tails.\" destroyed each creature as its coin came up tails, so a creature another of them made indestructible (Knight Exemplar) died with it (tests for this and the row below in `tests/cards/roundtrip_pairs_6.rs`) | Rakdos, the Showstopper | `dice_coin_ext::f_whose_coin_objects` (the objects collected over the flips, one action after them; `simultaneous::adds_to_collected` reaches a flip's results) |\n\
 | \"You may reveal the top card of your library. If you do, counter that spell if it has the same mana value as the revealed card\" could be chosen with an empty library, so a spell with mana value 0 was countered (CR 608.2d: an impossible option can't be chosen) | Counterbalance | `draw_rules::can_choose` (a look at or reveal of the top cards of an empty library) |\n\
 | \"Another target\" in a trigger about another object was other than the source: a creature that died with a +1/+1 counter could be returned by Colfenor's own trigger, against its ruling, the creature that died by Puca's Covenant (an enchantment), and the creature Blade of Shared Souls (an Equipment) is attached to could copy itself (found by the probe; tests in `tests/cards/roundtrip_probe_1.rs`) | Colfenor, the Last Yew; Jackdaw Savior; Puca's Covenant; Illicit Masquerade; Blade of Shared Souls | `patterns/other_than_trigger_object.rs` (`rebind_target`) |\n\
@@ -111,7 +113,17 @@ Each was a card the compiler accepted but misread; each is fixed and has an in-g
 | \"Whenever ~ or another creature you control enters, exile up to one target ... card ... from your graveyard. If a card is exiled this way, that creature gains \\\"... copy the exiled card ...\\\"\": \"that creature\" was the exiled card, and the granted ability had no exiled card to copy | Massimo, the Magician | `patterns/conditions_this_way.rs` (`if_this_way`), `patterns/grants_5.rs` |\n\
 | \"Klingon or Warrior creature card\", \"Kraken, Leviathan, Octopus, or Serpent creature card\": only the last type had to be a creature card, so a kindred card with another of the types was put onto the battlefield | The Sword of Kahless; Kenessos, Priest of Thassa | `patterns/conditions_referents.rs` (`subtypes_of_one_noun`), `oracle/phrases.rs` |\n\
 | \"If you don't draw a card this way\" asked whether you were told to draw, not whether you drew, so a replaced draw (dredge) counted as one (CR 614.6) | B'Elanna Torres, Scrapper; Trade Route Envoy; Mr. Foxglove | `draw_rules::you_drew_none_this_way` |\n\
-| \"You may cast this card from your graveyard. If you do, it enters with a finality counter on it\" also applied when it was cast from there with another card's permission | Storied Veteran; Hundred-Battle Veteran | `patterns/permission_riders.rs` (a separate pattern for these two removed) |\n\n\
+| \"You may cast this card from your graveyard. If you do, it enters with a finality counter on it\" also applied when it was cast from there with another card's permission | Storied Veteran; Hundred-Battle Veteran | `patterns/permission_riders.rs` (a separate pattern for these two removed) |\n\
+| \"Other Officers, Artificers, Doctors, Pilots, Scientists, and Spacecraft creatures you control get +2/+2\": a Spacecraft that isn't a creature was one of them too, which shows only in other sentences (\"destroy all ... Spacecraft creatures\"): it has no power and toughness (tests for this and the two rows below in `tests/cards/cards7_review_2.rs`) | Kirk, Man of Action | `oracle/phrases.rs` |\n\
+| \"Create two ... tokens, then artifact creatures you control gain protection from the color of your choice\": the color was chosen before the tokens were created (CR 608.2c: in the order written) | Borg Incursion | `patterns/choice_grammar_values.rs` (`of_your_choice`) |\n\
+| \"a Doctor spell or creature spell with doctor's companion\", \"a Plains card or nonland permanent card with mana value 3 or less\": the second phrase's quality was asked of the first too, so a Doctor spell without doctor's companion didn't count | Rose Noble; There's Coffee in that Nebula | `oracle/phrases.rs` (`two_phrases_same_head`) |\n\
+| \"Exile all opponents' graveyards. Choose a nonland card exiled this way. You may cast that card for as long as it remains exiled\": every card exiled could be cast, not only the chosen one (the round trip passed it; found by `--mutate`'s rules for the compiled form) | Author of Shadows | `patterns/permission_grammar.rs`, `patterns/choice_grammar_objects.rs` (test in `tests/cards/referents_values_4.rs`) |\n\
+| \"Create a ... token named Cadet, then put a +1/+1 counter on each other Wizard token you control\", \"Regenerate target creature. ... also regenerate each other creature you control\": \"other\" was other than the spell, so the new token got a counter and the target regenerated twice (CR 608.2c; the round trip passed both; found, as were the rows below, by reading what the mutations showed that the round trip can't see; tests in `tests/cards/roundtrip_mutate_bugs.rs`) | Command the Stage; Dark Dabbling | `patterns/other_than_created.rs`, `patterns/r113_spell_ability_word_followup.rs` |\n\
+| \"From your hand or from the command zone\" was a card in both zones, so there never was one | Next of Kin | `patterns/zone_move_grammar.rs` (`from_zone`) |\n\
+| \"Flip five coins. ... where X is the number of coins that came up heads\": the flips were called, so players won and lost them (CR 705.2) | Ral Zarek, Guest Lecturer | `patterns/r705_706_dice.rs` |\n\
+| \"When that creature dies this turn, return a creature card from its owner's graveyard to the battlefield under the control of that creature's owner\": the card could be in anyone's graveyard, and it went to the owner of a second card chosen | Reincarnation | `patterns/delayed_grammar_3.rs` |\n\
+| \"The next noncreature spell you cast this turn has cascade\", \"Sliver spells you cast have cascade\", \"Each noncreature spell you cast has conspire\", \"You may cast noncreature spells as though they had flash\": only cards did, not a copy of a card that is cast (with Isochron Scepter, or a prepare spell), which is a spell too (CR 112.1b, 723.3c; the round trip passed most of them) | Dark Apostle; Sloppity Bilepiper; Smoldering Stagecoach; Quicken; Savage Summoning; The First Sliver; Quandrix, the Proof; Wildsear, Scouring Maw; Silverquill, the Disputant; Silverquill Lecturer; Raiding Schemes; Wort, the Raidmother; Rassilon, the War President; Hunting Velociraptor; Oath of Nissa; Case File Auditor; Nathan Drake, Treasure Hunter; Altar of the Lost; and for flash Valley Floodcaller; Raff Capashen, Ship's Mage; Kianne, Corrupted Memory; Skittering Cicada; Final-Word Phantom; Teferi, Time Raveler; Arlinn, the Pack's Hope | `phrases::without_probe_card` in the patterns that read \"[quality] spells\" as \"[quality] cards\" |\n\
+| \"Sacrifice it and attach ~ to a creature you control. If you do, untap all creatures you control and ... there is an additional combat phase\": \"if you do\" asked only whether the Aura was attached, so it was so for a creature that can't be sacrificed (CR 118.12; the round trip passed it) | Breath of Fury | `patterns/conditions_this_way.rs` (`if_you_sacrificed_and_attached`) |\n\n\
 Approximation the comparison accepts: \"cycle or discard\" triggers are compiled as discard \
 triggers; cycling discards the card (CR 702.29a) and such a trigger triggers once for a \
 cycled card (CR 702.29d), so the two are the same.\n\n";
@@ -119,19 +131,52 @@ cycled card (CR 702.29d), so the two are the same.\n\n";
 /// What a passing card can still get wrong, kept with the generated report.
 const LIMITS: &str = "## What the round trip can't see\n\n\
 A card passes when its compiled abilities, put back into words, read like the card. Misreadings whose words come out the \
-same pass. Five kinds were found by reading the compiled abilities of new cards (item cards7-review):\n\n\
+same pass. These kinds were found by reading the compiled abilities of new cards, and by changing them a node at a time and \
+seeing which changes still pass (items cards7-review and roundtrip-mutate; \"The mutations\" below):\n\n\
 - *When a sentence after a delayed ability is done.* An instruction inside \"At the beginning of ...\" and one done at once after it \
 are the same words (The Wrath of Khan and U.S.S. Farragut passed). The renderer can't tell them apart: Oracle text doesn't mark the difference either.\n\
 - *Which object \"it\" or \"that creature\" is.* The comparison reads \"it\", \"them\", \"that creature\" and the card's name alike where \
-the renderer isn't sure which the card says (Massimo, the Magician passed). The probe's checks of the compiled ability look for a pronoun bound to the wrong object.\n\
+the renderer isn't sure which the card says (Massimo, the Magician passed). That the event has such an object or player at all is checked (`render/unsaid.rs`); the probe's checks of the compiled ability look for a pronoun bound to the wrong one. \
+(\"He\", \"she\", \"him\" and \"her\" are the card itself, and only that matches them.)\n\
 - *A card type that covers only the last of several subtypes.* \"Kraken, Leviathan, Octopus, or Serpent creature card\" was the rendering \
 whether or not \"creature\" applied to all of them (Kenessos and The Sword of Kahless passed). This one the renderer now tells apart: \
 where only the last has the type, the others are \"card\" on their own.\n\
-- *When a player is looked up.* \"That opponent\" after a change of control is the same words for the controller before and after it. \
-Not told apart by the words; Rules of Acquisition has an in-game test.\n\
+- *When a player is looked up.* \"That opponent\" after a change of control was the rendering for the controller before and after it \
+(Rules of Acquisition passed). The renderer now tells them apart, and a permanent's owner from its controller where the text has named one of them; \
+Rules of Acquisition has an in-game test too.\n\
+- *Which player \"that player\" is in a step of each player's turn.* In \"At the beginning of each end step, each opponent who lost life this turn loses that \
+much life\" the player whose step it is and the one each instruction is done for read alike (Archfiend of Despair, which is right).\n\
+- *Both qualities or either.* \"And\" isn't compared (it joins instructions, abilities and qualities alike), so \"Elves and Warriors\" and \
+\"Elf Warriors\" read alike. A check of the compiled ability asks for one or the other by how the text lists the words (`either_or_both` in `render/unsaid.rs`); \
+it sees card types and subtypes next to each other, not longer phrases.\n\
+- *What the text leaves to the rules.* The zone an ability functions from (the probe checks that one), whether it's a mana ability (CR 605.1) \
+or a characteristic-defining one (CR 604.3a), and whether a replacement effect is a self-replacement effect (CR 614.15) aren't in the words, \
+and the rendering doesn't say them.\n\
 - *Where a station card's power and toughness box is.* The box isn't in the Oracle text; only the reminder text \"It's an artifact creature at 4+\" \
-says it, and reminder text isn't compared. The compiler reads that number, and a station card without the reminder text gets the box in its last striation.\n\n\
+says it, and reminder text isn't compared. The compiler reads that number, and a station card without the reminder text gets the box in its last striation. \
+`tests/cards/roundtrip_mutate.rs` compares the box of every station card with the printed one.\n\n\
 So a new card that passes still needs a test or a reading of its compiled form when it has one of these shapes.\n\n";
+
+/// The section on `roundtrip --mutate`.
+const MUTATE: &str = "## The mutations\n\n\
+`roundtrip --mutate` (`crates/mtg-tools/src/roundtrip_mutate/`) asks which misreadings the round trip would miss. \
+It takes the cards that pass, changes the compiled abilities of each one node at a time (a number, a player, a zone, a quality left out or added, \
+a flag, a condition removed, one of several instructions dropped, one object noted for another) and compares each changed \
+form with the real text again. A change that still passes is a *survivor*: had the compiler made that form, nobody would have seen it.\n\n\
+- `--card NAME`, `--names FILE`, `--sample N` with `--seed S`, or every card that passes; `--minutes M` bounds the time and the report says how many cards \
+weren't reached; `--jobs N` threads (default 2: the whole pool takes about 80 minutes). The largest kinds of survivor are printed, all of them written with `--write PATH`.\n\
+- `--card NAME --set PATH JSON` shows both sides for one changed form.\n\
+- `kinds.tsv` explains the kinds that may survive: *same* (the change means the same for the rules) or *unsaid* (it doesn't, and the text can't show it). \
+Anything else is reported as not explained: teach the renderer to say it, `compare.rs` to tell it apart, or `render/unsaid.rs` to check the compiled form, \
+and then see with `--check` whether a card that passed fails. A row needs a reason that holds for every card it matches.\n\n\
+What it can't see:\n\n\
+- a misreading that differs from the right form in more than one node, or in a way that isn't among its changes (it swaps names within their group and numbers for their neighbors, and the only things it adds are a few qualities of an object: \"other\", \"tapped\", \"token\", whose it is, a graveyard; \
+it doesn't move an instruction into or out of a condition, an option or a later time);\n\
+- anything about the cards that don't pass, and whether the engine plays a form as it reads;\n\
+- what a named behavior does (`Custom`): the numbers and forms in its name are changed, not the words;\n\
+- the *unsaid* kinds: which of several objects \"it\" is, the zone an ability functions from (the probe looks at both), what is noted for a later instruction;\n\
+- names that only connect things (variables, links), beyond one variable for another.\n\n\
+Run on Dec 25, 2026 over all 29,440 cards that pass, one change at a time: of 3,401,507 changed forms 218,706 still pass, of which 22,801 mean the same and 194,581 the text can't show (185,395 of them the zone an ability functions from, 6,351 which object or player \"it\" or \"they\" is). 1,324 on 622 cards aren't explained: most are phrases that a renderer recognizes as a whole for one or a few cards without looking at every part of the form (Phyrexian Splicer, Temporal Aperture, the cards that take what they revealed), so a wrong part there would pass. Before `unsaid.rs` checked what the text doesn't say of the form, 276,082 changed forms passed, of fewer tried, and 4,045 on 1,310 cards weren't explained.\n\n";
 
 /// The probe's section of the report: measured with `roundtrip --probe --known` and
 /// `--sample`.
@@ -148,21 +193,20 @@ have is a habit of the renderer's and counts for less.\n\
 - *The compiled ability*, for what the round trip can't tell apart (it reads \"it\", \"them\" and \"that creature\" alike), \
 so also on passing cards: a pronoun bound to something other than the nearest object, \"that [noun]\" where nothing \
 referred to is one, \"another\" as other than a source that can't be one, \"them\" as only the last of several targets, and the zone an ability functions from.\n\n\
-Measured Dec 24, 2026 (a card is *flagged* from score 4):\n\n\
-- Recall: 84 rows of the bug table above, recreated in `known_bugs.tsv` (`--known`). 7 weren't in the compiled ability. \
-Of the other 77, 61 are flagged (79%); 19 would rank among the first 100 hits, 39 among the first 500, 53 among the \
-first 1,000. The probe was tuned on rows 1 to 74 (56 of 67, 84%), of which 73 and 74 were found while writing it. Rows 75 to 84 \
-were found by reading the cards of a new set (item cards7-review), without the probe: 5 of 10 are flagged, which is what to expect of bugs nobody \
-has seen. Missed of those ten: Tresserhorn's Lord, Returned; Rules of Acquisition; Goramou the Coral-Taken; U.S.S. Farragut and The Wrath of Khan; \
-Massimo, the Magician. Missed of the others, scored too low: Ulvenwald Tracker; Graveyard Trespasser; Sauron, the Necromancer; \
-Devouring Rage; Vesuva; Biotransference; Deafening Silence; Gollum, Scheming Guide; Gamble. Missed, no hit at all: Crackdown \
-Construct (a zone the text doesn't name, CR 109.2) and Tempt with Glory (whom \"for each opponent who does\" counts; the \
-old reading would pass the round trip today).\n\
-- False positives: 47 of the 29,214 passing cards are flagged (0.16%); of 100 random ones (`--sample 100`) none or one, depending on the seed and on which cards pass. \
-All 47 were read and none is a misreading. Only the checks of the compiled ability can flag a passing card, so this \
+Measured Dec 25, 2026 (a card is *flagged* from score 4):\n\n\
+- Recall: 94 rows of the bug table above, recreated in `known_bugs.tsv` (`--known`). 7 weren't in the compiled ability. \
+Of the other 87, 73 are flagged (84%); 18 would rank among the first 100 hits, 38 among the first 500, 56 among the \
+first 1,000. The probe was tuned on rows 1 to 74 (57 of 67), and the checks of the compiled form (`render/unsaid.rs`), which it uses, on \
+rows 88 to 94 (7 of 7), so neither says what to expect of bugs nobody has seen. Rows 75 to 87 were found by reading the cards of a new set (item cards7-review), \
+without the probe: 7 of 13 were flagged then, which does; 9 are now, with checks written since. Missed of those thirteen: \
+Tresserhorn's Lord, Returned; Goramou the Coral-Taken; U.S.S. Prometheus, Prototype; Borg Incursion. Missed of the others, scored too low: Ulvenwald Tracker; \
+Graveyard Trespasser; Sauron, the Necromancer; Devouring Rage; Vesuva; Biotransference; Deafening Silence; Gollum, Scheming Guide; Gamble. Missed, no hit at all: \
+Tempt with Glory (whom \"for each opponent who does\" counts). The old readings of Tempt with Glory and U.S.S. Prometheus would pass the round trip today.\n\
+- False positives: 49 of the 29,440 passing cards are flagged (0.17%); of 100 random ones (`--sample 100`) none or one, depending on the seed and on which cards pass. \
+All 49 were read and none is a misreading. Only the checks of the compiled ability can flag a passing card, so this \
 says nothing about the text level.\n\
-- Precision: 1,640 of the 3,329 mismatching cards are flagged, and most are probably only wordings. The first 100 were \
-read, most by the listed difference alone, and no misreading was seen in them, after the ones found while writing the probe \
+- Precision: 1,592 of the 3,167 mismatching cards are flagged, and most are probably only wordings. When the probe was written the first 100 were \
+read, most by the listed difference alone, and no misreading was seen in them, after the ones found while writing it \
 were fixed: Arm the Cathars at the text level, the five cards of row 73 by the checks of the compiled ability. That is \
 not a precision: nobody has worked the list yet. Read from the top; the rank is worth more than the flag.\n\n";
 
@@ -301,7 +345,7 @@ pub fn check_all(filter: impl Fn(&mtg_data::scryfall::ScryfallCard) -> bool) -> 
     out
 }
 
-fn print_card(r: &CardCheck) {
+pub fn print_card(r: &CardCheck) {
     println!(
         "== {} — {}",
         r.name,
@@ -342,6 +386,10 @@ pub fn run(args: &[String]) {
     }
     if args.iter().any(|a| a == "--probe") {
         super::roundtrip_probe::run(args);
+        return;
+    }
+    if args.iter().any(|a| a == "--mutate") {
+        super::roundtrip_mutate::run(args);
         return;
     }
     let o = parse(args);
@@ -500,6 +548,7 @@ fn report(
     md.push_str(FINDINGS);
     md.push_str(LIMITS);
     md.push_str(PROBE);
+    md.push_str(MUTATE);
     md.push_str("## Allowed equivalences\n\nApplied to both sides (`compare.rs`, `EQUIVALENCES`):\n\n| Pattern | Replacement | Why |\n|---|---|---|\n");
     for e in EQUIVALENCES {
         md.push_str(&format!(

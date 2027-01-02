@@ -38,9 +38,12 @@ impl Renderer<'_> {
         // "Remove three quest counters from ~ and sacrifice it": a later cost names the
         // object again as "it".
         let mut named_self = false;
+        let mut instructions: Vec<Vec<String>> = parts.into_iter().map(|p| vec![p]).collect();
+        let mut joined = false;
         for p in &c.parts {
             match p {
                 CostPart::Tap | CostPart::Untap | CostPart::Loyalty(_) => {}
+                CostPart::And => joined = true,
                 other => {
                     let mut s = self.cost_part(other);
                     if named_self {
@@ -50,39 +53,32 @@ impl Renderer<'_> {
                         }
                     }
                     named_self |= s.contains('~');
-                    parts.push(capitalize(&s));
+                    let s = capitalize(&s);
+                    match instructions.last_mut().filter(|_| joined) {
+                        Some(i) => i.push(s),
+                        None => instructions.push(vec![s]),
+                    }
+                    joined = false;
                 }
             }
         }
-        if parts.is_empty() {
+        if instructions.is_empty() {
             return "{0}".into();
         }
         // "Sacrifice a black creature, a red creature, and a green creature", "Sacrifice ~
-        // and another green creature": consecutive sacrifices are one instruction.
-        let mut merged: Vec<String> = Vec::new();
-        let mut run: Vec<String> = Vec::new();
-        let flush = |run: &mut Vec<String>, merged: &mut Vec<String>| {
-            match run.len() {
-                0 => {}
-                1 => merged.push(format!("Sacrifice {}", run[0])),
-                _ => merged.push(format!("Sacrifice {}", join_list(run, "and"))),
+        // and another green creature": one instruction names its verb once.
+        let one = |i: Vec<String>| {
+            let verb = i[0].split(' ').next().unwrap_or_default();
+            let named = i.iter().map(|s| s.strip_prefix(verb)?.strip_prefix(' '));
+            match named
+                .map(|s| s.map(str::to_string))
+                .collect::<Option<Vec<_>>>()
+            {
+                Some(named) if i.len() > 1 => format!("{verb} {}", join_list(&named, "and")),
+                _ => i.join(", "),
             }
-            run.clear();
         };
-        for p in parts {
-            match p.strip_prefix("Sacrifice ") {
-                Some(what)
-                    if (what == "~" || !what.starts_with('~')) && !what.contains(['{', '|']) =>
-                {
-                    run.push(what.to_string())
-                }
-                _ => {
-                    flush(&mut run, &mut merged);
-                    merged.push(p);
-                }
-            }
-        }
-        flush(&mut run, &mut merged);
+        let merged: Vec<String> = instructions.into_iter().map(one).collect();
         // Costs are paid in any order (CR 601.2h, 602.2b): cards list an energy payment
         // before the other instructions ("Pay {E}{E}, Sacrifice ~").
         let is_energy = |p: &String| p.starts_with("Pay ") && p.contains("{E}");
@@ -102,6 +98,7 @@ impl Renderer<'_> {
     /// One non-mana cost, as an imperative ("sacrifice a creature").
     pub(crate) fn cost_part(&mut self, p: &CostPart) -> String {
         match p {
+            CostPart::And => "and".into(),
             CostPart::Tap => "{T}".into(),
             CostPart::Untap => "{Q}".into(),
             CostPart::PayLife(v) => {
@@ -203,6 +200,15 @@ impl Renderer<'_> {
                 };
                 let det = self.det_for(count);
                 let mut n = self.noun_det(&f, det);
+                // "Exile the top three black cards of your graveyard": all three.
+                if let Filter::And(v) = &f {
+                    let top = v
+                        .iter()
+                        .find_map(crate::kw::graveyard_top_n::number_and_quality);
+                    if top.is_some_and(|(n, _)| !matches!(count, Value::Const(c) if *c == n)) {
+                        n = self.gap(format!("some of {n}"));
+                    }
+                }
                 // "Exile any number of historic cards from your graveyard with total mana
                 // value 30 or greater" (The Capitoline Triad): the total after the zone.
                 if let Some((head, tail)) = n.split_once(" with total ") {
@@ -528,31 +534,40 @@ impl Renderer<'_> {
                 parts.push(format!("pay {m}"));
             }
         }
+        // What's done for each of several age counters: "have an opponent gain 1 life twice".
+        if let Some((e, times)) = done_several_times(&c.parts) {
+            let s = self.effect_as_payment(e);
+            let times = match times {
+                2 => "twice".into(),
+                n => format!("{} times", number_word(n)),
+            };
+            parts.push(format!("{s} {times}"));
+            return join_list(&parts, "and");
+        }
+        // The verb of the instruction that [`CostPart::And`] continues, once one has been met.
+        let mut joined: Option<String> = None;
         for p in &c.parts {
+            // "discard an Island card and another card": an instruction names its verb once.
+            if let Some(verb) = joined.take() {
+                let s = self.cost_part(p);
+                parts.push(match s.split_once(' ') {
+                    Some((v, "a card")) if v == verb => "another card".into(),
+                    Some((v, what)) if v == verb => what.into(),
+                    _ => s,
+                });
+                continue;
+            }
             match p {
+                CostPart::And => {
+                    let of = |s: &String| s.split(' ').next().map(str::to_string);
+                    joined = parts.last().and_then(of);
+                }
                 CostPart::Tap => parts.push("tap ~".into()),
                 CostPart::Untap => parts.push("untap ~".into()),
-                // "have ~ deal 4 damage to [the player who pays]".
-                CostPart::Effect(e) => match &**e {
-                    Effect::DealDamage {
-                        source: Sel::This,
-                        amount,
-                        to: Sel::Players(PlayerRef::You),
-                    } => {
-                        let s = match amount {
-                            Value::Const(n) => format!("have ~ deal {n} damage to you"),
-                            v => {
-                                let v = self.value(v);
-                                format!("have ~ deal damage to you equal to {v}")
-                            }
-                        };
-                        parts.push(s);
-                    }
-                    _ => {
-                        let s = self.cost_part(p);
-                        parts.push(s);
-                    }
-                },
+                CostPart::Effect(e) => {
+                    let s = self.effect_as_payment(e);
+                    parts.push(s);
+                }
                 other => {
                     let s = self.cost_part(other);
                     // "pay {1} for each card revealed this way".
@@ -571,6 +586,36 @@ impl Renderer<'_> {
             }
         }
         join_list(&parts, "and")
+    }
+
+    /// A cost that's an effect, as what the player who pays it does: "have ~ deal 4 damage to [that
+    /// player]", "have an opponent gain 1 life".
+    fn effect_as_payment(&mut self, e: &Effect) -> String {
+        match e {
+            Effect::DealDamage {
+                source: Sel::This,
+                amount,
+                to: Sel::Players(PlayerRef::You),
+            } => {
+                return match amount {
+                    Value::Const(n) => format!("have ~ deal {n} damage to you"),
+                    v => format!("have ~ deal damage to you equal to {}", self.value(v)),
+                }
+            }
+            Effect::Seq(v) => {
+                if let [Effect::Choose {
+                    kind: ChoiceKind::Opponent,
+                    ..
+                }, act] = &v[..]
+                {
+                    if let Some((_, does, _)) = self.actor_vp(act) {
+                        return format!("have an opponent {does}");
+                    }
+                }
+            }
+            _ => {}
+        }
+        self.cost_part(&CostPart::Effect(Box::new(e.clone())))
     }
 
     /// An activated ability: "{cost}: {effect} {restrictions}".
@@ -687,6 +732,9 @@ impl Renderer<'_> {
         if forecast && matches!(a.timing, ActivationTiming::YourUpkeep) {
             restr.retain(|r| r != "during your upkeep");
         }
+        if self.activated_only_if_exiled(a, &body) {
+            restr.push("if ~ is exiled".into());
+        }
         match a.max_per_turn {
             Some(1) if boast || forecast => {}
             None => {}
@@ -768,19 +816,10 @@ impl Renderer<'_> {
                 restr.push("during any upkeep step".into())
             }
             Some(Condition::And(v))
-                if matches!(
-                    v.as_slice(),
-                    [
-                        Condition::YourTurn | Condition::NotYourTurn,
-                        Condition::Phase(PhaseCond::Upkeep)
-                    ]
-                ) =>
+                if matches!(v.as_slice(), [whose, Condition::Phase(PhaseCond::Upkeep)]
+                    if super::statics::named_turn(whose).is_some()) =>
             {
-                let whose = if matches!(v[0], Condition::YourTurn) {
-                    "your"
-                } else {
-                    "an opponent's"
-                };
+                let whose = super::statics::named_turn(&v[0]).unwrap_or_default();
                 restr.push(format!("during {whose} upkeep"));
             }
             // "Activate only during the declare blockers step."
@@ -945,6 +984,19 @@ impl OwnerYou for Filter {
             Filter::and(vec![self, Filter::OwnedBy(PlayerRel::You)])
         }
     }
+}
+
+/// The effect that the parts of a cost, joined into one instruction, all are, and how many of them
+/// there are: a cumulative upkeep's for several age counters
+/// (`cumulative_upkeep::expand_repeated`).
+fn done_several_times(parts: &[CostPart]) -> Option<(&Effect, i32)> {
+    let [first @ CostPart::Effect(e), rest @ ..] = parts else {
+        return None;
+    };
+    let said = format!("{first:?}");
+    let again = |x: &[CostPart]| matches!(x, [CostPart::And, p] if format!("{p:?}") == said);
+    let times = 1 + rest.len() / 2;
+    (times > 1 && rest.chunks(2).all(again)).then_some((&**e, times as i32))
 }
 
 /// Whether an activated ability uses its X anywhere but in a cost part's count: in its mana

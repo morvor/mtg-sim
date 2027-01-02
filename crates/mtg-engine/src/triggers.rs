@@ -10,6 +10,7 @@ use crate::object::*;
 use crate::once_each_turn::{self, OnceAction};
 use crate::turn::Step;
 use crate::types::*;
+use std::borrow::Cow;
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
@@ -175,6 +176,11 @@ pub fn looks_back(cond: &TriggerCond, ev: &Event) -> bool {
         ) => true,
         // CR 603.10e: a spell being countered.
         (TriggerCond::SpellCountered(_), Event::Countered { .. }) => true,
+        // Airbending permanents: the action is done by exiling them (CR 701.65b), so a
+        // permanent exiled this way sees it, as it sees another one leave the battlefield
+        // (interpretation `airbent-permanent-sees-itself-airbent`).
+        (TriggerCond::PlayerAction { name, .. }, ev) => crate::kwa::bending::airbent(ev)
+            .is_some_and(|_| name.as_str() == crate::kwa::bending::AIRBENT_EVENT),
         // CR 603.10f: a player losing the game. The event is checked before the player's
         // objects leave the game (CR 800.4a, `Game::player_loses`), so the losing player's
         // objects still see it; the one exception is the ability of an object that leaves
@@ -189,24 +195,14 @@ pub fn looks_back(cond: &TriggerCond, ev: &Event) -> bool {
     }
 }
 
-/// Whether a damage source description names objects by a subtype without saying
-/// "spell", "card", or "source" ("an Archer you control", "a Goblin or Orc you control"):
-/// it means a permanent (CR 109.2), so a kindred spell with that subtype dealing damage
-/// doesn't match it (Greatbow Doyen ruling).
-fn describes_permanents(f: &Filter) -> bool {
-    match f {
-        Filter::Subtype(_) => true,
-        Filter::Or(v) => !v.is_empty() && v.iter().all(describes_permanents),
-        Filter::And(v) => {
-            v.iter().any(describes_permanents)
-                && !v.iter().any(|x| {
-                    matches!(
-                        x,
-                        Filter::Spell | Filter::SpellOnStack | Filter::Card | Filter::InZone(_)
-                    )
-                })
-        }
-        _ => false,
+/// What `source` says of `s`, which deals or dealt damage: "an Archer you control" is a
+/// permanent (or was one as it last existed), not a kindred spell (Greatbow Doyen's ruling) or a
+/// creature card that was cycled (CR 109.2).
+pub fn said_of_source<'f>(g: &Game, s: ObjectId, source: &'f Filter) -> Cow<'f, Filter> {
+    if g.obj(s).zone == Zone::Battlefield {
+        Cow::Borrowed(source)
+    } else {
+        Cow::Owned(source.said_of_permanents())
     }
 }
 
@@ -253,6 +249,9 @@ pub(crate) fn may_look_back(cond: &TriggerCond) -> bool {
         }
         | TriggerCond::AbilityTriggered { .. }
         | TriggerCond::Custom(_) => true,
+        TriggerCond::PlayerAction { name, .. } => {
+            name.as_str() == crate::kwa::bending::AIRBENT_EVENT
+        }
         _ => false,
     }
 }
@@ -276,17 +275,33 @@ fn phase_out_trigger(cond: &TriggerCond) -> bool {
     }
 }
 
+/// Whether the condition `f` of an ability that triggers on a spell speaks of its target `e` ("a
+/// spell that targets one or more creatures": of the creatures). One that doesn't say what the
+/// spell targets ("with a single target") speaks of all.
+fn speaks_of_target(g: &Game, f: &Filter, e: Entity, ctx: &Ctx) -> bool {
+    use crate::target_rules::{described_object, target_matches};
+    match f {
+        Filter::And(v) => v.iter().all(|x| speaks_of_target(g, x, e, ctx)),
+        Filter::Targets(t) => e.object().is_some_and(|o| described_object(g, o, t, ctx)),
+        Filter::StackTargets(t) => match &**t {
+            TargetsFilter::Targets { objects, players }
+            | TargetsFilter::Only { objects, players } => {
+                target_matches(g, e, objects, players, ctx)
+            }
+            TargetsFilter::Count(_) => true,
+        },
+        _ => true,
+    }
+}
+
 impl Game {
-    /// The objects a spell on the stack targets now, each once (`EventInfo::spell_targets`).
-    fn spell_object_targets(&self, spell: ObjectId) -> Vec<ObjectId> {
+    /// Those of a spell's targets that the condition `filter` of an ability triggering on it
+    /// speaks of, each once (`EventInfo::spell_targets`).
+    fn spell_targets(&self, spell: ObjectId, filter: &Filter, ctx: &Ctx) -> Vec<Entity> {
         let mut out = Vec::new();
-        for cm in self.obj(spell).stack.iter().flat_map(|si| si.chosen.iter()) {
-            for e in cm.targets.iter().flatten() {
-                if let Entity::Object(o) = e {
-                    if !out.contains(o) {
-                        out.push(*o);
-                    }
-                }
+        for e in crate::copy_rules::targets_of(self, spell) {
+            if !out.contains(&e) && speaks_of_target(self, filter, e, ctx) {
+                out.push(e);
             }
         }
         out
@@ -318,6 +333,8 @@ impl Game {
             self.recompute();
         }
         let events = std::mem::take(&mut self.events);
+        let performers = self.take_performers(events.len());
+        let performer = |i: usize| performers.get(i).copied().flatten();
         self.event_feed.record(&events);
         crate::settle_export::flushed(&events);
         // Snapshots taken just before zone changes, for events that follow them and look
@@ -347,9 +364,13 @@ impl Game {
         self.batch_ahead = batch_of(&events[batch_start..]);
         self.lookback_battlefield = battlefield_before(self, &events[batch_start..]);
         self.lookback_appearance = appearance_before(&events[batch_start..]);
+        // The abilities that may trigger, and how often characteristics had been computed when
+        // they were listed: listed again only once something has happened.
+        let mut listed: Option<(u64, Vec<(ObjectId, PlayerId, Ability)>)> = None;
         for (i, ev) in events.iter().enumerate() {
             if matches!(ev, Event::BatchBoundary) {
-                self.check_batch_triggers(&events[batch_start..i], &born_later);
+                let by = performers.get(batch_start..i).unwrap_or_default();
+                self.check_batch_triggers(&events[batch_start..i], by, &born_later);
                 batch_start = i + 1;
                 control_before = control_before_fn(&events[batch_start..]);
                 self.batch_ahead = batch_of(&events[batch_start..]);
@@ -382,10 +403,27 @@ impl Game {
             if let Some(f) = self.observer.as_ref().map(|o| o.on_event.clone()) {
                 f(self, ev);
             }
-            once_delayed.extend(self.detect_triggers(ev, &recent, &born_later, &control_before));
+            // CR 603.10: what triggers on a spell being cast is checked immediately after it's
+            // cast, when an effect lasting until then has ended.
+            crate::until::end_until_spell_cast(self, ev);
+            let computed = crate::layers::computations();
+            self.timing.same_board = !self.dirty
+                && self.events.is_empty()
+                && listed.as_ref().is_some_and(|(then, _)| *then == computed);
+            let functioning = match listed.take() {
+                Some((_, sources)) if self.timing.same_board => sources,
+                _ => self.current_trigger_sources(),
+            };
+            let found = self.as_performed_by(performer(i), |g| {
+                g.detect_triggers(ev, &functioning, &recent, &born_later, &control_before)
+            });
+            listed = Some((computed, functioning));
+            once_delayed.extend(found);
         }
+        self.timing.same_board = false;
         self.batch_ahead.clear();
-        self.check_batch_triggers(&events[batch_start..], &born_later);
+        let by = performers.get(batch_start..).unwrap_or_default();
+        self.check_batch_triggers(&events[batch_start..], by, &born_later);
         self.lookback_battlefield = None;
         self.lookback_appearance = None;
         self.fire_once_delayed(once_delayed);
@@ -528,7 +566,14 @@ impl Game {
 
     /// Detects "whenever one or more …" triggers for a batch of simultaneous events
     /// (CR 603.2c): each such ability triggers once per batch (or once per player involved).
-    fn check_batch_triggers(&mut self, batch: &[Event], born_later: &BTreeSet<ObjectId>) {
+    /// `performers`: what performed each event (`Game::take_performers`).
+    fn check_batch_triggers(
+        &mut self,
+        batch: &[Event],
+        performers: &[Option<crate::event_causes::Performing>],
+        born_later: &BTreeSet<ObjectId>,
+    ) {
+        let performer = |i: usize| performers.get(i).copied().flatten();
         // This turn's events before the batch (its own events are the last ones recorded).
         let before_batch = self.turn_events.len().saturating_sub(batch.len());
         // Permanents whose entering triggers nothing (Torpor Orb): their events trigger
@@ -643,9 +688,11 @@ impl Game {
                             }
                         })
                         .filter(|(t, _, _, _)| {
-                            batch
-                                .iter()
-                                .any(|ev| !self.trigger_matches_ctx(t, &probe, ev).is_empty())
+                            batch.iter().enumerate().any(|(i, ev)| {
+                                self.as_performed_by(performer(i), |g| {
+                                    !g.trigger_matches_ctx(t, &probe, ev).is_empty()
+                                })
+                            })
                         })
                         .collect()
                 }
@@ -666,7 +713,7 @@ impl Game {
                 // CR 603.2d: how many additional times each event makes it trigger.
                 let mut extras: Vec<usize> = Vec::new();
                 let gone = looking_back.contains(&(src, a.uid));
-                for (ev, off) in batch.iter().zip(&entering_off) {
+                for (i, (ev, off)) in batch.iter().zip(&entering_off).enumerate() {
                     if gone && !looks_back(trigger, ev) {
                         continue;
                     }
@@ -714,11 +761,13 @@ impl Game {
                             ..
                         }
                     ) && looks_back(trigger, ev);
-                    let found = if looked_back {
-                        self.looking_back_at(&base, |g, c| g.trigger_matches_ctx(trigger, c, ev))
-                    } else {
-                        self.trigger_matches_ctx(trigger, &base, ev)
-                    };
+                    let found = self.as_performed_by(performer(i), |g| {
+                        if looked_back {
+                            g.looking_back_at(&base, |g, c| g.trigger_matches_ctx(trigger, c, ev))
+                        } else {
+                            g.trigger_matches_ctx(trigger, &base, ev)
+                        }
+                    });
                     let matched = self.tag_triggering_event(trigger, &base, found, ev);
                     if !matched.is_empty() {
                         // CR 603.2d, 603.10a: as for a single event, the "triggers an
@@ -730,7 +779,7 @@ impl Game {
                             } => Some(&**lb),
                             _ => None,
                         };
-                        let extra = self.additional_triggers(src, &t.trigger, &base, ev, lb);
+                        let extra = self.additional_triggers(src, trigger, &base, ev, lb);
                         extras.extend(std::iter::repeat_n(extra, matched.len()));
                     }
                     infos.extend(matched);
@@ -741,10 +790,7 @@ impl Game {
                 let key = |i: &EventInfo| match per {
                     BatchPer::Batch => None,
                     BatchPer::Player | BatchPer::AnyPlayer => i.player.map(|p| Entity::Player(p)),
-                    BatchPer::Recipient => i
-                        .object
-                        .map(Entity::Object)
-                        .or(i.player.map(Entity::Player)),
+                    BatchPer::Recipient => crate::event_causes::recipient(i),
                     BatchPer::Object => i.object.map(Entity::Object),
                     BatchPer::Other => i.other.map(Entity::Object),
                     BatchPer::OtherController => {
@@ -817,6 +863,8 @@ impl Game {
                     // number of events for events without an amount (objects entering, ...).
                     info.amount = g.iter().map(|i| i.amount).sum();
                     info.amounts = g.iter().map(|i| i.amount).collect();
+                    info.recipients = crate::event_causes::damaged(trigger, &g);
+                    info.counters = crate::event_causes::counters_together(&g);
                     // Die rolls always have an amount: their result, which a planar die roll
                     // doesn't have (CR 706.7).
                     let die_roll = matches!(trigger, TriggerCond::RollDie(_));
@@ -825,8 +873,9 @@ impl Game {
                     }
                     // Each attack event reports the size of the whole declaration; "whenever
                     // one or more creatures you control attack, add that much mana" counts the
-                    // matching attackers (one event each).
-                    if matches!(trigger, TriggerCond::Attacks(_)) {
+                    // matching attackers (one event each). A coin flip's amount says who won it:
+                    // "that many" of "whenever you flip one or more coins" are the coins.
+                    if matches!(trigger, TriggerCond::Attacks(_) | TriggerCond::FlipCoin(_)) {
                         info.amount = g.len() as i32;
                     }
                     info.objects = Vec::new();
@@ -858,7 +907,7 @@ impl Game {
                     info.seen_in_new_zone = seen_in_new_zones(&g);
                     let mut ctx = base.clone();
                     ctx.event = Some(info.clone());
-                    if batch_cond.is_some_and(|c| !self.eval_cond(c, &ctx)) {
+                    if batch_cond.is_some_and(|c| !self.qualifier_holds(c, &ctx)) {
                         continue;
                     }
                     if let Some(c) = &t.intervening_if {
@@ -885,7 +934,7 @@ impl Game {
                     if t.once_per_turn {
                         let n = self.objects[src.0 as usize]
                             .triggers_this_turn
-                            .entry(a.uid)
+                            .entry(crate::ability_origin::counted_as(a.uid))
                             .or_insert(0);
                         if *n > 0 {
                             continue;
@@ -999,7 +1048,16 @@ impl Game {
     /// players (cards in hands and libraries) don't trigger (CR 603.2f).
     pub(crate) fn current_trigger_sources(&self) -> Vec<(ObjectId, PlayerId, Ability)> {
         let mut out = Vec::new();
-        for id in self.live_objects() {
+        // (In the order of `live_objects`; this is asked for each event.)
+        let public = [
+            &self.battlefield,
+            &self.stack,
+            &self.exile,
+            &self.command,
+            &self.ante,
+        ];
+        let graveyards = self.players.iter().map(|p| &p.graveyard);
+        for id in public.into_iter().chain(graveyards).flatten().copied() {
             let o = self.obj(id);
             if matches!(o.zone, Zone::Hand(_) | Zone::Library(_)) {
                 continue;
@@ -1017,12 +1075,14 @@ impl Game {
         out
     }
 
-    /// Detects triggered abilities for one event, putting them in the pending list.
+    /// Detects triggered abilities for one event among those `functioning`
+    /// ([`Game::current_trigger_sources`]), putting them in the pending list.
     /// Returns the matches of delayed triggers that trigger only once, which are resolved
     /// for a whole batch of simultaneous events by [`Game::fire_once_delayed`].
     fn detect_triggers(
         &mut self,
         ev: &Event,
+        functioning: &[(ObjectId, PlayerId, Ability)],
         recent: &[(ObjectId, Arc<LookbackSnapshot>)],
         born_later: &BTreeSet<ObjectId>,
         control_before: &BTreeMap<ObjectId, PlayerId>,
@@ -1031,6 +1091,10 @@ impl Game {
         // ability whose trigger event is the card leaving the zone it came from can still
         // trigger (`ability-triggered-cause-is-the-event`).
         let entering_off = crate::kw::torpor::entering_triggers_nothing(self, ev);
+        let as_left = |obj: ObjectId| {
+            let found = recent.iter().rev().find(|(o, _)| *o == obj);
+            found.map(|(_, lb)| lb.clone())
+        };
         let lookback: Option<Arc<LookbackSnapshot>> = match ev {
             Event::ZoneChange {
                 lookback: Some(lb), ..
@@ -1039,18 +1103,15 @@ impl Game {
             | Event::Exploited { obj, .. }
             | Event::Countered { what: obj, .. }
             | Event::Destroyed { obj, .. }
-            | Event::Unattached { obj, .. } => recent
-                .iter()
-                .rev()
-                .find(|(o, _)| o == obj)
-                .map(|(_, lb)| lb.clone()),
-            _ => None,
+            | Event::Unattached { obj, .. } => as_left(*obj),
+            ev => crate::kwa::bending::airbent(ev).and_then(as_left),
         };
         // CR 603.10: normally, abilities existing immediately after the event are
         // checked; abilities that look back use the existence and appearance of objects
         // immediately before it.
         let mut sources: Vec<(ObjectId, PlayerId, Ability)> = Vec::new();
-        for (id, ctl, a) in self.current_trigger_sources() {
+        for (id, ctl, a) in functioning {
+            let (id, ctl) = (*id, *ctl);
             let AbilityKind::Triggered(t) = &a.kind else {
                 continue;
             };
@@ -1071,7 +1132,7 @@ impl Game {
             {
                 continue;
             }
-            sources.push((id, ctl, a));
+            sources.push((id, ctl, a.clone()));
         }
         if let Some(lb) = &lookback {
             for (id, ctl, a) in &lb.sources {
@@ -1097,7 +1158,10 @@ impl Game {
                 for a in &ob.chars.abilities {
                     if let AbilityKind::Triggered(t) = &a.kind {
                         if phase_out_trigger(&t.trigger)
-                            && t.zone == FunctionZone::Battlefield
+                            && matches!(
+                                t.zone,
+                                FunctionZone::Battlefield | FunctionZone::BattlefieldOrCommand
+                            )
                             && !sources.iter().any(|(s, _, x)| *s == o && x.uid == a.uid)
                         {
                             sources.push((o, ob.controller, a.clone()));
@@ -1222,7 +1286,7 @@ impl Game {
                         .unwrap_or(0)
                         > 0
                 };
-                if t.once_per_turn && counted(self, a.uid) {
+                if t.once_per_turn && counted(self, crate::ability_origin::counted_as(a.uid)) {
                     continue;
                 }
                 // CR 603.2h: "Do this only once each turn" — triggers only if the action
@@ -1235,7 +1299,7 @@ impl Game {
                 if t.once_per_turn {
                     *self.objects[src.0 as usize]
                         .triggers_this_turn
-                        .entry(a.uid)
+                        .entry(crate::ability_origin::counted_as(a.uid))
                         .or_insert(0) += 1;
                 }
                 // CR 603.2d: effects may make an ability trigger additional times — not one
@@ -1518,8 +1582,14 @@ impl Game {
     /// event that matched a card put onto the battlefield from another zone is the card
     /// leaving that zone (`base`: the ability's context) isn't caused to trigger by the
     /// permanent entering: "If a permanent entering causes ..." (Panharmonicon, Yarok,
-    /// Elesh Norn) doesn't count it (`ability-triggered-cause-is-the-event`).
-    fn additional_triggers(
+    /// Elesh Norn) doesn't count it (`ability-triggered-cause-is-the-event`). Nor is an ability
+    /// that triggers on a card being put into a zone "from anywhere" caused to trigger by the
+    /// permanent leaving the battlefield (Gandalf the White): it's never a
+    /// leaves-the-battlefield ability (CR 603.6c,
+    /// `from-anywhere-isnt-caused-by-leaving-the-battlefield`). A creature dying does cause it
+    /// to trigger (Teysa Karlov, Drivnod); as it doesn't look back in time, only the effects
+    /// that apply immediately after the event count.
+    pub(crate) fn additional_triggers(
         &self,
         src: ObjectId,
         trigger: &TriggerCond,
@@ -1528,15 +1598,23 @@ impl Game {
         lookback: Option<&LookbackSnapshot>,
     ) -> usize {
         let left_zone = self.matched_leaving_as_it_entered(trigger, base, ev);
+        let put_somewhere = matches!(
+            ev,
+            Event::ZoneChange {
+                from: Zone::Battlefield,
+                ..
+            }
+        ) && self.matched_only(trigger, base, ev, puts_from_anywhere);
         let effects: Vec<&(ObjectId, PlayerId, StaticEffect)> = match lookback {
             Some(lb)
-                if matches!(
-                    ev,
-                    Event::ZoneChange {
-                        from: Zone::Battlefield,
-                        ..
-                    }
-                ) =>
+                if !put_somewhere
+                    && matches!(
+                        ev,
+                        Event::ZoneChange {
+                            from: Zone::Battlefield,
+                            ..
+                        }
+                    ) =>
             {
                 lb.additional_triggers.iter().collect()
             }
@@ -1556,6 +1634,10 @@ impl Game {
                                 // The card leaving a zone as it enters isn't a permanent
                                 // entering.
                                 && !(left_zone && !self.matched_zone_left(cond, &ctx, ev))
+                                && !(put_somewhere
+                                    && self.matched_only(cond, &ctx, ev, |c| {
+                                        matches!(c, TriggerCond::LeavesBattlefield(_))
+                                    }))
                         })
                 }
                 _ => false,
@@ -1593,6 +1675,16 @@ impl Game {
             i.other_controller = i.other.map(|o| self.obj(o).controller);
         }
         infos
+    }
+
+    /// Whether the condition a trigger event is qualified with holds. "During an opponent's
+    /// turn" says when the event happens and names no other party to it, so that opponent may
+    /// be out of range (CR 801.7, register `range-combat-conditions-combined`).
+    fn qualifier_holds(&self, cond: &Condition, ctx: &Ctx) -> bool {
+        if cond.is_opponents_turn() {
+            return self.are_opponents(ctx.controller, self.turn.active);
+        }
+        self.eval_cond(cond, ctx)
     }
 
     /// The body of [`Game::trigger_matches_ctx`].
@@ -1765,7 +1857,7 @@ impl Game {
                         object: Some(*spell),
                         spell: Some(*spell),
                         player: Some(*player),
-                        spell_targets: self.spell_object_targets(*spell),
+                        spell_targets: self.spell_targets(*spell, filter, &ctx),
                         // The event's amount is the spell's mana value, as the trigger saw
                         // it ("Whenever you cast a spell with mana value equal to the
                         // number of doom counters on ~, ~ deals that much damage",
@@ -1884,6 +1976,7 @@ impl Game {
                         player: Some(p),
                         amount: objects.len() as i32,
                         objects,
+                        attacking_player: Some(p),
                         ..Default::default()
                     })
                     .collect()
@@ -2038,8 +2131,7 @@ impl Game {
                 },
             ) => {
                 if (*combat_only && !combat)
-                    || !self.matches(*s, source, &ctx)
-                    || (self.obj(*s).zone == Zone::Stack && describes_permanents(source))
+                    || !self.matches(*s, &said_of_source(self, *s, source), &ctx)
                 {
                     return none();
                 }
@@ -2152,17 +2244,16 @@ impl Game {
             (
                 TriggerCond::Discards { who, filter },
                 Event::Discarded {
-                    player, card, by, ..
+                    player, known, by, ..
                 },
             ) => {
-                // CR 701.9c: a card discarded into a hidden zone has undefined
-                // characteristics.
+                // (A card discarded into a hidden zone: what's known of it, CR 701.9c.)
                 if self.player_rel_matches(*who, *player, &ctx)
-                    && crate::discard_rules::discarded_card_matches(self, *card, filter, &ctx)
+                    && self.matches(*known, filter, &ctx)
                 {
                     one(EventInfo {
                         player: Some(*player),
-                        object: Some(*card),
+                        object: Some(*known),
                         caused_by: *by,
                         ..Default::default()
                     })
@@ -2212,7 +2303,7 @@ impl Game {
                         .map(|_| EventInfo {
                             object: Some(*o),
                             amount,
-                            counter_kind: Some(k.clone()),
+                            counters: vec![(k.clone(), amount.max(0) as u32)],
                             ..Default::default()
                         })
                         .collect()
@@ -2291,6 +2382,7 @@ impl Game {
                         object: Some(*o),
                         spell: Some(*s),
                         player: Some(*controller),
+                        spell_targets: vec![Entity::Object(*o)],
                         ..Default::default()
                     })
                 } else {
@@ -2423,11 +2515,11 @@ impl Game {
                     none()
                 }
             }
-            (TriggerCond::TokenCreated(f), Event::TokenCreated { obj, controller }) => {
+            (TriggerCond::TokenCreated(f), Event::TokenCreated { obj, creator }) => {
                 if self.matches(*obj, f, &ctx) {
                     one(EventInfo {
                         object: Some(*obj),
-                        player: Some(*controller),
+                        player: Some(*creator),
                         ..Default::default()
                     })
                 } else {
@@ -2484,12 +2576,19 @@ impl Game {
                 }
             }
             (
-                TriggerCond::TappedForManaOfType { filter, mana: ty },
+                TriggerCond::TappedForManaOfType {
+                    who,
+                    filter,
+                    mana: ty,
+                },
                 Event::TappedForMana { obj, player, mana },
             ) => {
                 // CR 106.12a: "tapped for mana of a specified type" triggers only if that
                 // type of mana was produced.
-                if mana.contains(ty) && self.matches(*obj, filter, &ctx) {
+                if mana.contains(ty)
+                    && self.player_rel_matches(*who, *player, &ctx)
+                    && self.matches(*obj, filter, &ctx)
+                {
                     one(EventInfo {
                         object: Some(*obj),
                         player: Some(*player),
@@ -2501,11 +2600,20 @@ impl Game {
                     none()
                 }
             }
-            (TriggerCond::Cycled { who, filter }, Event::Cycled { player, card, x }) => {
+            (
+                TriggerCond::Cycled { who, filter },
+                Event::Cycled {
+                    player,
+                    card,
+                    x,
+                    ability,
+                },
+            ) => {
                 if self.player_rel_matches(*who, *player, &ctx) && self.matches(*card, filter, &ctx)
                 {
                     one(EventInfo {
                         object: Some(*card),
+                        spell: *ability,
                         player: Some(*player),
                         amount: x.unwrap_or(0),
                         amounts: x.iter().copied().collect(),
@@ -2821,7 +2929,7 @@ impl Game {
                 .filter_map(|mut info| {
                     let mut c = base.clone();
                     c.event = Some(info.clone());
-                    if !self.eval_cond(cond, &c) {
+                    if !self.qualifier_holds(cond, &c) {
                         return None;
                     }
                     // "Enchanted player's upkeep": the player whose step it is.
@@ -2855,6 +2963,14 @@ impl Game {
                         | TriggerCond::Draws { .. }
                         | TriggerCond::Discards { .. }
                         | TriggerCond::PlayerAttacks(_) => true,
+                        // "Deals combat damage to a player for the first time each turn"
+                        // (Raphael, Tag Team Tough; interpretation
+                        // `damage-to-a-player-for-the-first-time-is-by-player`). ("To one or
+                        // more players" is a batch, Stensia.)
+                        TriggerCond::DealsDamage {
+                            to: DamageRecipient::Player(_),
+                            ..
+                        } => true,
                         _ => false,
                     }
                 }
@@ -3025,7 +3141,7 @@ impl Game {
                 continue;
             };
             // Doesn't trigger again until it has resolved / left the stack.
-            let key = (src, a.uid);
+            let key = state_trigger_key(src, &a);
             if self.state_triggers_active.contains(&key) {
                 continue;
             }
@@ -3054,6 +3170,19 @@ impl Game {
         }
     }
 
+    /// The game state is about to change again without the settle loop having seen it: state
+    /// triggers trigger on it all the same (CR 603.8, "as soon as the game state matches the
+    /// condition"). What was attached to an object that has left is unattached in it (CR
+    /// 701.3d).
+    pub(crate) fn momentary_state(&mut self) {
+        if self.result.is_none() {
+            crate::attach::detach_orphans(self);
+            let before = crate::settle_export::pending_orders(self);
+            self.check_state_triggers();
+            crate::settle_export::after_momentary_state(self, &before);
+        }
+    }
+
     /// [`TriggerCond::StateOf`]: a state trigger about one of the permanents in the state (CR
     /// 603.8). However many there are, the ability doesn't trigger again until it has left the
     /// stack. If several are in the state as it triggers, its controller chooses which one it
@@ -3066,7 +3195,7 @@ impl Game {
             let TriggerCond::StateOf(f) = &t.trigger else {
                 continue;
             };
-            let key = (src, a.uid);
+            let key = state_trigger_key(src, &a);
             if self.state_triggers_active.contains(&key) {
                 continue;
             }
@@ -3111,7 +3240,7 @@ impl Game {
         a: &Ability,
         event: EventInfo,
     ) -> Vec<PendingTrigger> {
-        self.state_triggers_active.insert((src, a.uid));
+        self.state_triggers_active.insert(state_trigger_key(src, a));
         let additional = self
             .statics
             .other
@@ -3312,7 +3441,7 @@ impl Game {
         let elsewhere = crate::multiplayer::grand_melee::other_stacks(self);
         self.pending_triggers
             .iter()
-            .any(|t| (t.source, t.ability.uid) == key)
+            .any(|t| state_trigger_key(t.source, &t.ability) == key)
             || (self.stack.iter().copied().chain(elsewhere))
                 .any(|s| Some(s) != but && self.triggered_key(s) == Some(key))
     }
@@ -3323,7 +3452,7 @@ impl Game {
         let si = self.obj(id).stack.as_deref()?;
         match &si.kind {
             StackKind::Triggered { source, ability } if si.window.from.is_none() => {
-                Some((*source, ability.uid))
+                Some(state_trigger_key(*source, ability))
             }
             _ => None,
         }
@@ -3476,7 +3605,7 @@ impl Game {
         self.flush_events();
     }
 
-    fn resolve_trigger_immediately(&mut self, t: PendingTrigger) {
+    pub(crate) fn resolve_trigger_immediately(&mut self, t: PendingTrigger) {
         let body = match (&t.body, &t.ability.kind) {
             (Some(b), _) => b.clone(),
             (None, AbilityKind::Triggered(tr)) => tr.body.clone(),
@@ -3493,12 +3622,24 @@ impl Game {
         // CR 605.4a: it resolves now; count it like a resolution from the stack.
         if let Some(o) = self.objects.get_mut(t.source.0 as usize) {
             *o.triggers_this_turn
-                .entry(t.ability.uid | turn_keys::RESOLVED)
+                .entry(crate::ability_origin::counted_as(t.ability.uid) | turn_keys::RESOLVED)
                 .or_insert(0) += 1;
         }
+        let outer = self.perform(Some(crate::event_causes::Performing {
+            obj: None,
+            by: Some(t.controller),
+            paying: false,
+        }));
         self.exec(&body.effect, &mut ctx);
+        self.perform(outer);
         crate::structure::record(&t.ability, &self.obj(t.source).chars.name, "resolved");
     }
+}
+
+/// What the state trigger `a` of `src` is kept under in `Game::state_triggers_active` while it
+/// can't trigger again (CR 603.8): the same though its text is changed meanwhile.
+pub(crate) fn state_trigger_key(src: ObjectId, a: &AbilityDef) -> (ObjectId, u64) {
+    (src, crate::ability_origin::counted_as(a.uid))
 }
 
 /// The permanents immediately before the first of `events` (a batch and those after it in
@@ -3787,15 +3928,26 @@ impl Game {
     /// leaving: one that matched the entering makes the permanent entering a cause of the
     /// ability triggering, whichever comes first in its text.
     fn matched_zone_left(&self, t: &TriggerCond, base: &Ctx, ev: &Event) -> bool {
+        self.matched_only(t, base, ev, leaves_a_zone)
+    }
+
+    /// Whether every trigger condition of `t` that matched `ev` is of the kind `is`.
+    fn matched_only(
+        &self,
+        t: &TriggerCond,
+        base: &Ctx,
+        ev: &Event,
+        is: fn(&TriggerCond) -> bool,
+    ) -> bool {
         match t {
-            // (Most abilities name no leaving: their conditions aren't matched again.)
-            TriggerCond::AnyOf(v) if !v.iter().any(names_zone_left) => false,
+            // (Most abilities name none of the kind: their conditions aren't matched again.)
+            TriggerCond::AnyOf(v) if !v.iter().any(|c| names(c, is)) => false,
             TriggerCond::AnyOf(v) => {
                 let mut matched = v
                     .iter()
                     .filter(|c| !self.trigger_matches_ctx(c, base, ev).is_empty())
                     .peekable();
-                matched.peek().is_some() && matched.all(|c| self.matched_zone_left(c, base, ev))
+                matched.peek().is_some() && matched.all(|c| self.matched_only(c, base, ev, is))
             }
             TriggerCond::Where { trigger: c, .. }
             | TriggerCond::Batched { trigger: c, .. }
@@ -3804,22 +3956,41 @@ impl Game {
             | TriggerCond::UntilYourNextTurn(c)
             | TriggerCond::ThisCombat(c)
             | TriggerCond::ForAsLongAs(c, _)
-            | TriggerCond::Noncombat(c) => self.matched_zone_left(c, base, ev),
-            TriggerCond::ZoneChange {
-                from: Some(_),
-                to: None,
-                ..
-            } => true,
-            _ => false,
+            | TriggerCond::Noncombat(c) => self.matched_only(c, base, ev, is),
+            c => is(c),
         }
     }
 }
 
-/// Whether some trigger condition of `t` is about an object leaving a zone (an origin and no
-/// destination), the only kind [`Game::matched_zone_left`] can find to have matched.
-fn names_zone_left(t: &TriggerCond) -> bool {
+/// About an object leaving a zone: an origin and no destination.
+fn leaves_a_zone(t: &TriggerCond) -> bool {
+    matches!(
+        t,
+        TriggerCond::ZoneChange {
+            from: Some(_),
+            to: None,
+            ..
+        }
+    )
+}
+
+/// About an object being put into a zone "from anywhere": a destination and no origin.
+fn puts_from_anywhere(t: &TriggerCond) -> bool {
+    matches!(
+        t,
+        TriggerCond::ZoneChange {
+            from: None,
+            to: Some(_),
+            ..
+        }
+    )
+}
+
+/// Whether some trigger condition of `t` is of the kind `is`, one that
+/// [`Game::matched_only`] can find to have matched.
+fn names(t: &TriggerCond, is: fn(&TriggerCond) -> bool) -> bool {
     match t {
-        TriggerCond::AnyOf(v) => v.iter().any(names_zone_left),
+        TriggerCond::AnyOf(v) => v.iter().any(|c| names(c, is)),
         TriggerCond::Where { trigger: c, .. }
         | TriggerCond::Batched { trigger: c, .. }
         | TriggerCond::FirstTimeEachTurn(c)
@@ -3827,13 +3998,8 @@ fn names_zone_left(t: &TriggerCond) -> bool {
         | TriggerCond::UntilYourNextTurn(c)
         | TriggerCond::ThisCombat(c)
         | TriggerCond::ForAsLongAs(c, _)
-        | TriggerCond::Noncombat(c) => names_zone_left(c),
-        TriggerCond::ZoneChange {
-            from: Some(_),
-            to: None,
-            ..
-        } => true,
-        _ => false,
+        | TriggerCond::Noncombat(c) => names(c, is),
+        c => is(c),
     }
 }
 

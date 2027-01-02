@@ -1163,13 +1163,12 @@ fn first_time_counters(block: &str, ctx: &crate::oracle::CompileContext) -> Opti
         let AbilityKind::Triggered(tr) = &mut d.kind else {
             return None;
         };
-        if !matches!(tr.trigger, TriggerCond::CountersPut { .. }) || tr.intervening_if.is_some() {
+        let counters = matches!(&tr.trigger, TriggerCond::Batched { trigger, .. }
+            if matches!(**trigger, TriggerCond::CountersPut { .. }));
+        if !counters || tr.intervening_if.is_some() {
             return None;
         }
-        tr.trigger = TriggerCond::Batched {
-            trigger: Box::new(TriggerCond::FirstTimeEachTurn(Box::new(tr.trigger.clone()))),
-            per: BatchPer::Object,
-        };
+        tr.trigger = super::trigger_grammar_events::first_time(tr.trigger.clone());
         d.text = t.to_string();
         out.push(std::sync::Arc::new(d));
     }

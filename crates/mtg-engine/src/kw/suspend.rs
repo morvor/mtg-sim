@@ -274,10 +274,11 @@ pub fn cast_suspended(g: &mut Game, ctx: &mut Ctx) {
         return;
     }
     let p = g.obj(card).owner;
-    if !g.ask_yes_no(p, Some(card), "Cast it without paying its mana cost?", true) {
+    if !g.ask_yes_no(p, Some(card), "Play it without paying its mana cost?", true) {
         return;
     }
-    let Ok(spell) = crate::casting::cast_during_resolution(g, p, card, CastMethod::Free) else {
+    // (A land, exiled as a creature by the spell Suspend, is played as a land if it can be.)
+    let Ok(Some(spell)) = crate::casting::play_during_resolution(g, p, card, true) else {
         return;
     };
     if g.obj(spell).chars.is(CardType::Creature) {

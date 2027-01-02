@@ -108,14 +108,21 @@ impl Renderer<'_> {
         let Condition::SelMatches(s2, Filter::Not(f)) = n.as_ref() else {
             return None;
         };
-        let is_y = |s: &Sel| matches!(s, Sel::Var(x) if x == y);
+        // (Those of what was remembered that got onto the battlefield.)
+        let got_there = |f: &Filter| matches!(f, Filter::InZone(ZoneKind::Battlefield));
+        let is_y = |s: &Sel| match s {
+            Sel::Var(x) => x == y,
+            Sel::Matching(s, f) => got_there(f) && matches!(s.as_ref(), Sel::Var(x) if x == y),
+            _ => false,
+        };
         if !is_y(s1) || !is_y(s2) {
             return None;
         }
         // The group of those of the quality, which nothing names, is the same quality.
         let in_y = |x: &Filter| matches!(x, Filter::In(s) if is_y(s));
-        let zrest: Vec<Filter> = zf.iter().filter(|x| !in_y(x)).cloned().collect();
-        if zrest.len() + 1 != zf.len() || format!("{:?}", Filter::and(zrest)) != format!("{f:?}") {
+        let said = |x: &&Filter| !in_y(x) && !got_there(x);
+        let zrest: Vec<Filter> = zf.iter().filter(said).cloned().collect();
+        if !zf.iter().any(in_y) || format!("{:?}", Filter::and(zrest)) != format!("{f:?}") {
             return None;
         }
         let n = self.noun_det(f, Det::A);

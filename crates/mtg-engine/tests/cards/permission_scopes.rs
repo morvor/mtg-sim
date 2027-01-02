@@ -264,6 +264,66 @@ fn hildibrand_cast_from_graveyard_only_as_an_adventure() {
 }
 
 #[test]
+fn a_permission_to_play_something_later_is_no_choice_as_it_is_given() {
+    cr!("305.2", "601.3", "608.2d");
+    ruling!(
+        "Explore",
+        "Explore's effect allows you to play an additional land during your main phase."
+    );
+    // (Predatory Focus, "you may have creatures you control assign their combat damage this
+    // turn as though they weren't blocked", is chosen as it resolves, by its ruling.)
+    let asked = |t: &TestGame| -> usize {
+        let whether = |(_, d): &&(PlayerId, Decision)| matches!(d, Decision::YesNo { .. });
+        t.asked().iter().filter(whether).count()
+    };
+    for spell in [
+        "Explore",
+        "Summer Bloom",
+        "Journey of Discovery",
+        "Nahiri's Lithoforming",
+    ] {
+        assert_supported(&[spell]);
+        let mut t = TestGame::new(2);
+        t.lands(P0, "Forest", 3);
+        t.lands(P0, "Mountain", 3);
+        let card = t.hand(P0, spell);
+        match spell {
+            "Journey of Discovery" => t.cast(P0, card).modes(&[1]).go(),
+            "Nahiri's Lithoforming" => t.cast(P0, card).x(2).go(),
+            _ => t.cast(P0, card).go(),
+        };
+        t.answer_yes(P0, false);
+        t.resolve_all();
+        assert_eq!(asked(&t), 0, "{spell}");
+        for _ in 0..2 {
+            let land = t.hand(P0, "Swamp");
+            t.play_land(P0, land).unwrap();
+        }
+    }
+    for (name, half) in [
+        ("Hildibrand Manderville", "Gentleman's Rise"),
+        ("Mosswood Dreadknight", "Dread Whispers"),
+    ] {
+        let mut t = TestGame::new(2);
+        let creature = t.battlefield(P0, name);
+        t.lands(P0, "Swamp", 5);
+        t.lands(P0, "Plains", 2);
+        t.answer_yes(P0, false);
+        t.g.destroy(creature, None);
+        t.settle();
+        t.resolve_all();
+        assert_eq!(asked(&t), 0, "{name}");
+        t.set_step(P0, Step::PrecombatMain);
+        let card = t.g.current(creature);
+        t.cast(P0, card)
+            .method(mtg_engine::object::CastMethod::Half(1))
+            .go();
+        t.resolve_all();
+        assert_eq!(t.zone(card), Zone::Exile, "{half}");
+    }
+}
+
+#[test]
 fn risen_executioner_costs_more_for_each_other_creature_card() {
     cr!("601.2f", "601.3");
     assert_supported(&["Risen Executioner"]);

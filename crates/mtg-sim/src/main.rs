@@ -1,7 +1,8 @@
 //! Command-line simulator: runs games between decks with built-in agents.
 //!
 //! Usage: mtg-sim [--games N] [--seed S] [--deck FILE]... [--players N] [--random-decks]
-//!                [--only G] [--max-turns N] [--max-actions N] [--slow SECS]
+//!                [--only G] [--max-turns N] [--max-actions N] [--max-permanents N]
+//!                [--slow SECS]
 //!                [--timeout SECS] [--check N] [--log] [--agent SEAT=KIND]...
 //!                [--transcript FILE] [--auto-pass] [--cards TIER] [--tiers FILE]
 //!                [--random-pool FILE]
@@ -51,6 +52,7 @@ use mtg_sim::checks;
 mod coverage;
 mod decks;
 mod every_card;
+mod exact;
 mod exhaustive;
 mod properties;
 mod runner;
@@ -93,6 +95,7 @@ fn main() {
     let mut only: Option<u64> = None;
     let mut max_turns = 100u32;
     let mut max_actions = GameConfig::default().max_actions;
+    let mut max_permanents = runner::MAX_PERMANENTS;
     let mut slow = 60u64;
     let mut timeout = 60u64;
     let mut check: Option<u32> = None;
@@ -125,6 +128,11 @@ fn main() {
             "--max-actions" => {
                 max_actions = value(i, "--max-actions").parse().expect("--max-actions N")
             }
+            "--max-permanents" => {
+                max_permanents = value(i, "--max-permanents")
+                    .parse()
+                    .expect("--max-permanents N")
+            }
             "--check" => check = Some(value(i, "--check").parse().expect("--check N")),
             "--slow" => {
                 slow = value(i, "--slow").parse().expect("--slow SECS");
@@ -150,15 +158,7 @@ fn main() {
             }
             "--random-pool" => {
                 let f = value(i, "--random-pool");
-                let text =
-                    std::fs::read_to_string(&f).unwrap_or_else(|e| panic!("can't read {f}: {e}"));
-                random_pool = Some(
-                    text.lines()
-                        .map(str::trim)
-                        .filter(|l| !l.is_empty() && !l.starts_with('#'))
-                        .map(String::from)
-                        .collect(),
-                );
+                random_pool = Some(decks::read_pool(&f));
                 random_pool_file = Some(f);
             }
             "--random-decks" => {
@@ -235,6 +235,7 @@ fn main() {
             seed: s,
             max_turns,
             max_actions,
+            max_permanents: Some(max_permanents),
             ..Default::default()
         };
         let repro = format!(
@@ -277,6 +278,7 @@ fn main() {
             draft: Default::default(),
             focus: None,
             usage: None,
+            exact: None,
         };
         let Some(outcome) = play(
             spec,

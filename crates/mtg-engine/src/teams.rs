@@ -223,7 +223,7 @@ pub fn names_step_player(t: &crate::ability::TriggerCond) -> bool {
 /// blocks creatures of different attacking players. Otherwise every attacking player.
 /// Each blocking creature determines its own (an ability that triggers for each blocker
 /// sees its own creature in its event). In an ability that triggers whenever a player
-/// attacks someone, "that player" is the player whose attack made it trigger (CR 508.3e).
+/// attacks (someone), it is the player whose attack made it trigger (CR 508.3d-e).
 pub fn attacking_player_candidates(g: &Game, ctx: &Ctx) -> Vec<PlayerId> {
     if !g.uses_shared_team_turns() {
         return vec![g.turn.active];
@@ -356,6 +356,15 @@ impl Game {
             || (self.uses_shared_team_turns()
                 && self.player(p).team == self.player(self.turn.active).team
                 && self.player(p).in_game())
+    }
+
+    /// Whether it's the turn of an opponent of `p` (CR 102.3: not of a teammate, in a game
+    /// between teams whose players take turns of their own) within `p`'s range of influence
+    /// (CR 801.11).
+    pub fn is_opponents_turn(&self, p: PlayerId) -> bool {
+        let active = self.turn.active;
+        self.are_opponents(p, active)
+            && crate::multiplayer::range::sees_player(self, p, None, active)
     }
 
     /// Who takes the turn after `after`'s: the next player in turn order still in the game

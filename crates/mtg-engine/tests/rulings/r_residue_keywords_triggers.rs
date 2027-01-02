@@ -318,6 +318,38 @@ fn opponents_investigating_at_once_create_their_clues_together() {
     assert_eq!(t.life(P0), 22, "{}", t.dump_log());
 }
 
+/// "For each creature, its controller investigates" (no printed card says so): the player with two
+/// creatures investigates twice, one time after the other, so Peregrin Took ("If one or more tokens
+/// would be created under your control, those tokens plus an additional Food token are created
+/// instead.") adds a Food each time.
+#[test]
+fn a_player_who_investigates_for_each_of_several_creatures_does_so_each_time() {
+    cr!("608.2f", "614.5", "701.16a");
+    interp!("sequential-investigations-are-separate-events");
+    supported("Peregrin Took");
+    use mtg_engine::ability::{vars, Effect, Filter, KeywordAction, PlayerRef, Sel, Value};
+    let mut t = TestGame::new(2);
+    t.battlefield(P0, "Peregrin Took");
+    t.battlefield(P0, "Grizzly Bears");
+    t.battlefield(P1, "Grizzly Bears");
+    let var = vars::USER + 1;
+    let investigates = Effect::KeywordAction {
+        action: KeywordAction::Investigate,
+        who: PlayerRef::ControllerOf(Box::new(Sel::Var(var))),
+        what: Sel::None,
+        n: Value::c(1),
+    };
+    let for_each = Effect::ForEach {
+        sel: Sel::All(Filter::Type(CardType::Creature)),
+        var,
+        effect: Box::new(investigates),
+    };
+    run_from(&mut t, P0, None, for_each, &[]);
+    assert_eq!(tokens_of(&t, P0, "Clue"), 2, "{}", t.dump_log());
+    assert_eq!(tokens_of(&t, P0, "Food"), 2, "{}", t.dump_log());
+    assert_eq!(tokens_of(&t, P1, "Clue"), 1);
+}
+
 #[test]
 fn dihadas_ploy_counts_the_jump_start_discard() {
     cr!("702.133a", "701.9a", "601.2h");

@@ -71,14 +71,19 @@ fn restrictions(l: &str, text: &str, ctx: &CompileContext) -> Option<Vec<Ability
             ]);
         }
         "you can't play lands or cast spells from your hand" => {
+            // Not from another player's (Sen Triplets).
+            let what = Filter::and(vec![
+                Filter::InZone(ZoneKind::Hand),
+                Filter::OwnedBy(PlayerRel::You),
+            ]);
             return Some(vec![
                 r(Restriction::CantCast {
                     who: PlayerFilter::You,
-                    what: Filter::InZone(ZoneKind::Hand),
+                    what: what.clone(),
                 }),
                 r(Restriction::CantPlayLandCards {
                     who: PlayerFilter::You,
-                    what: Filter::InZone(ZoneKind::Hand),
+                    what,
                 }),
             ]);
         }

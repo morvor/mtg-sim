@@ -7,6 +7,7 @@ WHY: the user wants the simulation to follow the rules precisely, and to be able
    ## <id>: <one-line title>
    - Kind: interpretation | deviation | policy
    - Status: decided | provisional
+   - Unresolvable: (only when no current rule settles it) what the rules leave open, and which changes make it worth looking at again; the index lists these entries
    - Rules: rule numbers with the exact text quoted (and Scryfall rulings, quoted, when they bear on it)
    - Question: what the rules leave open
    - Decision: what the engine does

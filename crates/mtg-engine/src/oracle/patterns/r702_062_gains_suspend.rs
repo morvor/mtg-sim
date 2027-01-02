@@ -42,10 +42,8 @@ pub fn gains_suspend(what: Sel) -> Effect {
 
 /// Whether `e` is [`gains_suspend`]'s effect (for the renderer).
 pub fn is_gains_suspend(e: &Effect) -> bool {
-    matches!(e, Effect::ForEach { var, effect, .. } if *var == CARD
-        && matches!(&**effect, Effect::If { then, .. }
-            if matches!(&**then, Effect::Modify { mods, .. }
-                if matches!(mods.as_slice(), [Modification::AddKeyword(k)] if k.kind == KeywordKind::Suspend))))
+    matches!(e, Effect::ForEach { sel, var, .. } if *var == CARD
+        && format!("{e:?}") == format!("{:?}", gains_suspend(sel.clone())))
 }
 
 /// The variable iterating over the cards that may gain suspend.

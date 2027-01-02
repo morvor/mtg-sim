@@ -421,7 +421,7 @@ fn furnace_celebration_pays_once_on_resolution_if_the_target_is_legal() {
 
 /// The entity choices asked since `from`, in order, by player.
 fn choosers(t: &TestGame, from: usize) -> Vec<PlayerId> {
-    t.asked()[from..]
+    t.offered_since(from)
         .iter()
         .filter(|(_, d)| matches!(d, Decision::ChooseEntities { .. }))
         .map(|(p, _)| *p)

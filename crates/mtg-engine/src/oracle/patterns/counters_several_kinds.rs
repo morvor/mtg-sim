@@ -1,8 +1,9 @@
 //! "Put [counters] and [counters] on [object]": counters of several kinds put on the same
 //! object by one instruction ("Put a +1/+1 counter and an indestructible counter on ~.",
 //! "Put two +1/+1 counters and a flying counter on target creature.", "put a +1/+1
-//! counter, a flying counter, and a lifelink counter on it"). Each kind is put on it in
-//! turn, as separate instructions would.
+//! counter, a flying counter, and a lifelink counter on it"): a sequence of its own, whose
+//! counters are put at the same time, as one event
+//! (`trigger_timing::puts_counters_together`).
 
 use super::EffectPattern;
 use crate::ability::*;
@@ -33,6 +34,10 @@ fn several_kinds(l: &str, b: &mut Builder) -> Option<Effect> {
     let Effect::AddCounters { what, .. } = &first else {
         return None;
     };
+    // (An object chosen as the counters are put would be chosen again for each kind.)
+    if crate::simultaneous::has_choice(what) {
+        return None;
+    }
     let what = what.clone();
     let mut out = vec![first];
     // ... and the others go on the same object.

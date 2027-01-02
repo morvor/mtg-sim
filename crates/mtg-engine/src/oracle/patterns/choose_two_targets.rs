@@ -30,7 +30,11 @@ fn choose_two_targets(l: &str, b: &mut Builder) -> Option<Effect> {
     let mut slots = Vec::new();
     for (spec, text) in specs {
         let slot = b.add_target(spec, &text);
-        let noun = text.strip_prefix("target ").unwrap_or(&text).to_string();
+        let noun = text
+            .strip_prefix("target ")
+            .or_else(|| text.strip_prefix("another target "))
+            .unwrap_or(&text)
+            .to_string();
         b.named
             .push((format!("the chosen {noun}"), Sel::Target(slot)));
         b.named.push((format!("the {noun}"), Sel::Target(slot)));
@@ -63,7 +67,7 @@ fn choose_two_targets(l: &str, b: &mut Builder) -> Option<Effect> {
 inventory::submit! { EffectPattern { name: "choose target [A] and target [B]", priority: 80, parse: choose_two_targets } }
 
 /// "those creatures fight each other" (CR 701.14a): the two objects named.
-fn fight_each_other(l: &str, b: &mut Builder) -> Option<Effect> {
+pub(crate) fn fight_each_other(l: &str, b: &mut Builder) -> Option<Effect> {
     let subject = end(l).strip_suffix(" fight each other")?;
     let (sel, rest) = object_ref(subject, b)?;
     if !rest.trim().is_empty() {

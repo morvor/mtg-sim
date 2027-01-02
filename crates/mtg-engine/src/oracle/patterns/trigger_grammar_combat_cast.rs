@@ -840,6 +840,7 @@ fn activate_events(r: &str) -> Option<Parsed> {
     };
     let mut conds: Vec<Condition> = Vec::new();
     let mut source = Filter::Any;
+    let mut with_x = false;
     // The kind of ability.
     let mut t = if let Some(x) = t.strip_prefix("an ability") {
         x
@@ -899,6 +900,11 @@ fn activate_events(r: &str) -> Option<Parsed> {
             t = y;
             continue;
         }
+        if let Some(y) = x.strip_prefix("with {x} in its activation cost") {
+            with_x = true;
+            t = y;
+            continue;
+        }
         if let Some(y) = x.strip_prefix("without {t} in its activation cost") {
             conds.push(Condition::Not(Box::new(Condition::Custom(
                 crate::kw::activated_ability_kind::TAP_IN_COST.into(),
@@ -916,6 +922,16 @@ fn activate_events(r: &str) -> Option<Parsed> {
             continue;
         }
         return None;
+    }
+    if with_x {
+        // (Mana abilities, which don't use the stack, aren't looked at.)
+        if include_mana {
+            return None;
+        }
+        conds.push(Condition::SelMatches(
+            Sel::TriggerSpell,
+            Filter::Custom(crate::stack_ability_filters::X_IN_ACTIVATION_COST.into()),
+        ));
     }
     let mut c = TriggerCond::AbilityActivated {
         who: subj.rel,
@@ -959,17 +975,26 @@ fn ability_source<'a>(s: &'a str, conds: &mut Vec<Condition>) -> Option<(Filter,
     }
     let x = s.strip_prefix("a ").or_else(|| s.strip_prefix("an "))?;
     // The object phrase ends where a qualifier of the ability begins.
-    let cut = ["with {t} in", "without {t} in", "that isn't a mana ability"]
-        .iter()
-        .filter_map(|q| x.find(q))
-        .min()
-        .unwrap_or(x.len());
+    let cut = [
+        "with {t} in",
+        "with {x} in",
+        "without {t} in",
+        "that isn't a mana ability",
+    ]
+    .iter()
+    .filter_map(|q| x.find(q))
+    .min()
+    .unwrap_or(x.len());
     let (phrase, rest) = (x[..cut].trim_end(), &x[cut..]);
     // "an artifact they control": controlled by the player activating it.
     let (phrase, theirs) = match phrase.strip_suffix(" they control") {
         Some(p) => (p, true),
         None => (phrase, false),
     };
+    // "of a source with the chosen name": whatever it is and wherever.
+    if phrase.starts_with("source ") && !theirs {
+        return Some((super::etb_choices_refs::chosen_object_phrase(phrase)?, rest));
+    }
     let (f, plural, tail) = parse_object_phrase(phrase)?;
     if plural || !end(tail).is_empty() {
         return None;

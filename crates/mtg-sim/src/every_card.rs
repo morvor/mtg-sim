@@ -8,7 +8,7 @@
 //!
 //! Usage: mtg-sim --every-card [--games-per-card K] [--from N] [--count M]
 //!                [--filter TEXT] [--names FILE] [--kind KIND] [--game G] [--threads T] [--max-turns N]
-//!                [--check N] [--slow SECS] [--timeout SECS] [--report FILE] [--log]
+//!                [--check N] [--exact N] [--slow SECS] [--timeout SECS] [--report FILE] [--log]
 //!                [--list] [--cards TIER] [--tiers FILE]
 //!
 //! Card N is the Nth card of the pool (sorted by name); its games' seeds are derived from
@@ -24,6 +24,7 @@
 use crate::coverage::{tracked_abilities, Focus, Tracked, Usage, Use};
 use crate::decks::DeckList;
 use crate::runner::{kind_of, play, GameSpec, Outcome};
+use mtg_api::exact::Record;
 use mtg_engine::card::Layout;
 use mtg_engine::draft::{Draft, DraftInfo, DraftStyle};
 use mtg_engine::types::{CardType, Color, Supertype};
@@ -303,9 +304,11 @@ const PHRASES: [(&str, &str); 18] = [
 
 /// Cards that can hardly be cast, or not at all, in games of random cheap spells of their
 /// colors, and cards to put in the decks with them that make them castable: a target of
-/// another color, nonbasic lands, big permanents, spells from graveyards, mana.
-const HELPERS: [(&str, &[&str]); 37] = [
+/// another color, nonbasic lands, big permanents, planeswalkers, a full graveyard, spells from
+/// graveyards, mana. (Or an ability of theirs can hardly be activated.)
+const HELPERS: [(&str, &[&str]); 41] = [
     ("Aura Finesse", &["Flight", "Arcane Flight", "Flying Men"]),
+    ("Aura Graft", &["Flight", "Arcane Flight", "Flying Men"]),
     ("Blue Elemental Blast", &["Raging Goblin", "Dragon Fodder"]),
     ("Brace for Impact", &["Watchwolf", "Goblin Legionnaire"]),
     // Colorless creature cards that stay in hand.
@@ -337,6 +340,11 @@ const HELPERS: [(&str, &[&str]); 37] = [
             "Shivan Dragon",
         ],
     ),
+    // Planeswalkers to enchant.
+    (
+        "Elspeth's Talent",
+        &["Ajani, Caller of the Pride", "Ajani, Outland Chaperone"],
+    ),
     ("Encase in Ice", &["Llanowar Elves", "Raging Goblin"]),
     (
         "Feast of Blood",
@@ -357,6 +365,14 @@ const HELPERS: [(&str, &[&str]); 37] = [
         "Karador, Ghost Chieftain",
         &["Stitcher's Supplier", "Satyr Wayfinder", "Llanowar Elves"],
     ),
+    // Rooms, which aren't plain spells.
+    (
+        "Keys to the House",
+        &[
+            "Bottomless Pool // Locker Room",
+            "Dazzling Theater // Prop Room",
+        ],
+    ),
     ("Laquatus's Disdain", &["Think Twice", "Faithless Looting"]),
     ("Lava Blister", &["Great Furnace"]),
     ("Mind Harness", &["Llanowar Elves", "Raging Goblin"]),
@@ -367,6 +383,11 @@ const HELPERS: [(&str, &[&str]); 37] = [
     ("Null Elemental Blast", &["Watchwolf", "Goblin Legionnaire"]),
     ("Outwit", &["Lava Spike", "Shock"]),
     ("Postmortem Lunge", &["Stitcher's Supplier", "Memnite"]),
+    // Seven cards in a graveyard before it can be cast.
+    (
+        "Proft, Sinister Mastermind",
+        &["Stitcher's Supplier", "Mire Triton", "Gorging Vulture"],
+    ),
     ("Radiant's Judgment", &["Juggernaut", "Su-Chi"]),
     (
         "Red Elemental Blast",
@@ -822,6 +843,8 @@ struct CardResult {
     hangs: u32,
     slow: u32,
     kind: &'static str,
+    /// `--exact`: what each game's agents found, and its reproduce command.
+    exact: Vec<(Record, String)>,
 }
 
 struct Options {
@@ -842,6 +865,9 @@ struct Options {
     report: Option<String>,
     log: bool,
     list: bool,
+    /// `--exact N`: check that every `N`th priority decision offers exactly the legal
+    /// actions (0: don't).
+    exact: u32,
     /// `--cards` / `--tiers`: only cards at that tier or above (the whole pool by default).
     strict: crate::strict::Strict,
 }
@@ -864,6 +890,7 @@ fn parse(args: &[String]) -> Options {
         report: None,
         log: false,
         list: false,
+        exact: 0,
         strict: Default::default(),
     };
     let mut i = 0;
@@ -910,6 +937,7 @@ fn parse(args: &[String]) -> Options {
             "--max-turns" => o.max_turns = value(i).parse().expect("--max-turns N"),
             "--max-actions" => o.max_actions = value(i).parse().expect("--max-actions N"),
             "--check" => o.check = value(i).parse().expect("--check N"),
+            "--exact" => o.exact = value(i).parse().expect("--exact N"),
             "--slow" => o.slow = value(i).parse().expect("--slow SECS"),
             "--timeout" => o.timeout = value(i).parse().expect("--timeout SECS"),
             "--report" => o.report = Some(value(i)),
@@ -930,8 +958,12 @@ fn seed_of(index: usize, game: u32) -> u64 {
 
 fn repro(index: usize, game: u32, o: &Options) -> String {
     format!(
-        "mtg-sim --every-card --from {index} --count 1 --game {game} --max-turns {}{} --log",
+        "mtg-sim --every-card --from {index} --count 1 --game {game} --max-turns {}{}{} --log",
         o.max_turns,
+        match o.exact {
+            0 => String::new(),
+            n => format!(" --exact {n}"),
+        },
         o.strict.repro_args()
     )
 }
@@ -948,6 +980,7 @@ fn run_card(picker: &Picker, index: usize, o: &Options, out: &Mutex<()>) -> Card
         hangs: 0,
         slow: 0,
         kind: "standard",
+        exact: vec![],
     };
     let games: Vec<u32> = match o.game {
         Some(g) => vec![g],
@@ -960,11 +993,13 @@ fn run_card(picker: &Picker, index: usize, o: &Options, out: &Mutex<()>) -> Card
         result.kind = setup.kind;
         let usage: Arc<Mutex<Usage>> = Arc::default();
         let decks = setup.decks.clone();
+        let record: Arc<Mutex<Record>> = Arc::default();
         let spec = GameSpec {
             config: GameConfig {
                 seed,
                 max_turns: o.max_turns,
                 max_actions: o.max_actions,
+                max_permanents: Some(crate::runner::MAX_PERMANENTS),
                 ..setup.config
             },
             decks: setup.decks,
@@ -977,6 +1012,7 @@ fn run_card(picker: &Picker, index: usize, o: &Options, out: &Mutex<()>) -> Card
             draft: setup.draft,
             focus: Some(focus.clone()),
             usage: Some(usage.clone()),
+            exact: (o.exact > 0).then(|| (o.exact, record.clone())),
         };
         let r = play(
             spec,
@@ -988,6 +1024,12 @@ fn run_card(picker: &Picker, index: usize, o: &Options, out: &Mutex<()>) -> Card
             .usage
             .merge(&usage.lock().unwrap_or_else(|e| e.into_inner()));
         let cmd = repro(index, gi, o);
+        if o.exact > 0 {
+            result.exact.push((
+                std::mem::take(&mut *record.lock().unwrap_or_else(|e| e.into_inner())),
+                cmd.clone(),
+            ));
+        }
         let say = |head: String, log: &[String], tail: usize| {
             let _l = out.lock().unwrap_or_else(|e| e.into_inner());
             println!("{head}");
@@ -1223,6 +1265,7 @@ pub fn run(args: &[String]) {
     let (tx, rx) = mpsc::channel::<CardResult>();
     let started = Instant::now();
     let mut results: Vec<CardResult> = Vec::new();
+    let mut exact = crate::exact::Tally::default();
     std::thread::scope(|s| {
         for _ in 0..o.threads.max(1) {
             let tx = tx.clone();
@@ -1250,7 +1293,10 @@ pub fn run(args: &[String]) {
         }
         drop(tx);
         let mut done = 0usize;
-        for r in rx {
+        for mut r in rx {
+            for (record, cmd) in r.exact.drain(..) {
+                exact.add(&record, &cmd);
+            }
             done += 1;
             if done % 200 == 0 {
                 let _l = out.lock().unwrap_or_else(|e| e.into_inner());
@@ -1264,6 +1310,9 @@ pub fn run(args: &[String]) {
         }
     });
     results.sort_by_key(|r| r.index);
+    if o.exact > 0 {
+        exact.report();
+    }
     summarize(
         &pool,
         &results,
@@ -1486,6 +1535,42 @@ mod tests {
         for (name, with) in HELPERS {
             for n in std::iter::once(&name).chain(with) {
                 assert!(CardDb::global().get(n).is_some(), "{n}");
+            }
+        }
+    }
+
+    /// Whether a card can be cast only once some number of cards are in a graveyard ("You can't
+    /// cast this spell unless there are seven or more cards in your graveyard.").
+    fn needs_a_graveyard_to_be_cast(text: &str) -> bool {
+        text.split(['.', '\n']).any(|s| {
+            (s.contains("can't cast this spell unless") || s.contains("cast this spell only if"))
+                && s.contains("graveyard")
+        })
+    }
+
+    /// Games of random cheap spells hardly ever put seven cards in a graveyard in time: a card
+    /// that can't be cast before that has cards with it that do.
+    #[test]
+    fn a_card_that_needs_a_graveyard_to_be_cast_gets_cards_that_fill_it() {
+        let text = |c: &mtg_data::scryfall::ScryfallCard| {
+            let texts: Vec<String> = (c.faces().into_iter())
+                .filter_map(|f| f.oracle_text)
+                .collect();
+            texts.join("\n").to_lowercase()
+        };
+        let mut found = Vec::new();
+        for c in mtg_data::cards().iter() {
+            if c.is_playable_card() && c.is_paper() && needs_a_graveyard_to_be_cast(&text(c)) {
+                found.push(c.name.clone());
+            }
+        }
+        assert!(found.contains(&"Proft, Sinister Mastermind".to_string()));
+        for name in found {
+            let helpers = HELPERS.iter().find(|(n, _)| *n == name);
+            let (_, with) = helpers.unwrap_or_else(|| panic!("no helpers for {name}"));
+            for n in *with {
+                let helper = mtg_data::cards().iter().find(|c| c.name == *n);
+                assert!(text(helper.expect(n)).contains("mill"), "{n} for {name}");
             }
         }
     }

@@ -30,9 +30,19 @@ NOTES:
 
 - Chira, Glava and Matoc need events the engine doesn't emit in that form; the counts are cheaper.
 - Miss Highwater's last trigger looks at what a player controlled as they lost (CR 104.3, 603.10, 800.4a).
+- What "a spell or ability you control causes" (Sahir, The Madcap Jester) is `Game::event_cause` (`event_causes.rs`): what its instructions do and what paying its cost does, a mana ability's too
+  (register `modified-event-caused-only-by-a-resolving-spell-or-ability`; Dunks's answer there is on Sahir).
 
 FILES THIS ITEM OWNS: triggers.rs, history_query.rs, next_spell.rs, events.rs; new grammar in its own pattern files (`oracle/patterns/history_7.rs`). Edits to shared core files stay small.
 
 COMMON RULES: those of round 6 (`docs/agents/items/cards6-copies-casting.md`, "COMMON RULES FOR CARD ITEMS") with `docs/agents/round7/` for `round6/` and no `ManualAbility` (every ability compiles; CLAUDE.md). In short: compile first, as grammar that also takes wordings outside the list; the parser refuses what the engine doesn't do exactly; a TestGame test per card with its rulings; each newly supported card reaches the round trip where the renderer allows. Before finishing: `python3 docs/agents/round7/check_plan.py` and 300 random-deck games.
 
 DONE when every text compiles with tested behaviour, or is listed in the report with the reason and what is missing.
+
+LEFT OPEN by this item (all 16 cards are verified; no text is left uncompiled):
+
+- Three provisional readings: `random-acts-of-costs-count` (`docs/interpretations/triggers-durations.md`; Chira against the words of her release note,
+  a conflict case for the coordinator), `next-a-and-next-b-spell-have-it-once` and `assist-twice-two-helpers` (`docs/interpretations/stack-casting-costs.md`).
+- `RandomAgent` never answers `Decision::ChooseNumber`, so nobody helps with assist in random-deck games and Yume's second ability never triggers
+  there (docs/PROPERTIES.md, "Numbers asked for"; the review played about 95 games with players who do help: 156 helped, no failure). Answering it at
+  random changes the games of every sweep and seed.

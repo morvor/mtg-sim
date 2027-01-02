@@ -174,6 +174,32 @@ fn a_melded_permanent_has_the_combined_back_face_and_its_front_faces_mana_value(
 }
 
 #[test]
+fn a_melded_permanent_with_a_creature_merged_beneath_it_has_its_own_mana_value() {
+    cr!("202.3c", "713.5c", "731.2a", "702.140c");
+    // Chittering Host: Graf Rats {1}{B} and Midnight Scavengers {4}{B}. Beneath it, Auspicious
+    // Starrix ({4}{G}, mutate {5}{G}): "Whenever this creature mutates, exile cards from the top of
+    // your library until you exile X permanent cards, where X is the number of times this creature
+    // has mutated. Put those permanent cards onto the battlefield."
+    let mut t = TestGame::new(2);
+    let host = chittering_host(&mut t, P0);
+    assert_eq!(t.g.mana_value_of(host), 7);
+    for times in 1..=2 {
+        for _ in 0..3 {
+            t.library_top(P0, "Forest");
+        }
+        let before = t.named_on_battlefield("Forest").len();
+        super::r730_merging::mutate_with(&mut t, P0, "Auspicious Starrix", host, false);
+        t.g.recompute();
+        assert_eq!(t.obj(host).chars.name, "Chittering Host");
+        assert_eq!(t.g.mana_value_of(host), 7);
+        assert_eq!(merge::physical_components(&t.g, host).len(), 2 + times);
+        // (The first Starrix's ability triggers again as the second is merged.)
+        let put: usize = if times == 1 { 1 } else { 2 * 2 };
+        assert_eq!(t.named_on_battlefield("Forest").len(), before + put);
+    }
+}
+
+#[test]
 fn a_melded_permanent_leaving_is_one_permanent_and_two_cards() {
     cr!("713.8", "713.8e");
     cr_example!("713.8", "Chittering Host, a melded permanent, dies");
@@ -332,6 +358,73 @@ fn an_effect_that_finds_the_new_object_finds_both_cards() {
     t.resolve_all();
     assert_eq!(t.named_on_battlefield("Graf Rats").len(), 1);
     assert_eq!(t.named_on_battlefield("Midnight Scavengers").len(), 1);
+}
+
+#[test]
+fn both_cards_exiled_until_something_happens_return() {
+    cr!("713.8c", "610.3");
+    // Banishing Light: "When this enchantment enters, exile target nonland permanent an
+    // opponent controls until this enchantment leaves the battlefield."
+    supported("Banishing Light");
+    let mut t = TestGame::new(2);
+    t.set_step(P0, Step::PrecombatMain);
+    let host = chittering_host(&mut t, P1);
+    t.lands(P0, "Plains", 3);
+    let light = t.hand(P0, "Banishing Light");
+    t.answer_targets(P0, &[Entity::Object(host)]);
+    t.cast(P0, light).go();
+    t.resolve_all();
+    assert_eq!(cards_named(&t, Zone::Exile, "Graf Rats"), 1);
+    assert_eq!(cards_named(&t, Zone::Exile, "Midnight Scavengers"), 1);
+    let light = t.g.current(light);
+    t.g.destroy(light, None);
+    t.resolve_all();
+    assert_eq!(t.named_on_battlefield("Graf Rats").len(), 1);
+    assert_eq!(t.named_on_battlefield("Midnight Scavengers").len(), 1);
+}
+
+#[test]
+fn a_melded_permanent_counts_as_one_object_and_two_cards_that_moved() {
+    cr!("713.8e");
+    let game = || {
+        let mut t = TestGame::new(2);
+        t.set_step(P0, Step::PrecombatMain);
+        let host = chittering_host(&mut t, P0);
+        (t, host)
+    };
+    // Fumigate: "Destroy all creatures. You gain 1 life for each creature destroyed this way."
+    supported("Fumigate");
+    let (mut t, _) = game();
+    t.lands(P0, "Plains", 5);
+    let fumigate = t.hand(P0, "Fumigate");
+    t.cast(P0, fumigate).go();
+    t.resolve_all();
+    assert_eq!(cards_named(&t, Zone::Graveyard(P0), "Graf Rats"), 1);
+    assert_eq!(
+        cards_named(&t, Zone::Graveyard(P0), "Midnight Scavengers"),
+        1
+    );
+    assert_eq!(t.life(P0), 21);
+    // Day of the Dragons: "When this enchantment enters, exile all creatures you control. Then
+    // create that many 5/5 red Dragon creature tokens with flying."
+    supported("Day of the Dragons");
+    let (mut t, _) = game();
+    t.lands(P0, "Island", 7);
+    let dragons = t.hand(P0, "Day of the Dragons");
+    t.cast(P0, dragons).go();
+    t.resolve_all();
+    assert_eq!(t.g.exile.len(), 2);
+    assert_eq!(t.named_on_battlefield("Dragon Token").len(), 1);
+    // Paradoxical Outcome: "Return any number of target nonland, nontoken permanents you
+    // control to their owners' hands. Draw a card for each card returned to your hand this way."
+    supported("Paradoxical Outcome");
+    let (mut t, host) = game();
+    t.lands(P0, "Island", 4);
+    let outcome = t.hand(P0, "Paradoxical Outcome");
+    let hand = t.hand_size(P0) - 1;
+    t.cast(P0, outcome).target(host).go();
+    t.resolve_all();
+    assert_eq!(t.hand_size(P0), hand + 2 + 2);
 }
 
 #[test]

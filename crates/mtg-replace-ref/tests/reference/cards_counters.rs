@@ -24,7 +24,7 @@ fn restriction(
 
 /// Vizier of Remedies: "If one or more -1/-1 counters would be put on a creature you
 /// control, that many -1/-1 counters minus one are put on it instead."
-fn vizier(s: &mut S, eff: EffectId, id: ObjectId, controller: PlayerId) -> EffectId {
+pub fn vizier(s: &mut S, eff: EffectId, id: ObjectId, controller: PlayerId) -> EffectId {
     s.creature(id, controller, "Vizier of Remedies", 2, 1);
     s.eff(Effect::static_ability(
         eff,
@@ -154,6 +154,7 @@ fn doubling_season_battles_and_planeswalkers_enter_with_double() {
         amount: 1,
         by_effect: false,
         by: None,
+        parts: vec![],
     }]);
     let out = s.run();
     assert_eq!(counters(&out, 10, "defense"), 10);

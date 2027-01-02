@@ -488,30 +488,33 @@ fn countered_source_cant_activate(s: &str, prev: &mut Effect, b: &mut Builder) -
 }
 
 /// "counter target activated ability from an artifact source and destroy that artifact if
-/// it's on the battlefield" (Ouphe Vandals).
+/// it's on the battlefield" (Ouphe Vandals): it's destroyed even if the ability can't be
+/// countered (CR 608.2c, 609.3), as the text doesn't say "countered this way".
 fn counter_and_destroy_source(l: &str, b: &mut Builder) -> Option<Effect> {
     let (head, tail) = end(l).split_once(" and destroy that ")?;
     let (noun, cond) = tail.split_once(' ')?;
     if cond != "if it's on the battlefield" || !matches!(noun, "artifact" | "permanent") {
         return None;
     }
-    let mut e = counter_described(head, b)?;
-    let slot = counter_slot(&e)?;
+    let counter = counter_described(head, b)?;
+    let slot = counter_slot(&counter)?;
     if !matches!(
         b.targets.get(slot as usize).map(|t| &t.what),
         Some(TargetKind::Ability(_))
     ) {
         return None;
     }
-    with_countered_source(
-        &mut e,
-        slot,
+    Some(Effect::seq(vec![
+        Effect::Store {
+            var: COUNTERED_SOURCE,
+            sel: source_of_slot(slot),
+        },
+        counter,
         Effect::Destroy {
             what: Sel::Var(COUNTERED_SOURCE),
             no_regen: false,
         },
-    );
-    Some(e)
+    ]))
 }
 
 /// "If a permanent's ability is countered this way, activated abilities of that

@@ -8,6 +8,7 @@ use crate::ability::*;
 use crate::eval::Ctx;
 use crate::game::Game;
 use crate::mana::{ManaCost, ManaSymbol};
+use crate::mana_abilities::price::{at_the_least, those_not_for_mana_first, Price};
 use crate::object::{Characteristics, Zone};
 use crate::types::{ObjectId, PlayerId};
 
@@ -532,9 +533,9 @@ fn take_mana(cost: &mut Cost, n: u32) {
     *m = kept;
 }
 
-/// For the check whether `p` could activate the ability `a` of `src`: takes out of `cost`
-/// the mana they could pay by tapping permanents instead
-/// ([`CostRule::TapRatherThanPayMana`]).
+/// For an upper bound of what `p` could pay to activate the ability `a` of `src`: takes out of
+/// `cost` the mana they could pay by tapping permanents instead
+/// ([`CostRule::TapRatherThanPayMana`]), though those may also make the mana that pays the rest.
 pub fn activation_payable_otherwise(
     g: &Game,
     p: PlayerId,
@@ -548,52 +549,79 @@ pub fn activation_payable_otherwise(
     }
 }
 
-/// Whether `id` has a mana ability (it could pay for the cost another way).
-fn has_mana_ability(g: &Game, id: ObjectId) -> bool {
-    g.obj(id)
-        .chars
-        .abilities
-        .iter()
-        .any(|a| matches!(&a.kind, AbilityKind::Activated(x) if x.is_mana_ability))
-}
-
-/// The default choice of permanents to tap rather than pay mana (`default-cost-helpers`,
-/// as for convoke): none if the cost can be paid otherwise; else permanents (preferring
-/// ones without mana abilities, which can't pay for it another way) until the rest can be
-/// paid.
-fn default_taps(
+/// Whether `p` could pay `cost`, a total cost of activating the ability `a` of `src`, if need be
+/// by tapping permanents rather than pay mana of it ([`CostRule::TapRatherThanPayMana`]).
+/// `payable`: whether what's left of it then could be paid.
+pub(crate) fn payable_with_taps(
     g: &Game,
     p: PlayerId,
     src: ObjectId,
+    a: &Ability,
+    cost: &Cost,
+    payable: impl Fn(&Game, &Cost) -> bool,
+) -> bool {
+    match tap_rather_than_pay(a) {
+        None => payable(g, cost),
+        Some(f) => {
+            let cands = tappable(g, p, src, &f, cost);
+            let payable = |g: &Game, c: &Cost| payable(g, c).then(Price::default);
+            default_taps(g, p, cost, &cands, payable).is_some()
+        }
+    }
+}
+
+/// The default choice of the permanents among `cands` to tap rather than pay mana of `cost`
+/// (`default-cost-helpers`, as for improvise): none if permanents tapped for mana pay the cost; else
+/// permanents (preferring ones that couldn't be tapped or sacrificed for their own mana now), as
+/// many as have the rest paid at the lowest `price` ([`at_the_least`]) with them tapped (CR
+/// 601.2g–h), or as many of them as leave one that can be paid. `None` if there's none.
+fn default_taps(
+    g: &Game,
+    p: PlayerId,
     cost: &Cost,
     cands: &[ObjectId],
-) -> Vec<ObjectId> {
-    let chars = g.obj(src).chars.clone();
-    let mut ctx = Ctx::new(Some(src), p);
-    ctx.cost_of = Some(crate::rule_statics::payment::CostOf::Ability);
-    let payable = |n: usize| {
+    price: impl Fn(&Game, &Cost) -> Option<Price>,
+) -> Option<Vec<ObjectId>> {
+    let without = |n: usize| {
         let mut c = cost.clone();
         take_mana(&mut c, n as u32);
-        g.can_pay_cost_optimistic_in(p, &c, Some(src), &chars, &ctx)
+        c
+    };
+    // Not even if they could be tapped for mana too: none.
+    if price(g, &without(cands.len())).is_none() {
+        return None;
+    }
+    let price = |g: &Game, set: &[ObjectId]| {
+        let mut then = g.clone();
+        for o in set {
+            then.objects[o.0 as usize].tapped = true;
+        }
+        then.paid_otherwise.extend_from_slice(set);
+        Some(price(&then, &without(set.len()))?.with_tapped(g, set))
     };
     let mut order = cands.to_vec();
-    order.sort_by_key(|c| has_mana_ability(g, *c));
+    those_not_for_mana_first(g, p, &mut order);
     let max = (mana_count(cost) as usize).min(order.len());
-    let n = (0..=max).find(|n| payable(*n)).unwrap_or(max);
-    order.truncate(n);
-    order
+    let first = |g: &Game, n: usize| Some((order[..n].to_vec(), price(g, &order[..n])?));
+    at_the_least(g, p, max + 1, first).or_else(|| {
+        let sets: Vec<Vec<ObjectId>> = crate::kw::convoke::sets(g, &order, max).collect();
+        let each = |g: &Game, i: usize| Some((sets[i].clone(), price(g, &sets[i])?));
+        at_the_least(g, p, sets.len(), each)
+    })
 }
 
 /// As `p` pays the total cost of activating `a` of `src` (CR 602.2b, 601.2h): they may tap
 /// permanents rather than pay mana of it ([`CostRule::TapRatherThanPayMana`]), at most one
 /// for each mana in the total cost (CR 602.1e); what they pay that way is taken out of
-/// `cost`.
-pub fn pay_activation_otherwise(
+/// `cost`. `spendable`: the price of the mana left of it, paid with mana that may be spent on it, if
+/// that can be; by default they tap permanents that leave such mana, if there are any.
+pub(crate) fn pay_activation_otherwise(
     g: &mut Game,
     p: PlayerId,
     src: ObjectId,
     a: &Ability,
     cost: &mut Cost,
+    spendable: impl Fn(&Game, &Cost) -> Option<Price>,
 ) {
     let Some(f) = tap_rather_than_pay(a) else {
         return;
@@ -625,20 +653,30 @@ pub fn pay_activation_otherwise(
         {
             v.iter().filter_map(|e| e.object()).collect()
         }
-        _ => default_taps(g, p, src, cost, &cands),
+        _ => {
+            let chars = g.obj(src).chars.clone();
+            let mut ctx = Ctx::new(Some(src), p);
+            ctx.cost_of = Some(crate::rule_statics::payment::CostOf::Ability);
+            let payable =
+                |g: &Game, c: &Cost| g.can_pay_cost_optimistic_in(p, c, Some(src), &chars, &ctx);
+            let roughly = |g: &Game, c: &Cost| payable(g, c).then(Price::default);
+            let strictly = |g: &Game, c: &Cost| spendable(g, c).filter(|_| payable(g, c));
+            default_taps(g, p, cost, &cands, strictly)
+                .or_else(|| default_taps(g, p, cost, &cands, roughly))
+                .unwrap_or_else(|| cands[..max as usize].to_vec())
+        }
     };
     let tapped = chosen.into_iter().filter(|c| g.tap(*c)).count() as u32;
     take_mana(cost, tapped);
 }
 
-/// `searcher` begins searching their own library: they may cast the cards in it that may
-/// be cast while they search it ([`GameRule::CastWhileSearching`]), before any card is
+/// `searcher` begins searching their own library: of the cards they see (`seen`, the top
+/// cards only if an effect limits the search to those, CR 701.23f), they may cast those that
+/// may be cast while they search it ([`GameRule::CastWhileSearching`]), before any card is
 /// found (Panglacial Wurm's rulings), during the resolution of the searching spell or
 /// ability (CR 608.2g).
-pub fn searching_library(g: &mut Game, searcher: PlayerId) {
-    let castable: Vec<ObjectId> = g
-        .player(searcher)
-        .library
+pub fn searching_library(g: &mut Game, searcher: PlayerId, seen: &[ObjectId]) {
+    let castable: Vec<ObjectId> = seen
         .iter()
         .copied()
         .filter(|c| {
@@ -757,7 +795,7 @@ pub fn search_found(g: &mut Game, searcher: PlayerId, owner: PlayerId, found: &[
     if rules.is_empty() {
         return false;
     }
-    rules.sort_by_key(|(s, _)| std::cmp::Reverse(g.obj(*s).timestamp));
+    rules.sort_by_key(|(s, _)| std::cmp::Reverse(g.obj(*s).statics_timestamp()));
     // One per controller (the latest): which player gets the permissions.
     let mut options: Vec<(ObjectId, PlayerId)> = Vec::new();
     for r in &rules {

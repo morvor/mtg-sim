@@ -998,8 +998,19 @@ fn specs(s: &str, b: &mut Builder) -> Option<(Vec<SearchPart>, bool, String)> {
     // together must have (`target_groups`), for each part.
     if let Some((0, j, grp)) = find_group_phrase(&rest) {
         if j == rest.len() {
+            let single = items.iter().all(|i| matches!(i.0, Value::Const(1)));
+            let has = match grp {
+                // "Choose target permanent an opponent controls. Search that player's library
+                // for a card with the same name" (Mimeofacture): one card has the name of what
+                // the text named before it, not a name in common with itself (CR 201.2a).
+                TargetGroup::SameName if single => {
+                    use super::filters_relational::{referent, resolve_referent};
+                    resolve_referent(Filter::SameNameAs(Box::new(referent())), b)?
+                }
+                grp => Filter::Together(grp),
+            };
             for item in items.iter_mut() {
-                item.4 = Filter::and(vec![item.4.clone(), Filter::Together(grp.clone())]);
+                item.4 = Filter::and(vec![item.4.clone(), has.clone()]);
             }
             rest = String::new();
         }
@@ -1372,6 +1383,7 @@ pub(crate) fn each_searchers_dests(x: &str, b: &mut Builder) -> Option<Vec<Searc
         reveal: false,
         dests: vec![],
         shuffle: SearchShuffle::No,
+        for_each: false,
     };
     let rest = put_dests(x, &mut spec, &sr, b)?;
     (rest.trim().is_empty() && !spec.dests.is_empty()).then_some(spec.dests)
@@ -1512,6 +1524,7 @@ fn search_clause_inner(l: &str, b: &mut Builder) -> Option<Effect> {
         reveal: false,
         dests: vec![],
         shuffle: SearchShuffle::No,
+        for_each: false,
     };
     // "Search your library and graveyard for five cards and exile the rest." (Doomsday):
     // the found cards stay where they are; every other card in the searched zones is

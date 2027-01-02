@@ -21,6 +21,8 @@ fn pregame(n: usize) -> TestGame {
     let script = Arc::new(Mutex::new(Script {
         queues: vec![VecDeque::new(); n],
         asked: vec![],
+        only: vec![],
+        marks: Default::default(),
     }));
     let agents: Vec<Box<dyn Agent>> = (0..n)
         .map(|i| {

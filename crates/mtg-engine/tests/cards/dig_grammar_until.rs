@@ -48,6 +48,10 @@ impl Agent for PickByName {
         }
         self.inner.decide(g, p, d)
     }
+
+    fn only_choice(&mut self, g: &Game, p: PlayerId, d: &Decision) {
+        self.inner.only_choice(g, p, d);
+    }
 }
 
 fn pick_by_name(t: &mut TestGame, p: PlayerId, names: &[&'static str]) {
@@ -494,8 +498,7 @@ fn invasion_of_alara_casts_one_of_the_two_cards_and_keeps_the_other() {
     // Cast Grizzly Bears for free: Llanowar Elves goes to hand, the lands to the bottom.
     let mut t = TestGame::new(2);
     setup(&mut t);
-    // The first choice is the battle's protector (the default).
-    pick_by_name(&mut t, P0, &["", "Grizzly Bears", "Llanowar Elves"]);
+    pick_by_name(&mut t, P0, &["Grizzly Bears", "Llanowar Elves"]);
     t.enter(P0, "Invasion of Alara // Awaken the Maelstrom");
     t.settle();
     t.resolve();
@@ -509,7 +512,7 @@ fn invasion_of_alara_casts_one_of_the_two_cards_and_keeps_the_other() {
     // Nothing cast: one of them to hand, the other stays in exile.
     let mut t = TestGame::new(2);
     setup(&mut t);
-    pick_by_name(&mut t, P0, &["", "", "Llanowar Elves"]);
+    pick_by_name(&mut t, P0, &["", "Llanowar Elves"]);
     t.enter(P0, "Invasion of Alara // Awaken the Maelstrom");
     t.settle();
     t.resolve();

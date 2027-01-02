@@ -643,7 +643,8 @@ fn finishing_move_sticker_is_chosen_on_resolution_and_may_go_on_the_creature() {
     t.answer_yes(P0, true);
     t.answer_choose(P0, &[ent(mine)]);
     t.resolve_all();
-    let asked: Vec<_> = t.asked()[from..]
+    let asked: Vec<_> = t
+        .offered_since(from)
         .iter()
         .filter(|(_, d)| !matches!(d, Decision::Priority { .. }))
         .cloned()

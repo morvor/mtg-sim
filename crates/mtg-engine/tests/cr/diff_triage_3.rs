@@ -441,7 +441,7 @@ fn a_question_about_several_players_says_who_does_what() {
     let snort = t.hand(P0, "Snort");
     t.cast(P0, snort).go();
     t.resolve();
-    let own = "You may discard your hand. Draw five cards.";
+    let own = "You may discard your hand, then draw five cards.";
     assert_eq!(questions_and_choices(&t, P0), [own]);
     assert_eq!(
         questions_and_choices(&t, P1),

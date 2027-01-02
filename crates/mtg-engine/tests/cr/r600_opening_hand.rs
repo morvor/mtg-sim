@@ -1,8 +1,12 @@
 //! CR 603.7g: delayed triggered abilities created by a static ability that lets a player
 //! take an action (revealing a card from an opening hand, CR 103.6).
 
+use crate::r100_common::{copies, fillers, pregame};
+use crate::r608_each_player_common::watch;
+use mtg_engine::game::GameConfig;
 use mtg_engine::object::*;
 use mtg_engine::opening_hand::opening_hand_actions;
+use mtg_engine::reveal::is_revealed;
 use mtg_engine::testing::*;
 use mtg_engine::turn::Step;
 use mtg_engine::*;
@@ -62,4 +66,41 @@ fn a_card_may_begin_the_game_on_the_battlefield() {
     t.answer_yes(P0, false);
     opening_hand_actions(&mut t.g);
     assert!(t.in_hand(P0, "Leyline of Sanctity"));
+}
+
+/// The cards of `P1`'s hand that are revealed.
+fn revealed_by_p1(g: &Game) -> usize {
+    let hand = g.zone_objects(Zone::Hand(P1));
+    hand.into_iter().filter(|c| is_revealed(g, *c)).count()
+}
+
+#[test]
+fn a_card_revealed_from_an_opening_hand_stays_revealed_until_the_first_turn() {
+    cr!("103.6b", "103.6");
+    // "You may reveal this card from your opening hand." and "If ~ is in your opening hand
+    // and you're not the starting player, you may reveal it.": P1 reveals one card after
+    // P0, who starts, and before P2, who sees it at each of their decisions.
+    for name in ["Chancellor of the Forge", "Impatient Iguana"] {
+        let mut t = pregame(
+            GameConfig {
+                starting_player: Some(P0),
+                skip_mulligans: true,
+                ..Default::default()
+            },
+            vec![
+                fillers(40),
+                copies(name, 40),
+                copies("Leyline of Sanctity", 40),
+            ],
+        );
+        t.answer_yes(P1, true);
+        for _ in 1..7 {
+            t.answer_yes(P1, false);
+        }
+        let asks = |d: &Decision| matches!(d, Decision::YesNo { .. });
+        let seen = watch(&mut t, P2, asks, |g, _| revealed_by_p1(g));
+        t.g.start();
+        assert_eq!(*seen.lock().unwrap(), [1; 7], "{name}");
+        assert_eq!((t.g.turn.number, revealed_by_p1(&t.g)), (1, 0), "{name}");
+    }
 }

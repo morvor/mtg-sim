@@ -161,7 +161,7 @@ fn its_tap_abilities(l: &str, text: &str, ctx: &CompileContext) -> Option<Vec<Ab
     let f = match subj {
         "~" => Filter::Source,
         "enchanted creature" | "enchanted permanent" | "equipped creature" => {
-            whole_object_phrase(subj)?.0
+            Filter::AttachedToSource
         }
         _ => return None,
     };

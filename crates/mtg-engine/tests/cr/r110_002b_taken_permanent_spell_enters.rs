@@ -41,9 +41,10 @@ fn take(t: &mut TestGame, spell: &str, with: &str) -> ObjectId {
     id
 }
 
-/// Who was asked anything but for priority since `from` decisions were asked.
+/// Who chose anything but what to do with priority since `from` decisions were asked (also what
+/// they weren't asked, as there was one possible answer).
 fn asked_since(t: &TestGame, from: usize) -> Vec<PlayerId> {
-    let since = &t.asked()[from..];
+    let since = t.offered_since(from);
     let choice = |(_, d): &&(PlayerId, Decision)| !matches!(d, Decision::Priority { .. });
     since.iter().filter(choice).map(|(p, _)| *p).collect()
 }

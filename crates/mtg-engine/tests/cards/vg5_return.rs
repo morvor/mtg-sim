@@ -84,7 +84,7 @@ pub fn same(got: &[Entity], want: &[Entity], what: &str) {
 /// Every target choice asked of P0 so far: the candidates, and the least and most to
 /// choose.
 pub fn asked_targets(t: &TestGame) -> Vec<(Vec<Entity>, u32, u32)> {
-    t.asked()
+    t.offered()
         .into_iter()
         .filter_map(|(q, d)| match d {
             Decision::ChooseTargets {

@@ -1,8 +1,7 @@
 //! Combat history and combat-scoped qualities (cards3-combat-statics):
 //!
-//! * "each creature it blocked this combat" (Cathedral Membrane): the attacking creatures
-//!   the source blocked, judged as it last existed if it has left the battlefield
-//!   (CR 509.1, 608.2h).
+//! * "each creature it blocked this combat" (Cathedral Membrane): the creatures the source
+//!   blocked as the permanent it is or last was, still attacking or not (CR 509.1, 608.2h).
 //! * "unless defending player controls three or more creatures that share a creature type"
 //!   (Graxiplon).
 //! * "[creatures] that's attacking a planeswalker you control" in an attack tax (Onakke
@@ -13,9 +12,10 @@ use crate::ability::*;
 use crate::eval::Ctx;
 use crate::game::Game;
 use crate::keywords::KeywordKind;
+use crate::object::Zone;
 use crate::types::*;
 
-/// `Filter::Custom`: an attacking creature the source blocked this combat.
+/// `Filter::Custom`: a creature the source blocked this combat.
 pub const SOURCE_BLOCKED_THIS_COMBAT: &str = "combat4:creature ~ blocked this combat";
 /// `Condition::Custom` prefix, followed by the number: the defending player controls that
 /// many creatures that share a creature type.
@@ -47,22 +47,23 @@ pub const CONTROLLED_BY_ITS_DEFENDER: &str =
 /// While an attack tax is determined: what the creature would attack.
 pub const ATTACK_TARGET: Var = vars::USER + 13373;
 
-/// The object `id` and the objects it was before (CR 400.7) and has become since.
-fn incarnations(g: &Game, id: ObjectId) -> Vec<ObjectId> {
-    let mut v = vec![id];
+/// The permanent `id` is, or was before it left the battlefield: not one its card was
+/// earlier still, which is another object (CR 400.7).
+fn as_a_permanent(g: &Game, id: ObjectId) -> ObjectId {
     let mut cur = id;
-    while let Some(p) = g.obj(cur).prev {
-        if v.contains(&p) {
-            break;
+    while g.obj(cur).zone != Zone::Battlefield {
+        match g.obj(cur).prev {
+            Some(p) => cur = p,
+            None => return id,
         }
-        v.push(p);
-        cur = p;
     }
-    let now = g.current(id);
-    if !v.contains(&now) {
-        v.push(now);
-    }
-    v
+    cur
+}
+
+/// The player the creature [`EACH_ATTACKER`] is attacking.
+pub fn its_defender(g: &Game, ctx: &Ctx) -> Option<PlayerId> {
+    let attacker = ctx.vars.get(&EACH_ATTACKER)?.first()?.object()?;
+    g.combat.as_ref()?.attack_target(attacker)?.player()
 }
 
 pub struct CombatHistory4;
@@ -164,17 +165,12 @@ impl KeywordRules for CombatHistory4 {
     fn custom_filter(&self, g: &Game, name: &str, id: ObjectId, ctx: &Ctx) -> Option<bool> {
         match name {
             SOURCE_BLOCKED_THIS_COMBAT => {
-                let Some(c) = g.combat.as_ref() else {
-                    return Some(false);
+                let blocked = |src| {
+                    let by = [as_a_permanent(g, src)];
+                    let (rel, when) = (BlockRel::BlockedBy, BlockWhen::ThisCombat);
+                    super::block_history::block_relation(g, id, rel, &by, when)
                 };
-                let Some(src) = ctx.source else {
-                    return Some(false);
-                };
-                let ids = incarnations(g, src);
-                Some(ids.iter().any(|b| {
-                    (g.is_live(*b) && c.blockers_of(id).contains(b))
-                        || g.left_combat_pair(*b, *b, id)
-                }))
+                Some(ctx.source.is_some_and(blocked))
             }
             NOT_DECLARED => {
                 let now = ctx
@@ -188,18 +184,7 @@ impl KeywordRules for CombatHistory4 {
                 Some(!now && !before)
             }
             CONTROLLED_BY_ITS_DEFENDER => {
-                let attacker = ctx
-                    .vars
-                    .get(&EACH_ATTACKER)
-                    .and_then(|v| v.first())
-                    .and_then(|e| e.object());
-                let defender = attacker.and_then(|a| {
-                    g.combat
-                        .as_ref()
-                        .and_then(|c| c.attack_target(a))
-                        .and_then(|t| t.player())
-                });
-                Some(defender.is_some_and(|p| g.obj(id).controller == p))
+                Some(its_defender(g, ctx).is_some_and(|p| g.obj(id).controller == p))
             }
             ATTACKING_A_PLANESWALKER => Some(
                 ctx.vars

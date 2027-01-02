@@ -175,7 +175,8 @@ fn samut_divides_on_activation_and_a_lone_legal_target_gets_its_share() {
     crate::r_p003_common::divide(&mut t, P0, &[1, 1]);
     t.answer_targets(P0, &[obj(a), obj(b)]);
     crate::r_s06_common::activate_containing(&mut t, P0, samut, "divided").unwrap();
-    let divided: Vec<u32> = t.asked()[from..]
+    let divided: Vec<u32> = t
+        .offered_since(from)
         .iter()
         .filter_map(|(_, d)| match d {
             Decision::Divide { min_each, .. } => Some(*min_each),

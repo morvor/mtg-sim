@@ -7,7 +7,7 @@
 //!   control dealing combat damage to a player" (Felix Five-Boots), "a legendary permanent
 //!   or an artifact entering or leaving the battlefield" (Gandalf the White), "a player
 //!   drawing a card" (Krang), "you casting or copying an instant or sorcery spell"
-//!   (Veyran): the event phrase is read as the trigger condition it describes, and an
+//!   (Veyran), "you gaining life" (Dr. Beverly Crusher): the event phrase is read as the trigger condition it describes, and an
 //!   ability triggers an additional time only for such an event (CR 603.2d, 603.6a);
 //! - sources described by alternatives: "a triggered ability of a Shaman or another Wizard
 //!   you control" (Harmonic Prodigy), "of a colorless spell you control or another
@@ -64,6 +64,14 @@ fn event_condition(ev: &str) -> Option<TriggerCond> {
             }
             return parse(format!("{np}{v}"));
         }
+    }
+    // "you gaining life" (Dr. Beverly Crusher): each life-gaining event (CR 119.9).
+    if let Some(who) = ev.strip_suffix(" gaining life") {
+        return match who {
+            "you" => parse("you gain life".into()),
+            "a player" | "an opponent" => parse(format!("{who} gains life")),
+            _ => None,
+        };
     }
     if let Some(spell) = ev.strip_prefix("you casting or copying ") {
         return parse(format!("you cast or copy {spell}"));

@@ -97,6 +97,43 @@ fn kaya_copies_a_creature_card_exiled_from_the_battlefield_or_graveyard() {
 }
 
 #[test]
+fn kaya_copies_the_card_in_exile_not_what_it_had_been_copying() {
+    cr!("400.7", "707.2", "704.5f");
+    ruling!(
+        "Kaya, Spirits' Justice",
+        "It doesn't matter if that card was a copy of something else when it was on the battlefield."
+    );
+    for counters in [0, 1] {
+        let mut t = TestGame::new(2);
+        let giant = t.battlefield(P1, "Hill Giant");
+        t.advance_to(P0, Step::PrecombatMain);
+        t.answer_yes(P0, true);
+        t.answer_choose(P0, &[giant.into()]);
+        let clone = t.enter(P0, "Clone");
+        assert_eq!(t.obj_now(clone).chars.name, "Hill Giant");
+        let alarm = t.hand(P0, "Raise the Alarm");
+        mana(&mut t, P0);
+        t.cast_with(P0, alarm, &[]).unwrap();
+        t.resolve_all();
+        let token = soldier_tokens(&t)[0];
+        t.g.add_counters(token.into(), "+1/+1", counters, None);
+        t.battlefield(P0, "Kaya, Spirits' Justice");
+        t.answer_targets(P0, &[token.into()]);
+        t.answer_yes(P0, true);
+        let card = t.g.exile_object(clone, None).unwrap();
+        t.answer_choose(P0, &[card.into()]);
+        t.resolve_all();
+        // A 0/0 Clone with flying, whatever creature the token had been.
+        assert_eq!(t.g.is_live(token), counters > 0);
+        let token = t.g.obj(token);
+        assert_eq!(token.chars.name, "Clone");
+        assert_eq!(token.chars.power, Some(counters as i32));
+        let flying = mtg_engine::keywords::KeywordKind::Flying;
+        assert!(token.chars.has_keyword(flying));
+    }
+}
+
+#[test]
 fn kaya_ignores_cards_exiled_from_an_opponents_graveyard() {
     cr!("603.2c");
     let mut t = TestGame::new(2);

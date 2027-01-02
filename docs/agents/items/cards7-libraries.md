@@ -1,6 +1,6 @@
-# cards7-libraries: Cards of other players' libraries and hands, casting them, and one-off card moves: 19 texts / 19 cards (19 unlocked alone)
+# cards7-libraries: Cards of other players' libraries and hands, casting them, and one-off card moves: 18 texts / 18 cards (18 unlocked alone)
 
-SCOPE: the 19 unsupported ability texts of `cards7-libraries.texts.tsv`, on 19 paper cards that the data refresh of Dec 24 brought.
+SCOPE: the 18 unsupported ability texts of `cards7-libraries.texts.tsv`, on 18 paper cards that the data refresh of Dec 24 brought.
 
 READ FIRST: `docs/agents/card-support-plan-7.md` (method, order, decisions), the notes in the texts file, and the rulings of each card (`python3 scripts/rulings_batches.py card "Name"`, `python3 scripts/release_notes.py show DIR "Name"`).
 
@@ -17,13 +17,12 @@ FAMILIES (what fails, by the probes of Dec 24):
   - Jhoira, Weatherlight Corsair: each sentence compiles alone; "... and lose life ..." makes the last one fail, "and you lose life" makes the whole text compile
   - Alexander, Ship's Fool: "a random opponent" fails, "an opponent chosen at random" compiles
   - Dack Fayden, Helping Hand: all up to "goaded for the rest of the game" compiles; then a different opponent for each permanent, each gaining control of theirs
-- `own-cards` (9):
+- `own-cards` (8):
   - Q, Stacking the Deck: a quoted ability granted to a card in exile, with "only if ~ is exiled"
   - The Holodeck: "from outside the game" (CR 100.4, 400.11) joined to the graveyard permission, which compiles
   - Case of the Lost Witness: fails as two sentences of one paragraph; compiles as two paragraphs, or with a comma before "and you may"
   - Niv-Mizzet, Ghost Counsel: "you may pay that much life"; a fixed amount compiles
   - Shai-Hulud: "For each player who controlled a permanent destroyed this way, search your library"
-  - Perforator Crocodile: conjures onto the battlefield attached to each creature (`kw/conjure.rs`); see card-support-plan-7.md, Decisions needed
   - Unification: the owner of up to one target creature draws and shuffles it into their library
   - Daniels, Temporal Agent: cost: put ~ from your graveyard on the bottom of your library
   - Starfleet Communicator: a count of Equipment-carrying creatures ("other creatures you control with a Communicator attached to them") as the granted trigger's X, used twice

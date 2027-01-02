@@ -627,6 +627,10 @@ fn divide_by_recipient(t: &mut TestGame, p: PlayerId, amounts: Vec<(Entity, i64)
                 _ => self.inner.decide(g, p, d),
             }
         }
+
+        fn only_choice(&mut self, g: &mtg_engine::game::Game, p: PlayerId, d: &Decision) {
+            self.inner.only_choice(g, p, d);
+        }
     }
     let mut agents = t.g.agents.0.lock().unwrap();
     let inner = std::mem::replace(

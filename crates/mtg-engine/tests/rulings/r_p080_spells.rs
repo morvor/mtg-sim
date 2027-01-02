@@ -346,8 +346,9 @@ fn fire_at_will_divides_its_damage_as_it_is_cast() {
             .cast(P1, c)
             .targets(&ids.iter().map(|i| obj(*i)).collect::<Vec<_>>())
             .go();
-        // The division was asked while casting, with each target getting at least 1.
-        assert!(t.asked()[from..]
+        // The damage was divided while casting, with each target getting at least 1.
+        assert!(t
+            .offered_since(from)
             .iter()
             .any(|(_, d)| matches!(d, Decision::Divide { min_each: 1, .. })));
         assert_eq!(t.zone(spell), Zone::Stack);

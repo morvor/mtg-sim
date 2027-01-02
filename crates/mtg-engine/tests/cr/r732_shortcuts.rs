@@ -243,6 +243,103 @@ fn no_player_is_forced_to_end_a_loop() {
     assert!(t.g.actions_taken < 500, "recognized quickly");
 }
 
+/// Tries to play `land`, a permanent, `tries` times before each pass.
+struct Stubborn {
+    land: ObjectId,
+    tries: u32,
+    tried: u32,
+}
+
+impl Agent for Stubborn {
+    fn decide(&mut self, _game: &Game, _p: PlayerId, d: &Decision) -> Answer {
+        match d {
+            Decision::Priority { .. } if self.tried < self.tries => {
+                self.tried += 1;
+                Answer::Action(Action::PlayLand { card: self.land })
+            }
+            Decision::Priority { .. } => {
+                self.tried = 0;
+                Answer::Action(Action::Pass)
+            }
+            _ => Answer::Default,
+        }
+    }
+}
+
+/// An illegal action is reversed, and the player may take another one or pass (734.1, 734.2): it
+/// ends no loop of mandatory actions, however many are tried. (With one at every priority the
+/// engine never found the loop: review of the property tests' third item.)
+#[test]
+fn illegal_actions_dont_end_a_loop_of_mandatory_actions() {
+    cr!("104.4b", "733.4", "734.1", "734.2");
+    interp!("mandatory-loop-detection");
+    // (A player who tries too many in a row passes.)
+    for tries in [1, 2, 1000] {
+        let mut t = TestGame::new(2);
+        loop_game(
+            &mut t,
+            "Whenever a creature dies, return that card to the battlefield under its owner's control.",
+        );
+        for p in [P0, P1] {
+            let land = t.battlefield(p, "Forest");
+            let agent = Stubborn {
+                land,
+                tries,
+                tried: 0,
+            };
+            t.g.set_agent(p, Box::new(agent));
+        }
+        t.g.run_until(4000, |g| g.is_over());
+        assert_eq!(t.g.result, Some(GameResult::Draw), "{tries} at a time");
+        assert!(
+            t.g.actions_taken < 200,
+            "recognized quickly: {tries} at a time"
+        );
+    }
+}
+
+/// A player who could act may try an illegal action in the middle of the loop, or end the
+/// stretch of mandatory actions with a legal one: then it's a loop once it goes on without them.
+#[test]
+fn a_loop_is_found_after_an_illegal_action_and_after_a_legal_one() {
+    cr!("104.4b", "733.4", "733.5", "734.1");
+    interp!("mandatory-loop-detection");
+    let run = |fifth: fn(ObjectId, ObjectId) -> Action| {
+        let mut t = TestGame::new(2);
+        loop_game(
+            &mut t,
+            "Whenever a creature dies, return that card to the battlefield under its owner's control.",
+        );
+        t.lands(P1, "Mountain", 1);
+        let bolt = t.hand(P1, "Lightning Bolt");
+        let theirs = t.battlefield(P0, "Forest");
+        for _ in 0..4 {
+            t.answer(P1, DecisionKind::Priority, Answer::Action(Action::Pass));
+        }
+        let action = Answer::Action(fifth(bolt, theirs));
+        t.answer(P1, DecisionKind::Priority, action);
+        t.answer_targets(P1, &[Entity::Player(P0)]);
+        t.g.run_until(4000, |g| g.is_over());
+        assert_eq!(t.g.result, Some(GameResult::Draw));
+        (t.life(P0), t.g.actions_taken)
+    };
+    let (life, without) = run(|_, _| Action::Pass);
+    assert_eq!(life, 20);
+    // The illegal attempt is one decision more.
+    let (life, illegal) = run(|_, theirs| Action::PlayLand { card: theirs });
+    assert_eq!((life, illegal), (20, without + 1));
+    // The spell starts it over.
+    let (life, legal) = run(|bolt, _| Action::Cast {
+        card: bolt,
+        method: CastMethod::Normal,
+    });
+    assert_eq!(life, 17);
+    assert!(
+        legal > without + 5 && legal < 100,
+        "{legal} against {without}"
+    );
+}
+
 #[test]
 fn a_loop_with_a_declined_unless_payment_continues_as_though_mandatory() {
     cr!("733.6");
@@ -259,11 +356,9 @@ fn a_loop_with_a_declined_unless_payment_continues_as_though_mandatory() {
     assert!(t.g.actions_taken < 500, "recognized quickly");
 }
 
-#[test]
-fn a_fragmented_loop_is_broken_by_the_first_player_in_turn_order_involved_in_it() {
-    cr!("733.3", "733.5");
-    interp!("mandatory-loop-detection");
-    let mut t = TestGame::new(3);
+/// P1's and P2's independent actions, a loop: P1 taps P2's Grizzly Bears, P2 untaps them.
+/// The Bears.
+fn tap_and_untap(t: &mut TestGame) -> ObjectId {
     let tapper = custom_card("Tapping Rod", "Artifact", None, "{0}: Tap target creature.");
     let untapper = custom_card(
         "Untapping Rod",
@@ -274,7 +369,7 @@ fn a_fragmented_loop_is_broken_by_the_first_player_in_turn_order_involved_in_it(
     let tap_rod = t.custom(P1, tapper, Zone::Battlefield);
     let untap_rod = t.custom(P2, untapper, Zone::Battlefield);
     let bears = t.battlefield(P2, "Grizzly Bears");
-    let (u1, u2) = (ability_uid(&t, tap_rod), ability_uid(&t, untap_rod));
+    let (u1, u2) = (ability_uid(t, tap_rod), ability_uid(t, untap_rod));
     t.g.set_agent(
         P1,
         Box::new(Looper {
@@ -293,6 +388,111 @@ fn a_fragmented_loop_is_broken_by_the_first_player_in_turn_order_involved_in_it(
             tap: false,
         }),
     );
+    bears
+}
+
+/// An active player who tries an illegal action at every priority, which is reversed (734.1), is
+/// no more involved in the loop than one who passes: P1 must make a different choice. (The engine
+/// took the attempts for actions, and P0 for the player who had to: review of the property tests'
+/// third item.)
+#[test]
+fn illegal_actions_dont_involve_a_player_in_a_fragmented_loop() {
+    cr!("733.3", "734.1");
+    interp!("mandatory-loop-detection");
+    for tries in [1, 1000] {
+        let mut t = TestGame::new(3);
+        tap_and_untap(&mut t);
+        let land = t.battlefield(P0, "Forest");
+        let agent = Stubborn {
+            land,
+            tries,
+            tried: 0,
+        };
+        t.g.set_agent(P0, Box::new(agent));
+        t.g.run_until(3000, |g| g.turn.step != Step::PrecombatMain || g.is_over());
+        assert_eq!(t.g.result, None, "{tries} at a time");
+        assert_eq!(t.g.turn.step, Step::BeginningOfCombat, "{tries} at a time");
+        assert!(t.g.actions_taken < 200, "{tries} at a time");
+    }
+}
+
+/// Taps and untaps the Bears with two rods in turn, `left` more times.
+struct Alone {
+    tap: (ObjectId, u64),
+    untap: (ObjectId, u64),
+    bears: ObjectId,
+    left: std::sync::Arc<std::sync::atomic::AtomicU32>,
+}
+
+impl Agent for Alone {
+    fn decide(&mut self, game: &Game, _p: PlayerId, d: &Decision) -> Answer {
+        use std::sync::atomic::Ordering::Relaxed;
+        match d {
+            Decision::Priority { actions } => {
+                let tapped = game.obj(self.bears).tapped;
+                let (source, ability) = if tapped { self.untap } else { self.tap };
+                let next = Action::Activate { source, ability };
+                let left = self.left.load(Relaxed);
+                if left == 0 || !game.stack.is_empty() || !actions.contains(&next) {
+                    return Answer::Action(Action::Pass);
+                }
+                self.left.store(left - 1, Relaxed);
+                Answer::Action(next)
+            }
+            Decision::ChooseTargets { .. } => Answer::Entities(vec![Entity::Object(self.bears)]),
+            _ => Answer::Default,
+        }
+    }
+}
+
+/// The actions of one player alone make no fragmented loop, whatever illegal ones another player
+/// tries meanwhile: P1 repeats theirs as often as they like. (The engine counted the attempts and
+/// made P1 stop at the third repetition.)
+#[test]
+fn illegal_actions_dont_fragment_another_players_loop() {
+    cr!("733.3", "734.1");
+    interp!("mandatory-loop-detection");
+    for tries in [0, 1, 1000] {
+        let mut t = TestGame::new(2);
+        let rod = |t: &mut TestGame, name, text| {
+            let rod = t.custom(
+                P1,
+                custom_card(name, "Artifact", None, text),
+                Zone::Battlefield,
+            );
+            (rod, ability_uid(t, rod))
+        };
+        let tap = rod(&mut t, "Tapping Rod", "{0}: Tap target creature.");
+        let untap = rod(&mut t, "Untapping Rod", "{0}: Untap target creature.");
+        let bears = t.battlefield(P1, "Grizzly Bears");
+        let left = std::sync::Arc::new(std::sync::atomic::AtomicU32::new(20));
+        let alone = Alone {
+            tap,
+            untap,
+            bears,
+            left: left.clone(),
+        };
+        t.g.set_agent(P1, Box::new(alone));
+        let land = t.battlefield(P0, "Forest");
+        let agent = Stubborn {
+            land,
+            tries,
+            tried: 0,
+        };
+        t.g.set_agent(P0, Box::new(agent));
+        t.g.run_until(3000, |g| g.turn.step != Step::PrecombatMain || g.is_over());
+        assert_eq!(t.g.result, None, "{tries} at a time");
+        let left = left.load(std::sync::atomic::Ordering::Relaxed);
+        assert_eq!(left, 0, "{tries} at a time");
+    }
+}
+
+#[test]
+fn a_fragmented_loop_is_broken_by_the_first_player_in_turn_order_involved_in_it() {
+    cr!("733.3", "733.5");
+    interp!("mandatory-loop-detection");
+    let mut t = TestGame::new(3);
+    let bears = tap_and_untap(&mut t);
     // The active player acted earlier this step (played a land), then only passes while
     // P1 and P2 loop. P0 could cast Lightning Bolt, but isn't forced to: P1, the first
     // player in turn order involved in the loop, must make a different choice.

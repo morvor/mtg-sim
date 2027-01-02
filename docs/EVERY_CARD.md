@@ -51,7 +51,8 @@ cargo run --release -p mtg-sim -- --every-card --from 6437 --count 1 --game 0 --
   casting it, pick optional costs, casting methods, numbers, scry and surveil splits,
   orders and card names at random, and answer a yes-or-no question asked over and over
   in a step one way, then the other, for longer and longer stretches (a loop can go on
-  by "yes" or by "no").
+  by "yes" or by "no"), and so a choice among options, one option after another (votes for
+  grace bring back one Magister of Worth after another).
 - **What's counted**, through the engine's events (`Game::observer`): spells cast and
   lands played, abilities activated (every activation, mana abilities included, is in the
   turn history), triggered abilities put on the stack, abilities that resolved, and

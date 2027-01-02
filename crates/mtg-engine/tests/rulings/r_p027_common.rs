@@ -16,7 +16,7 @@ pub fn obj(id: ObjectId) -> Entity {
 /// The candidates of every "choose objects" decision asked since `from` (an index into
 /// `t.asked()`), with the decision's minimum number of choices.
 pub fn choices_since(t: &TestGame, from: usize) -> Vec<(Vec<Entity>, u32)> {
-    t.asked()[from..]
+    t.offered_since(from)
         .iter()
         .filter_map(|(_, d)| match d {
             Decision::ChooseEntities {

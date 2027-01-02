@@ -154,13 +154,15 @@ pub fn compile(text: &str, ctx: &CompileContext) -> Compiled {
         }
         // A pronoun left without an antecedent, or an instruction to repeat a process
         // outside any process, means the text wasn't understood (so does a reflexive
-        // ability read as having an intervening "if" its text doesn't have).
+        // ability read as having an intervening "if" its text doesn't have, and "that much"
+        // read as the amount of an event in an ability that has none).
         let understood = |v: &Vec<Ability>| {
             !v.iter().any(|a| {
                 patterns::oracle_hardening_referents::has_no_referent(a)
                     || crate::repeat_process::has_stray_repeat(a)
                     || patterns::filters_relational::unresolved(a)
                     || patterns::reflexive_intervening_if::misread(a)
+                    || patterns::that_much_of_condition::misread(a)
             })
         };
         let parsed = parse_ability(&block, ctx).filter(understood).or_else(|| {
@@ -191,6 +193,8 @@ pub fn compile(text: &str, ctx: &CompileContext) -> Compiled {
     // Each "the power of a creature you control" a choice of its own, made as the
     // instruction that uses it is applied (CR 608.2d).
     crate::chosen_object_value::number_and_hoist(&mut out.abilities);
+    // "The exiled card" of an ability that exiled it itself: the one it exiled this time.
+    patterns::exiled_by_this_ability::apply(&mut out.abilities);
     // Characteristic-defining abilities implied by the type line/P/T.
     if let Some(cda) = statics::star_pt_cda(&norm, ctx) {
         // Replace an unsupported CDA line if the star P/T was handled.
@@ -249,7 +253,7 @@ fn normalize_impl(text: &str, ctx: &CompileContext, alt: bool) -> String {
             // "General Kudro" (General Kudro of Drannith): a title and a name.
             let titled = short
                 .split_once(' ')
-                .is_some_and(|(title, name)| is_title(title) && !name.contains(' '));
+                .is_some_and(|(title, name)| self_refs::is_title(title) && !name.contains(' '));
             if !short.contains(' ') || titled {
                 names.push(short.to_string());
             }
@@ -260,6 +264,8 @@ fn normalize_impl(text: &str, ctx: &CompileContext, alt: bool) -> String {
                 names.push(short.to_string());
             }
         }
+        // "Captain Kirk" (Captain James T. Kirk).
+        names.extend(self_refs::title_and_surname(ctx.card_name));
     }
     names.sort_by_key(|n| std::cmp::Reverse(n.len()));
     // In a quoted ability granted to other objects, "named [the card's name]" is that name,
@@ -351,14 +357,6 @@ pub fn normalize_neuter(text: &str, ctx: &CompileContext) -> String {
     self_refs::singular_self(&s)
 }
 
-/// A title before a legendary character's name ("General Kudro").
-fn is_title(w: &str) -> bool {
-    matches!(
-        w,
-        "General" | "Captain" | "Lord" | "Lady" | "King" | "Queen" | "Sir" | "Doctor"
-    )
-}
-
 /// The first word of a legendary card's name when it can stand for the card: not a
 /// subtype ("Ajani", "Sliver"), a title ("Captain", "General") or an article.
 fn short_first_name<'a>(ctx: &CompileContext<'a>, alt: bool) -> Option<&'a str> {
@@ -378,22 +376,10 @@ fn short_first_name<'a>(ctx: &CompileContext<'a>, alt: bool) -> Option<&'a str> 
             || (alt
                 && crate::types::subtype_kind(first) == Some(crate::types::SubtypeKind::Planeswalker)
                 && ctx.type_line.subtypes.iter().any(|s| s.as_str() == first)))
+        && !self_refs::is_title(first)
         && !matches!(
             first,
-            "The"
-                | "Captain"
-                | "General"
-                | "Lord"
-                | "Lady"
-                | "King"
-                | "Queen"
-                | "Space"
-                | "Lander"
-                | "Marit"
-                | "Mitotic"
-                | "Doctor"
-                | "Professor"
-                | "Sir"
+            "The" | "Space" | "Lander" | "Marit" | "Mitotic" | "Professor"
         );
     ok.then_some(first)
 }
@@ -540,6 +526,29 @@ pub fn parse_ability(block: &str, ctx: &CompileContext) -> Option<Vec<Ability>> 
     statics::parse_static(text, ctx).map(|v| v.into_iter().collect())
 }
 
+/// Whether `s` is written like a title: every word begins with a capital letter but
+/// articles, "and" and short prepositions ("Shaka, When the Walls Fell").
+pub(crate) fn is_title_cased(s: &str) -> bool {
+    s.split_whitespace().all(|w| {
+        w.starts_with(|c: char| c.is_uppercase())
+            || matches!(
+                w,
+                "of" | "the"
+                    | "a"
+                    | "an"
+                    | "and"
+                    | "to"
+                    | "in"
+                    | "on"
+                    | "for"
+                    | "with"
+                    | "from"
+                    | "at"
+                    | "by"
+            )
+    })
+}
+
 /// Strips a leading ability word ("Landfall — ", "Threshold — ").
 pub fn strip_ability_word(text: &str) -> &str {
     if let Some((head, rest)) = text.split_once(" — ") {
@@ -550,24 +559,7 @@ pub fn strip_ability_word(text: &str) -> &str {
         // New Recipe! — {1}{G}{U}, {T}: ...").
         // So can a title-cased one before any other ability ("The Will of the Hive Mind —
         // Other creatures you control ...", "Top of the Food Chain — ~'s power is ...").
-        let title_cased = head.split_whitespace().all(|w| {
-            w.starts_with(|c: char| c.is_uppercase())
-                || matches!(
-                    w,
-                    "of" | "the"
-                        | "a"
-                        | "an"
-                        | "and"
-                        | "to"
-                        | "in"
-                        | "on"
-                        | "for"
-                        | "with"
-                        | "from"
-                        | "at"
-                        | "by"
-                )
-        });
+        let title_cased = is_title_cased(head);
         // A flavor word may contain a comma when it's title-cased ("In You, All Things
         // Are Possible — Whenever ...", CR 207.2d).
         let long_flavor_word = (!head.contains(',') || title_cased)
@@ -707,7 +699,17 @@ fn parse_activated(cost_s: &str, eff_s: &str, full: &str, ctx: &CompileContext) 
                 {
                     None
                 }
-                None => effects::parse_body(eff_text, ctx),
+                // "Sacrifice another nontoken creature: Return that card to the
+                // battlefield ...": the card the cost sacrificed (CR 400.7j).
+                None => match patterns::value_results::cost_sacrificed_card(&cost, eff_text) {
+                    Some(name) => effects::parse_body_naming(
+                        eff_text,
+                        ctx,
+                        name,
+                        Sel::Var(crate::ability::vars::SACRIFICED),
+                    ),
+                    None => effects::parse_body(eff_text, ctx),
+                },
             }
         })
     })?;
@@ -820,6 +822,37 @@ fn activated_zone(cost: &str, effect: &str) -> FunctionZone {
     }
 }
 
+/// The library as a zone, and the actions that move cards to or from it: an ability whose cost
+/// or effect does is no mana ability (CR 605.1a).
+pub(crate) const MOVES_LIBRARY_CARDS: &[&str] = &[
+    "Library",
+    "Draw",
+    "Mill",
+    "Search",
+    "SearchCards",
+    "Surveil",
+    "Explore",
+    "ShuffleIntoLibrary",
+    "TopOfLibrary",
+    "BottomOfLibrary",
+    "PutFromHandOnLibrary",
+    // Effects that take cards from the top of a library (looking at, revealing,
+    // or exiling them) or put cards into one.
+    "Dig",
+    "DigStep",
+    "RevealUntil",
+    "ShuffleInto",
+    "PutOnLibrary",
+    "SearchPile",
+    // Keyword actions that move cards to or from a library (CR 701).
+    "Manifest",
+    "ManifestDread",
+    "Cloak",
+    "Connive",
+    "Discover",
+    "Learn",
+];
+
 /// Whether a cost or effect moves cards to or from a library (drawing, milling, searching,
 /// surveilling, putting cards into a library, ...). A triggered ability the effect creates
 /// ("When you do, mill two cards.") is a separate ability: Shaun & Rebecca, Agents' "{T}:
@@ -847,39 +880,11 @@ fn touches_library(cost: &Cost, effect: &Effect) -> bool {
     /// turn": `Draws`) don't count.
     fn names_library_move(v: &serde_json::Value) -> bool {
         use serde_json::Value as J;
-        const NAMES: &[&str] = &[
-            "Library",
-            "Draw",
-            "Mill",
-            "Search",
-            "SearchCards",
-            "Surveil",
-            "Explore",
-            "ShuffleIntoLibrary",
-            "TopOfLibrary",
-            "BottomOfLibrary",
-            "PutFromHandOnLibrary",
-            // Effects that take cards from the top of a library (looking at, revealing,
-            // or exiling them) or put cards into one.
-            "Dig",
-            "DigStep",
-            "RevealUntil",
-            "ShuffleInto",
-            "PutOnLibrary",
-            "SearchPile",
-            // Keyword actions that move cards to or from a library (CR 701).
-            "Manifest",
-            "ManifestDread",
-            "Cloak",
-            "Connive",
-            "Discover",
-            "Learn",
-        ];
         match v {
-            J::String(s) => NAMES.contains(&s.as_str()),
+            J::String(s) => MOVES_LIBRARY_CARDS.contains(&s.as_str()),
             J::Object(m) => m
                 .iter()
-                .any(|(k, v)| NAMES.contains(&k.as_str()) || names_library_move(v)),
+                .any(|(k, v)| MOVES_LIBRARY_CARDS.contains(&k.as_str()) || names_library_move(v)),
             J::Array(a) => a.iter().any(names_library_move),
             _ => false,
         }

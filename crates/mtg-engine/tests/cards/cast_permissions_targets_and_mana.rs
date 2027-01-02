@@ -302,6 +302,10 @@ impl decision::Agent for ChooseNamed {
         }
         self.other.decide(g, p, d)
     }
+
+    fn only_choice(&mut self, g: &game::Game, p: PlayerId, d: &decision::Decision) {
+        self.other.only_choice(g, p, d);
+    }
 }
 
 #[test]

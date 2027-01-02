@@ -7,10 +7,11 @@
 //! A spell or permanent "escaped" if that spell, or the spell that became that permanent
 //! as it resolved, was cast from a graveyard with an escape ability (CR 702.138b): the
 //! [`ESCAPE`] name is recorded in its cast information (`CastInfo::paid`), which the
-//! permanent keeps, and `Condition::CostPaid(ESCAPE)` asks whether it escaped. "[This
-//! permanent] escapes with [counters]" (CR 702.138c) and "escapes with [ability]"
-//! (CR 702.138d) are compiled from oracle text as abilities with that condition (see
-//! `oracle/patterns/k702_125_139.rs`).
+//! permanent keeps, and `Condition::CostPaid(ESCAPE)` asks whether it escaped. A copy of the
+//! spell isn't cast, so it didn't escape (register `a-copy-of-an-escaped-spell-didnt-escape`),
+//! and its record is dropped (`copy::not_cast`). "[This permanent] escapes with [counters]"
+//! (CR 702.138c) and "escapes with [ability]" (CR 702.138d) are compiled from oracle text as
+//! abilities with that condition (see `oracle/patterns/k702_125_139.rs`).
 
 use super::{KeywordRegistration, KeywordRules};
 use crate::ability::*;

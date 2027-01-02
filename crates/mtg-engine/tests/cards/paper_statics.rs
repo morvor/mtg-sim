@@ -79,6 +79,26 @@ fn guardian_beast_stops_other_players_gaining_control_but_not_sacrifices() {
 }
 
 #[test]
+fn guardian_beast_doesnt_keep_an_artifact_taken_until_end_of_turn() {
+    cr!("514.2", "613.1b");
+    interp!("control-gain-prohibition-before-controller");
+    // https://bsky.app/profile/wotcmatt.bsky.social/post/3lkj2omlpqs2w (Matt Tabak, Mar 16,
+    // 2025): the "original controller gets their artifact back".
+    supported("Hijack");
+    let mut t = TestGame::new(2);
+    t.battlefield(P0, "Guardian Beast");
+    let ring = t.battlefield(P1, "Sol Ring");
+    let hijack = t.hand(P0, "Hijack");
+    t.lands(P0, "Mountain", 3);
+    t.set_step(P0, Step::PrecombatMain);
+    t.cast(P0, hijack).target(ring).go();
+    t.resolve();
+    assert_eq!(controller(&t, ring), P0);
+    t.advance_to(P1, Step::Upkeep);
+    assert_eq!(controller(&t, ring), P1);
+}
+
+#[test]
 fn guardian_beast_does_nothing_while_tapped_and_leaves_auras_attached() {
     cr!("303.4c", "613.1b");
     interp!("control-gain-prohibition-before-controller");

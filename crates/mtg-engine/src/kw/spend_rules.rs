@@ -33,6 +33,11 @@ pub fn as_though(from: ManaType, to: &[ManaType]) -> String {
     format!("{AS_PREFIX}{from:?}:{}", letters(to))
 }
 
+/// Whether the custom name `n` is one of [`as_though`].
+pub(crate) fn is_as_though(n: &str) -> bool {
+    n.starts_with(AS_PREFIX)
+}
+
 /// `StaticEffect::Custom`: "You may spend [types] mana only as though it were colorless
 /// mana".
 pub fn only_colorless(types: &[ManaType]) -> String {

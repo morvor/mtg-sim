@@ -499,7 +499,7 @@ fn ignite_disorder_one_to_three_targets_divided_as_cast() {
     );
     supported("Ignite Disorder");
     supported("Azorius Guildmage");
-    // Three targets, 1 each; the division is asked during casting.
+    // Three targets, 1 each; the damage is divided during casting.
     let mut t = TestGame::new(2);
     let mages: Vec<ObjectId> = (0..3)
         .map(|_| t.battlefield(P1, "Azorius Guildmage"))
@@ -510,7 +510,7 @@ fn ignite_disorder_one_to_three_targets_divided_as_cast() {
     t.cast(P0, spell)
         .targets(&mages.iter().map(|m| Entity::Object(*m)).collect::<Vec<_>>())
         .go();
-    let asked = t.asked();
+    let asked = t.offered();
     let targets = asked
         .iter()
         .find_map(|(_, d)| match d {

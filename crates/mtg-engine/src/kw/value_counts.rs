@@ -55,16 +55,18 @@ impl KeywordRules for ValueCounts {
                     .filter(|p| g.are_opponents(ctx.controller, *p))
                     .count() as i64,
             ),
+            // Those who have left the game since too (The Beacon of Kahless ruling).
             OPPONENTS_ATTACKED_THIS_TURN => Some(
-                g.players_in_game()
-                    .into_iter()
+                g.players
+                    .iter()
+                    .map(|p| p.id)
                     .filter(|p| {
                         g.are_opponents(ctx.controller, *p)
                             && crate::combat::player_has_attacked(g, ctx.controller, *p)
                     })
                     .count() as i64,
             ),
-            PLAYERS_WHO_LOST => Some(g.players.iter().filter(|p| p.has_lost).count() as i64),
+            PLAYERS_WHO_LOST => Some(crate::game_end::players_who_lost(g) as i64),
             _ => None,
         }
     }

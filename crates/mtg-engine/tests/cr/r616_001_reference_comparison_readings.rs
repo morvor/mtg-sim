@@ -28,11 +28,11 @@ fn heart_against_land_equilibrium(first: usize) -> (TestGame, ObjectId, ObjectId
 }
 
 #[test]
-fn land_equilibrium_applied_after_heart_of_yavimaya_counts_the_lands_after_the_sacrifice() {
-    // Reference reading 12 ("a cost paid while a permanent enters comes first"): the same,
-    // for a permanent that enters alone.
-    cr!("616.1", "616.1f", "614.12");
-    interp!("replacing-instructions-run-as-the-effect-applies");
+fn land_equilibrium_applied_after_heart_of_yavimaya_counts_the_forest_still_to_be_sacrificed() {
+    // Reference reading 12: nothing has moved while the entry is worked out, whether or not
+    // anything else enters with the land.
+    cr!("616.1", "616.1f", "614.12a");
+    interp!("entries-worked-out-before-anything-moves");
     ruling!(
         "Land Equilibrium",
         "If a land that would enter has its own \"If [this land] would enter\" replacement effect, the player who will control that land chooses which replacement effect to apply. After applying one, if the other one would still be applicable, it's then applied."
@@ -41,22 +41,26 @@ fn land_equilibrium_applied_after_heart_of_yavimaya_counts_the_lands_after_the_s
         "Heart of Yavimaya",
         "You have to sacrifice a forest before this card is put onto the battlefield"
     );
-    // Heart's effect first: the Forest is sacrificed as it applies, and P1 then controls
-    // fewer lands than P0 (one Plains), so Land Equilibrium no longer applies.
-    let (t, heart, forest) = heart_against_land_equilibrium(1);
-    assert!(!t.g.is_live(forest));
-    assert!(t.on_battlefield(t.g.current(heart)));
-    assert_eq!(
-        t.g.permanents().filter(|o| o.controller == P1).count(),
-        2,
-        "Heart and the Plains: nothing sacrificed for Land Equilibrium"
-    );
-    // Land Equilibrium's first: P1 still controls two lands, so it applies; then Heart's
-    // effect (the Forest), then the sacrifice Land Equilibrium left for after the land
-    // entered.
-    let (t, _, forest) = heart_against_land_equilibrium(0);
-    assert!(!t.g.is_live(forest));
-    assert_eq!(t.g.permanents().filter(|o| o.controller == P1).count(), 1);
+    // P1 controls two lands, as P0 does, until the Forest is sacrificed. Whichever effect is
+    // applied first, Land Equilibrium applies: P1 sacrifices the Forest for Heart, and a land
+    // after Heart entered.
+    for first in [0, 1] {
+        let (t, _, forest) = heart_against_land_equilibrium(first);
+        let orders: Vec<_> = (t.asked().into_iter())
+            .filter_map(|(p, d)| match d {
+                Decision::ChooseReplacement { options } => Some((p, options)),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(orders.len(), 1, "{orders:?}");
+        assert!(orders[0].1[0].starts_with("Land Equilibrium"), "{orders:?}");
+        assert!(!t.g.is_live(forest));
+        assert_eq!(
+            t.g.permanents().filter(|o| o.controller == P1).count(),
+            1,
+            "order {first}: Heart and the Plains, one of them sacrificed"
+        );
+    }
 }
 
 #[test]

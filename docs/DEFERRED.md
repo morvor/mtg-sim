@@ -85,6 +85,13 @@ Decided 2026-10-01.
   digital-only mechanics; they stay unsupported with the mechanics
   (`docs/agents/round2/deferred.tsv`). Sigardian Evangel (conjure; legal in Historic,
   Timeless and Brawl) joined them in round 3 (`docs/agents/round3/deferred.tsv`).
+  The user, Dec 24, on supporting conjure, "perpetually" and boons on paper cards: "defer
+  this for now". So nothing more is built for Pearl Collector, Tenacious Pup, Sigardian
+  Evangel and Perforator Crocodile. Conjuring itself has worked since September
+  (`kw/conjure.rs`), and the paper cards that need no more than that stay as they are.
+  Wizards' release notes of Mystery Booster 2 and Commander Edition define all three well
+  enough to build the rest later; the one gap is Perforator Crocodile's Stab Wound for a
+  creature it can't enchant.
 - **Status:** `card-coverage` counts paper cards only. The plan for them is
   `docs/agents/items/cards-digital-alchemy.md` (600 unsupported texts on Nov 20; 939 in round 1, when 254 of them, on paper cards with an online-only oracle record, were wrongly counted as digital), which is not
   scheduled. Rulings that apply only to digital-only cards are DEFERRED in

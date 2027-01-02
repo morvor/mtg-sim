@@ -75,6 +75,9 @@ pub struct SpecialState {
     /// The names of the optional additional costs of that spell that won't be paid: offered
     /// and declined, or not payable (`cost_choices::Announcing::declined`).
     pub declined: Vec<smol_str::SmolStr>,
+    /// The spell the cards spliced onto which are decided, or taken to be as it's checked
+    /// whether one more could be paid for (`splice::offer_splices`).
+    pub splices_decided: Option<ObjectId>,
     /// The card considered for casting with none of those reductions assumed to apply.
     pub nothing_assumed: Option<ObjectId>,
     /// The player casting a spell "if able" during a resolution right now (Wild
@@ -88,6 +91,34 @@ pub struct SpecialState {
     /// the player of a mana ability performed again as an illegal action is reversed
     /// (`kept_mana_abilities::perform_again`).
     pub pool_only: Option<PlayerId>,
+    /// While the default X is looked for with many permanents that convoke or improvise could tap
+    /// (`default_x::greatest_paid`): those try only their usual choices, and a payment is given
+    /// up after few steps.
+    pub short_search: bool,
+    /// How many more symbols are tried for the payments planned, where one of many is to be chosen
+    /// (`mana_abilities::price::at_the_least`, `mana_abilities::payments::each_payment`).
+    pub steps_left: Option<crate::mana_abilities::StepsLeft>,
+    /// This is a copy of the game that something is tried out on, whose players make the default
+    /// choices (`mana_abilities::looking_ahead`, `mtg_api::legal::can_take`): no payment is looked
+    /// for beside one that can be made (`mana_abilities::payments::each_payment`).
+    pub tried_out: bool,
+    /// While payments beside a planned one are looked for: what they may cost
+    /// (`mana_abilities::payments::each_payment`).
+    pub payment_limits: crate::mana_abilities::payments::Limits,
+    /// The payment the player chose for the cost being paid, if they were asked
+    /// (`mana_abilities::payments::choose`): what it costs. When the parts of the cost are then
+    /// tried in another order, they aren't asked again.
+    pub payment_chosen: Option<Vec<crate::mana_abilities::payments::Part>>,
+    /// While a default choice is looked for that a spell with assist could be paid for with as much
+    /// help as another player could give, as no choice is without (`Announcing::spendable_with_help`).
+    pub counts_on_help: bool,
+    /// On a copy of the game that looks ahead in a payment: how many objects there were as that
+    /// began. Those that have come to be since aren't planned for (`mana_abilities::sources_inner`).
+    pub planned_among: Option<usize>,
+    /// While a keyword of a spell chooses by default how it pays for part of the spell's total cost
+    /// (convoke, improvise, delve): those that pay after it that it counts on
+    /// (`kw::PaidOtherwise`).
+    pub pay_after: Vec<crate::keywords::KeywordKind>,
     /// The activated abilities being activated right now, innermost last (CR 602.2):
     /// (player, source, ability uid).
     pub activating: Vec<(PlayerId, ObjectId, u64)>,
@@ -419,7 +450,11 @@ fn pay_inner(
 ) -> bool {
     let snapshot = g.clone();
     let mut cost = cost.clone();
-    crate::cost_rules::choose_payment_ways(g, p, src, &mut cost);
+    let with_life = crate::cost_rules::choose_payment_ways(g, p, src, &mut cost);
+    // A special action isn't part of the effect that allows it (CR 116.1, 116.2c), and so neither
+    // is its cost (`Ctx::cost_is_part_of_an_effect`).
+    let mut ctx = ctx.clone();
+    ctx.stack_obj = None;
     let spend = SpendContext {
         source: src,
         keep_source,
@@ -428,9 +463,11 @@ fn pay_inner(
         // {X}, X chosen immediately before it's paid (CR 107.3d; `ctx.cost_has_x` says so
         // once X is bound).
         has_x: ctx.cost_has_x || crate::defined_x_costs::contains_x(&cost),
+        life_announced: with_life.life,
+        life_permitted: with_life.mana > 0,
         ..Default::default()
     };
-    match g.pay_total_cost(p, &cost, src, &spend, ctx) {
+    match g.pay_total_cost(p, &cost, src, &spend, &ctx) {
         Ok(_) if !keep_source || src.is_none_or(|s| g.is_live(s)) => true,
         _ => {
             g.roll_back(snapshot);

@@ -663,19 +663,22 @@ fn rags_riches_each_opponent_chooses_then_you_take_them_all_untargeted() {
         .method(CastMethod::Keyword(KeywordKind::Aftermath))
         .go();
     // Nothing is chosen while it's on the stack.
-    assert!(t.asked()[from..]
+    assert!(t
+        .offered_since(from)
         .iter()
         .all(|(_, d)| !matches!(d, Decision::ChooseEntities { .. })));
     let before = t.asked().len();
     t.resolve();
     // P1 then P3 chose (P2 has no creature), all within the resolution, and P0 got both.
-    let choosers: Vec<PlayerId> = t.asked()[before..]
+    let choosers: Vec<PlayerId> = t
+        .offered_since(before)
         .iter()
         .filter(|(_, d)| matches!(d, Decision::ChooseEntities { .. }))
         .map(|(p, _)| *p)
         .collect();
     assert_eq!(choosers, vec![P1, P3]);
-    assert!(t.asked()[before..]
+    assert!(t
+        .offered_since(before)
         .iter()
         .all(|(_, d)| !matches!(d, Decision::Priority { .. })));
     assert_eq!((ctl(&t, hex), ctl(&t, bears)), (P0, P0));

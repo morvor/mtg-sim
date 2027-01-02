@@ -5,7 +5,7 @@
 //! `r702_066a_delve_on_small_boards.rs`).
 
 use crate::r601_audit_common::*;
-use mtg_engine::object::Zone;
+use mtg_engine::object::{CastMethod, Zone};
 use mtg_engine::testing::*;
 use mtg_engine::turn::Step;
 use mtg_engine::*;
@@ -35,13 +35,16 @@ fn another_creature_is_sacrificed_for_a_spell_teval_gives_delve() {
 fn another_creature_is_sacrificed_for_a_spell_chief_engineer_gives_convoke() {
     cr!("601.2g", "601.2h", "702.51a");
     interp!("automatic-mana-payment");
+    interp!("default-cost-helpers", "helpers-pay-before-a-treasure");
     ruling!(
         "Dazzling Theater // Prop Room",
         "If you sacrifice Dazzling Theater while casting a creature spell (to activate a mana ability, for example), the spell won't have convoke when you pay its costs unless it has convoke some other way."
     );
     supported("Chief Engineer");
     // Sharding Sphinx ({4}{U}{U}) with "Artifact spells you cast have convoke.": two Fugitive
-    // Wizards are tapped for {U}{U}, and Ashnod's Altar makes the {4}.
+    // Wizards are tapped for {U}{U}, the Engineer and one Bear for {2}, and Ashnod's Altar makes
+    // the rest with the other Bear: one creature sacrificed rather than two (register
+    // `default-cost-helpers`).
     let mut t = TestGame::new(2);
     t.battlefield(P0, "Ashnod's Altar");
     let wizards = [(); 2].map(|_| t.battlefield(P0, "Fugitive Wizard"));
@@ -52,7 +55,8 @@ fn another_creature_is_sacrificed_for_a_spell_chief_engineer_gives_convoke() {
     t.cast(P0, sphinx).go();
     assert!(wizards.iter().all(|w| is_tapped(&t, *w)));
     assert!(t.on_battlefield(engineer));
-    assert!(!bears.iter().any(|b| t.on_battlefield(*b)));
+    let left = bears.iter().filter(|b| t.on_battlefield(**b));
+    assert_eq!(left.map(|b| is_tapped(&t, *b)).collect::<Vec<_>>(), [true]);
     // The ruling's case: Dazzling Theater ("Creature spells you cast have convoke."), a tapped
     // creature with Opalescence. Horned Turtle ({2}{U}) can't be cast with the Theater
     // sacrificed for {C}{C} and the Wizard tapped for {U}, since the spell no longer has
@@ -175,4 +179,53 @@ fn a_permanent_the_spell_doesnt_need_is_sacrificed() {
     let spell = t.cast(P0, angler).go();
     assert!(!t.on_battlefield(teval));
     assert_eq!(mana_spent(&t, spell), 3);
+}
+
+/// The parts of the total cost are paid in any order (CR 601.2h): what gives the spell the
+/// keyword may be tapped for it, and then be what the spell's additional cost sacrifices.
+#[test]
+fn what_gives_the_keyword_is_tapped_and_then_sacrificed_for_the_spells_own_cost() {
+    cr!("601.2g", "601.2h", "702.51a", "702.66a", "702.126a");
+    ruling!(
+        "Inspiring Statuary",
+        "you may tap that permanent (if it's an artifact) for the spell's improvise ability before you sacrifice it to pay that cost."
+    );
+    // With lands for all but {1}: Costly Plunder ({1}{B}, "sacrifice an artifact or
+    // creature") and "Nonartifact spells you cast have improvise."; Demon of Catastrophes
+    // ({2}{B}{B}, "sacrifice a creature") and "Creature spells you cast have convoke.";
+    // Altar's Reap ({1}{B}, "sacrifice a creature") and "Spells you cast have delve."
+    let statuary = ("Inspiring Statuary", "Costly Plunder", 1);
+    let eirdu = ("Eirdu, Carrier of Dawn", "Demon of Catastrophes", 3);
+    let teval = ("Teval, Arbiter of Virtue", "Altar's Reap", 1);
+    for ((giver, card, lands), others, by_default) in [
+        (statuary, 0, true),
+        (statuary, 1, true),
+        (statuary, 1, false),
+        (eirdu, 0, true),
+        (eirdu, 1, true),
+        (eirdu, 1, false),
+        (teval, 0, true),
+    ] {
+        let mut t = TestGame::new(2);
+        t.lands(P0, "Swamp", lands);
+        t.graveyard(P0, "Hill Giant");
+        let giver = t.battlefield(P0, giver);
+        for _ in 0..others {
+            t.battlefield(P0, "Ornithopter");
+        }
+        t.set_step(P0, Step::PrecombatMain);
+        let spell = t.hand(P0, card);
+        assert!(can_cast(&mut t, P0, spell, CastMethod::Normal), "{card}");
+        if !by_default {
+            // Tapped for the {1}, and sacrificed.
+            t.answer_choose(P0, &[Entity::Object(giver)]);
+            t.answer_choose(P0, &[Entity::Object(giver)]);
+        }
+        let spell = t.cast(P0, spell).go();
+        assert_eq!(mana_spent(&t, spell), lands, "{card}");
+        assert!(by_default || !t.on_battlefield(giver), "{card}");
+        let left = usize::from(t.on_battlefield(giver));
+        let left = left + t.named_on_battlefield("Ornithopter").len();
+        assert_eq!(left, others, "{card}");
+    }
 }

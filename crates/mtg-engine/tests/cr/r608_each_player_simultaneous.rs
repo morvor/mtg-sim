@@ -133,6 +133,19 @@ fn choices_are_made_before_any_player_acts() {
                 }
                 self.inner.decide(g, p, d)
             }
+
+            fn only_choice(&mut self, g: &mtg_engine::game::Game, p: PlayerId, d: &Decision) {
+                if matches!(d, Decision::ChooseEntities { .. }) {
+                    self.seen.lock().unwrap().push((
+                        g.player(P0).graveyard.len(),
+                        g.known_apnap_choices(p)
+                            .iter()
+                            .map(|(q, c)| (*q, c.is_some()))
+                            .collect(),
+                    ));
+                }
+                self.inner.only_choice(g, p, d);
+            }
         }
         let mut agents = t.g.agents.0.lock().unwrap();
         let inner = std::mem::replace(

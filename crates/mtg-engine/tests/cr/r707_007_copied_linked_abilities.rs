@@ -5,6 +5,8 @@
 //! (`mtg_engine::properties::copies::check_dynamic`, docs/PROPERTIES.md): each of these
 //! worked on the original and not on a copy.
 
+use crate::r200_common::name_card;
+use crate::r300_common::{can_cast, can_play_land};
 use mtg_engine::decision::Answer;
 use mtg_engine::object::Zone;
 use mtg_engine::testing::*;
@@ -153,4 +155,259 @@ fn a_copy_of_an_ante_card_has_its_ante_text() {
     t.resolve_all();
     assert_eq!(t.zone(c), Zone::Ante);
     assert_eq!(t.hand_size(P0), 1);
+}
+
+/// Ixalan's Binding: "When this enchantment enters, exile target nonland permanent an opponent
+/// controls until this enchantment leaves the battlefield." and "Your opponents can't cast spells
+/// with the same name as the exiled card."
+#[test]
+fn a_copys_restriction_names_the_card_the_copy_exiled() {
+    cr!("707.7", "607.2a", "607.5");
+    let mut t = TestGame::new(2);
+    let bears = t.battlefield(P1, "Grizzly Bears");
+    let (another, elves) = (t.hand(P1, "Grizzly Bears"), t.hand(P1, "Llanowar Elves"));
+    t.lands(P1, "Forest", 2);
+    // The one copied exiled nothing.
+    let binding = t.battlefield(P0, "Ixalan's Binding");
+    t.answer_yes(P0, true);
+    t.answer_targets(P0, &[Entity::Object(bears)]);
+    let copy = copy_of(&mut t, "Copy Enchantment", binding);
+    t.resolve_all();
+    assert_eq!(t.zone(bears), Zone::Exile);
+    t.advance_to(P1, Step::PrecombatMain);
+    assert!(!can_cast(&mut t, P1, another));
+    assert!(can_cast(&mut t, P1, elves));
+    t.g.destroy(copy, None);
+    t.settle();
+    assert_eq!(t.zone(bears), Zone::Battlefield);
+    assert!(can_cast(&mut t, P1, another));
+}
+
+/// Semblance Anvil: "Imprint — When this artifact enters, you may exile a nonland card from your
+/// hand." and "Spells you cast that share a card type with the exiled card cost {2} less to cast."
+#[test]
+fn a_copys_cost_reduction_goes_by_the_card_the_copy_exiled() {
+    cr!("707.7", "607.2a", "601.2f");
+    let mut t = TestGame::new(2);
+    let anvil = t.battlefield(P0, "Semblance Anvil");
+    let bolt = t.hand(P0, "Lightning Bolt");
+    // An instant for {3}{U} and a sorcery for {2}{U}.
+    let (instant, sorcery) = (t.hand(P0, "Fact or Fiction"), t.hand(P0, "Divination"));
+    t.lands(P0, "Island", 2);
+    t.answer_choose(P0, &[Entity::Object(anvil)]);
+    t.answer_yes(P0, true);
+    t.answer_choose(P0, &[Entity::Object(bolt)]);
+    t.enter(P0, "Sculpting Steel");
+    t.resolve_all();
+    assert_eq!(t.zone(bolt), Zone::Exile);
+    assert!(can_cast(&mut t, P0, instant));
+    assert!(!can_cast(&mut t, P0, sorcery));
+}
+
+/// Monastery Siege: "As this enchantment enters, choose Khans or Dragons." and "• Dragons — Spells
+/// your opponents cast that target you or a permanent you control cost {2} more to cast."
+#[test]
+fn a_copy_of_a_siege_has_the_ability_chosen_for_it() {
+    cr!("707.7", "607.2d", "614.12a");
+    ruling!(
+        "Monastery Siege",
+        "its controller will make a new choice for that Siege"
+    );
+    for (choice, extra) in [("Khans", false), ("Dragons", true)] {
+        let mut t = TestGame::new(2);
+        let siege = t.battlefield(P0, "Monastery Siege");
+        t.answer_choose(P0, &[Entity::Object(siege)]);
+        let chosen = Answer::Index(usize::from(choice == "Dragons"));
+        t.answer(P0, DecisionKind::Option, chosen);
+        t.enter(P0, "Copy Enchantment");
+        let shock = t.hand(P1, "Shock");
+        t.lands(P1, "Mountain", 1);
+        let cast = t.cast_with(P1, shock, &[Entity::Player(P0)]);
+        assert_eq!(cast.is_err(), extra, "{choice}: {cast:?}");
+    }
+}
+
+/// What the static abilities of copies say of the player, creature type, permanent or names chosen
+/// as they entered. Nothing was chosen for the permanents copied. (Numbers, colors and a single
+/// name: `rulings/wizards_full_text_and_kept_abilities.rs`.)
+#[test]
+fn a_copys_rules_go_by_the_choice_made_for_it() {
+    cr!("707.7", "607.2d", "614.12a");
+    let copying = |players, cloner: &str, original: &str, kind, choice| {
+        let mut t = TestGame::new(players);
+        let original = t.battlefield(P1, original);
+        t.answer_choose(P0, &[Entity::Object(original)]);
+        t.answer(P0, kind, choice);
+        t.enter(P0, cloner);
+        t.settle();
+        t
+    };
+
+    // Cursed Rack: "The chosen player's maximum hand size is four."
+    let p2 = Answer::Entities(vec![Entity::Player(P2)]);
+    let mut t = copying(
+        3,
+        "Sculpting Steel",
+        "Cursed Rack",
+        DecisionKind::Entities,
+        p2,
+    );
+    t.g.recompute();
+    let most = [P0, P1, P2].map(|p| t.g.player(p).max_hand_size);
+    assert_eq!(most, [Some(7), Some(7), Some(4)]);
+
+    // Urza's Incubator: "Creature spells of the chosen type cost {2} less to cast."
+    let types = &mtg_engine::types::subtype_lists().creature;
+    let elf = Answer::Index(types.iter().position(|s| s == "Elf").unwrap());
+    let option = DecisionKind::Option;
+    let mut t = copying(2, "Sculpting Steel", "Urza's Incubator", option, elf);
+    let (visionary, bears) = (t.hand(P0, "Elvish Visionary"), t.hand(P0, "Grizzly Bears"));
+    t.lands(P0, "Forest", 1);
+    assert!(can_cast(&mut t, P0, visionary));
+    assert!(!can_cast(&mut t, P0, bears));
+
+    // Scheming Fence: "As this creature enters, you may choose a nonland permanent." and
+    // "Activated abilities of the chosen permanent can't be activated."
+    let mut t = TestGame::new(2);
+    let fence = t.battlefield(P1, "Scheming Fence");
+    let [chosen, other] = [(); 2].map(|_| t.battlefield(P1, "Shivan Dragon"));
+    t.lands(P1, "Mountain", 2);
+    t.answer_choose(P0, &[Entity::Object(fence)]);
+    t.answer_choose(P0, &[Entity::Object(chosen)]);
+    t.enter(P0, "Clone");
+    t.settle();
+    assert!(t.activate(P1, chosen, 0, &[]).is_err());
+    assert!(t.activate(P1, other, 0, &[]).is_ok());
+
+    // Null Chamber: "As this enchantment enters, you and an opponent each choose a card name other
+    // than a basic land card name." and "Spells with the chosen names can't be cast and lands with
+    // the chosen names can't be played."
+    let mut t = TestGame::new(2);
+    let chamber = t.battlefield(P1, "Null Chamber");
+    t.answer_choose(P0, &[Entity::Object(chamber)]);
+    name_card(&mut t, P0, "Shock");
+    name_card(&mut t, P1, "Mutavault");
+    t.enter(P0, "Copy Enchantment");
+    t.settle();
+    t.lands(P0, "Mountain", 1);
+    let [shock, bolt] = ["Shock", "Lightning Bolt"].map(|name| t.hand(P0, name));
+    assert!(!can_cast(&mut t, P0, shock) && can_cast(&mut t, P0, bolt));
+    let [vault, island] = ["Mutavault", "Island"].map(|name| t.hand(P0, name));
+    assert!(!can_play_land(&mut t, P0, vault) && can_play_land(&mut t, P0, island));
+}
+
+/// A Vesuvan Doppelganger that entered as a copy of Meddling Mage ("As this creature enters, choose
+/// a nonland card name." and "Spells with the chosen name can't be cast.") becomes a copy of
+/// Meddling Mage once more: no name was chosen for the abilities it has now.
+#[test]
+fn the_name_chosen_for_one_copy_isnt_chosen_for_the_next() {
+    cr!("607.5a", "607.5", "707.7");
+    let mut t = TestGame::new(2);
+    let mage = t.battlefield(P1, "Meddling Mage");
+    let shock = t.hand(P0, "Shock");
+    t.lands(P0, "Mountain", 1);
+    name_card(&mut t, P0, "Shock");
+    let copy = copy_of(&mut t, "Vesuvan Doppelganger", mage);
+    assert_eq!(t.obj_now(copy).chars.name, "Meddling Mage");
+    assert!(!can_cast(&mut t, P0, shock));
+    // "At the beginning of your upkeep, you may have this creature become a copy of target
+    // creature, except it doesn't copy that creature's color and it has this ability."
+    t.advance_to(P1, Step::PrecombatMain);
+    t.answer_targets(P0, &[Entity::Object(mage)]);
+    t.answer_yes(P0, true);
+    t.advance_to(P0, Step::PrecombatMain);
+    assert_eq!(t.obj_now(copy).chars.name, "Meddling Mage");
+    assert!(can_cast(&mut t, P0, shock));
+}
+
+/// Likewise for "As Pramikon enters, choose left or right." and "Each player may attack only the
+/// nearest opponent in the chosen direction and planeswalkers controlled by that opponent."
+#[test]
+fn the_direction_chosen_for_one_copy_isnt_chosen_for_the_next() {
+    cr!("607.5a", "607.5", "707.7");
+    ruling!(
+        "Pramikon, Sky Rampart",
+        "If no choice was made for Pramikon"
+    );
+    let config = game::GameConfig {
+        attack_multiple_players: true,
+        ..Default::default()
+    };
+    let mut t = TestGame::with_config(3, config);
+    // (No direction was chosen for the one copied.)
+    let pramikon = t.battlefield(P1, "Pramikon, Sky Rampart");
+    let bears = t.battlefield(P0, "Grizzly Bears");
+    let attackable = |t: &mut TestGame| {
+        t.g.recompute();
+        let options = combat::attack_options(&t.g);
+        let of = options.into_iter().find(|(c, _)| *c == bears);
+        of.map(|(_, whom)| whom).unwrap_or_default()
+    };
+    let (left, right) = (Entity::Player(P1), Entity::Player(P2));
+    t.advance_to(P0, Step::BeginningOfCombat);
+    assert_eq!(attackable(&mut t), vec![left, right]);
+    let chosen = Answer::Index(1);
+    t.answer(P0, DecisionKind::Option, chosen);
+    copy_of(&mut t, "Vesuvan Doppelganger", pramikon);
+    assert_eq!(attackable(&mut t), vec![right]);
+    t.advance_to(P2, Step::PrecombatMain);
+    t.answer_targets(P0, &[Entity::Object(pramikon)]);
+    t.answer_yes(P0, true);
+    t.advance_to(P0, Step::BeginningOfCombat);
+    assert_eq!(attackable(&mut t), vec![left, right]);
+}
+
+/// `P0` casts Mirrorform at `what`: "Each nonland permanent you control becomes a copy of target
+/// non-Aura permanent."
+fn all_become_copies_of(t: &mut TestGame, what: ObjectId) {
+    fill_pool(t);
+    let mirrorform = t.hand(P0, "Mirrorform");
+    let cast = t.cast_with(P0, mirrorform, &[Entity::Object(what)]);
+    cast.expect("castable");
+    t.resolve_all();
+    t.g.players[0].mana_pool.empty();
+}
+
+/// Likewise for Seal of the Guildpact: "As this artifact enters, choose two colors." and "Each spell
+/// you cast costs {1} less to cast for each of the chosen colors it is."
+#[test]
+fn the_colors_chosen_for_one_copy_arent_chosen_for_the_next() {
+    cr!("607.5a", "607.5", "707.7");
+    ruling!(
+        "Mirrorform",
+        "the permanents aren't entering the battlefield when they become copies"
+    );
+    let mut t = TestGame::new(2);
+    let seal = t.battlefield(P1, "Seal of the Guildpact");
+    let white_and_blue = Answer::Index(0);
+    t.answer(P0, DecisionKind::Option, white_and_blue);
+    let copy = copy_of(&mut t, "Sculpting Steel", seal);
+    // Divination: {2}{U}.
+    let divination = t.hand(P0, "Divination");
+    t.lands(P0, "Island", 2);
+    assert!(can_cast(&mut t, P0, divination));
+    all_become_copies_of(&mut t, seal);
+    assert_eq!(t.obj_now(copy).chars.name, "Seal of the Guildpact");
+    assert!(!can_cast(&mut t, P0, divination));
+    t.lands(P0, "Island", 1);
+    assert!(can_cast(&mut t, P0, divination));
+}
+
+/// The land types chosen for Illusionary Terrain ("As this enchantment enters, choose two basic land
+/// types.") aren't names chosen for the Null Chamber it becomes: "Spells with the chosen names can't
+/// be cast and lands with the chosen names can't be played."
+#[test]
+fn land_types_chosen_before_arent_the_names_chosen_for_a_copy() {
+    cr!("607.5a", "607.5", "707.7");
+    let mut t = TestGame::new(2);
+    let chamber = t.battlefield(P1, "Null Chamber");
+    for first_listed in [Answer::Index(0), Answer::Index(0)] {
+        t.answer(P0, DecisionKind::Option, first_listed);
+    }
+    let terrain = t.enter(P0, "Illusionary Terrain");
+    assert_eq!(t.obj_now(terrain).choices.list, ["Plains", "Island"]);
+    all_become_copies_of(&mut t, chamber);
+    assert_eq!(t.obj_now(terrain).chars.name, "Null Chamber");
+    let island = t.hand(P0, "Island");
+    assert!(can_play_land(&mut t, P0, island));
 }

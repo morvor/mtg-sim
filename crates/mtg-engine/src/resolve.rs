@@ -44,6 +44,9 @@ impl Game {
         // it, for the abilities linked to it (CR 607.2a): by its link, however they're
         // exiled ("search your library for seven cards, exile them", a dig).
         let prev_link = std::mem::replace(&mut self.current_link, ctx.link);
+        // Tokens the payment of a cost creates aren't created by an effect (CR 614.16), unless
+        // the cost is part of one (`Ctx::cost_is_part_of_an_effect`).
+        let as_cost = std::mem::replace(&mut self.tokens_as_cost, ctx.paying_cost);
         // (What an instruction stores for later ones isn't an instruction of its own; "Put the
         // rest on the bottom of your library" comes between putting a card into your hand and
         // "If you didn't put a card into your hand this way".)
@@ -71,6 +74,7 @@ impl Game {
         }
         self.asking = asking;
         self.current_link = prev_link;
+        self.tokens_as_cost = as_cost;
     }
 
     /// Performs step `i` of the sequence `v` (`outer`: `shortcuts::mark_unless`). Whether
@@ -83,11 +87,13 @@ impl Game {
         outer: Option<i64>,
     ) -> bool {
         crate::shortcuts::mark_unless(ctx, v.get(i + 1), outer);
+        let cost_mark = crate::draw_rules::mark_offered_cost(ctx, v.get(i + 1));
         let asked =
             both_answers(&v[i], v.get(i + 1)).then_some((ctx.prev_happened, ctx.only_started));
         let asking = crate::prompts::follow(self, &v[i], v[i + 1..].iter(), ctx);
         self.exec(&v[i], ctx);
         self.asking = asking;
+        crate::draw_rules::restore_cost_mark(ctx, cost_mark);
         if let Some((done, only_started)) = asked {
             ctx.prev_happened = done;
             ctx.only_started = only_started;
@@ -110,30 +116,32 @@ impl Game {
         true
     }
 
-    /// Performs one effect (see [`Game::exec`]).
+    /// Performs one effect (see [`Game::exec`]): one made up of others here, any other by
+    /// [`Game::exec_instruction`].
     fn exec_effect(&mut self, e: &Effect, ctx: &mut Ctx) {
         match e {
             Effect::Noop | Effect::ResolvesDespiteIllegalTargets => {}
             Effect::Seq(v) => {
                 // "Create a [token] and a [token]" is one instruction that the compiler
                 // splits into one creation per kind: the tokens enter at the same time, as
-                // one batch of events (CR 603.2c, 608.2c). The compiler gives separate
-                // creation sentences ("Create A. Then create B.") the same shape, but no
-                // card prints creation sentences with nothing else between or around them,
-                // and a sequence with any other instruction keeps one batch per element;
-                // two "create"s in one sentence ("create A and create B") are kept apart
-                // (`oracle::effects::parse_clause`).
+                // one batch of events (CR 603.2c, 608.2c). Separate instructions, sentences
+                // ("Create A. Create B.") or two "create"s in one ("create A and create B"),
+                // are kept apart by the compiler (`trigger_timing::join_instructions`,
+                // `oracle::effects::parse_clause`).
                 // Being one event, it's also checked for triggers as a whole (`exec` runs
                 // it atomically, see `trigger_timing`). The same goes for "~ deals 3 damage
-                // to A and 3 damage to B" (`deals_damage_together`).
+                // to A and 3 damage to B" (`deals_damage_together`) and "put a +1/+1 counter
+                // and a flying counter on it" (`puts_counters_together`).
                 let together = crate::trigger_timing::happens_together(v);
                 if together {
                     self.end_event_batch();
                     self.batch_hold += 1;
                 }
-                // Several kinds of tokens are one creation (`for_each_events`), and one
-                // sentence's damage is dealt at once (`deal_together`).
+                // Several kinds of tokens are one creation, counters on several objects are
+                // put at once (`for_each_events`), and one sentence's damage is dealt at once
+                // (`deal_together`).
                 let done = crate::for_each_events::create_kinds_together(self, v, ctx)
+                    || crate::for_each_events::put_counters_together(self, v, ctx)
                     || self.deal_together(v, ctx);
                 // CR 733.6: whether declining a payment an instruction offers is declining
                 // the [B] of "[A] unless [B]" can depend on the instruction after it ("You
@@ -158,7 +166,9 @@ impl Game {
                 then,
                 otherwise,
             } => {
-                if self.if_holds(cond, then, ctx) {
+                if crate::merge::if_for_each(self, cond, then, otherwise, ctx) {
+                    // (About several cards that were one permanent: asked of each.)
+                } else if self.if_holds(cond, then, ctx) {
                     self.exec(then, ctx);
                 } else {
                     // "If it's a permanent card, you may put it onto the battlefield. If
@@ -171,11 +181,26 @@ impl Game {
                     self.exec(otherwise, ctx);
                 }
             }
-            // "You may cast the copies": with several cards, the player chooses for each
-            // whether to cast it (none, one, or all of them; Starfield Vocalist ruling).
+            // "[You may] cast any number of the copies without paying their mana costs" (Eye
+            // of the Storm): choosing whether to cast each of them is the choice.
             Effect::May { effect, .. }
-                if matches!(&**effect, Effect::CastCard { what: what @ Sel::Var(_), optional: false, .. }
-                    if self.resolve_objects(what, ctx).len() > 1) =>
+                if matches!(
+                    &**effect,
+                    Effect::CastCard { optional: true, .. }
+                        | Effect::PlayCard { optional: true, .. }
+                ) =>
+            {
+                self.exec(effect, ctx);
+                ctx.prev_chosen = ctx.prev_happened;
+            }
+            // "You may cast the copies", "you may cast up to one target instant card and/or up
+            // to one target sorcery card": the player chooses for each whether to cast it
+            // (none, one, or all of them; Starfield Vocalist ruling), but not for one that has
+            // left or can't be cast (CR 608.2d), nor for a copy that wasn't made (Garth One-Eye).
+            Effect::May { effect, .. }
+                if matches!(&**effect, Effect::CastCard { what, optional: false, .. }
+                    if matches!(what, Sel::Var(_))
+                        || crate::draw_rules::settled_objects(what, ctx)) =>
             {
                 if let Effect::CastCard {
                     who, what, free, ..
@@ -188,14 +213,26 @@ impl Game {
                         optional: true,
                     };
                     self.exec(&each, ctx);
-                    ctx.prev_happened = true;
-                    ctx.prev_chosen = true;
+                    ctx.prev_chosen = ctx.prev_happened;
+                }
+            }
+            // "You may cast the copy by paying {3} rather than paying its mana cost" (Blue Mage's
+            // Cane): whether it can be cast is judged on those terms.
+            Effect::May { who, effect }
+                if matches!(&**effect, Effect::WithPlayTerms { effect, .. }
+                    if matches!(**effect, Effect::CastCard { .. })) =>
+            {
+                if let Effect::WithPlayTerms { terms, effect } = &**effect {
+                    let (who, effect) = (who.clone(), effect.clone());
+                    let effect = Box::new(Effect::May { who, effect });
+                    let terms = terms.clone();
+                    self.exec(&Effect::WithPlayTerms { terms, effect }, ctx);
                 }
             }
             Effect::May { who, effect } => {
                 let p = self.eval_player(who, ctx).unwrap_or(ctx.controller);
                 // CR 121.2b, 121.3: a player can't choose to draw more cards than they may.
-                let yes = crate::draw_rules::can_choose(self, effect, ctx) && {
+                let yes = crate::draw_rules::can_offer(self, effect, ctx) && {
                     let prompt = crate::prompts::may(self, p, effect, ctx);
                     self.ask_yes_no(p, ctx.source, &prompt, true)
                 };
@@ -264,7 +301,19 @@ impl Game {
                     // a player may choose to draw even with too few cards in their library
                     // (CR 121.3), and "if you do" follows that choice, however many cards
                     // were drawn (Champion of Wits rulings).
-                    if matches!(**effect, Effect::Draw { .. }) {
+                    // So does it for "you may transform ~": the instruction is ignored if it
+                    // transformed since the ability was put onto the stack (CR 701.27g), but the
+                    // player has chosen to (Aang, Master of Elements, triggered twice; Matt Tabak of
+                    // Wizards, Nov 19, 2025).
+                    if matches!(
+                        **effect,
+                        Effect::Draw { .. }
+                            | Effect::Transform { .. }
+                            | Effect::KeywordAction {
+                                action: KeywordAction::Convert,
+                                ..
+                            }
+                    ) {
                         ctx.set_done(ctx.prev_happened && !ctx.only_started, true);
                     }
                     // "You may exile your hand. If you do, ...": exiling a whole set of
@@ -425,7 +474,9 @@ impl Game {
                 let n = self.eval_value(times, ctx).max(0);
                 // "For each opponent, you create a ... token": one creation (one instruction,
                 // one event; `for_each_events`).
-                if let Some(once) = crate::for_each_events::repeat_as_one(effect, n) {
+                if let Some(once) = crate::for_each_events::repeat_as_one(effect, n)
+                    .or_else(|| crate::for_each_events::each_action_once(times, effect, n))
+                {
                     self.exec(&once, ctx);
                 } else {
                     for _ in 0..n {
@@ -457,6 +508,35 @@ impl Game {
                     self.exec(eff, ctx);
                 }
             }
+            _ => self.exec_instruction(e, ctx),
+        }
+    }
+
+    /// Performs an instruction that isn't made up of others in one of the ways
+    /// [`Game::exec_effect`] performs itself. Apart from it because this function's stack frame
+    /// has room for the locals of every instruction (over 100 KB in a dev build), which
+    /// instructions nested in one another needn't each take.
+    #[inline(never)]
+    fn exec_instruction(&mut self, e: &Effect, ctx: &mut Ctx) {
+        match e {
+            // `exec_effect`'s.
+            Effect::Noop
+            | Effect::ResolvesDespiteIllegalTargets
+            | Effect::Seq(_)
+            | Effect::If { .. }
+            | Effect::May { .. }
+            | Effect::PayOptional { .. }
+            | Effect::ForEach { .. }
+            | Effect::ForEachPlayer { .. }
+            | Effect::InTurnOrder { .. }
+            | Effect::ChooseForEachPlayer { .. }
+            | Effect::AddToPlayerTally { .. }
+            | Effect::AsPlayer { .. }
+            | Effect::OneMove(_)
+            | Effect::Repeat { .. }
+            | Effect::RepeatProcess { .. }
+            | Effect::RepeatThisProcess
+            | Effect::ChooseOne { .. } => {}
             Effect::Store { var, sel } => {
                 // Cards chosen only to be revealed don't change zones: a card entering the
                 // battlefield at the same time as the permanent whose "as enters" effect
@@ -479,10 +559,7 @@ impl Game {
                 }
                 // "~" after its cost moved it (CR 400.7j).
                 if matches!(sel, Sel::This) {
-                    v = v
-                        .into_iter()
-                        .map(|e| self.found_after_move(e, ctx))
-                        .collect();
+                    v = self.found_after_moves(v, ctx);
                 }
                 ctx.vars.insert(*var, v);
             }
@@ -502,6 +579,7 @@ impl Game {
                         .or_default()
                         .number = Some(n);
                 }
+                crate::choices::own_choice(ctx, |then| then.number = Some(n));
             }
             Effect::PayAnyNumberOfTimes { cost } => crate::pay_times::run(self, cost, ctx),
             Effect::NoteManaSpent { amount } => crate::noted_mana::note(self, *amount, ctx),
@@ -521,10 +599,15 @@ impl Game {
                 // became.
                 let objs = self.resolve_objects(&what, ctx);
                 let objs = self.all_present(objs);
-                let res = self.destroy_all_by(
+                let barred: Vec<ObjectId> = match ctx.vars.remove(&vars::NOT_REGENERATED) {
+                    Some(some) => some.iter().filter_map(|e| e.object()).collect(),
+                    None if *no_regen => objs.clone(),
+                    None => vec![],
+                };
+                let res = self.destroy_all_barring(
                     objs.clone(),
                     crate::event_causes::Cause::of(ctx),
-                    *no_regen,
+                    &barred,
                 );
                 ctx.prev_affected = res.iter().map(|o| Entity::Object(*o)).collect();
                 // "The creatures you controlled that were destroyed this way": the
@@ -534,7 +617,8 @@ impl Game {
                     .filter_map(|o| self.obj(*o).prev)
                     .map(Entity::Object);
                 ctx.set_var(crate::kw::value_results::DESTROYED, lki.collect());
-                ctx.set_var(vars::IT, res.into_iter().map(Entity::Object).collect());
+                let found = crate::merge::found_moved(self, res, ctx);
+                ctx.set_var(vars::IT, found.into_iter().map(Entity::Object).collect());
             }
             Effect::Exile {
                 what,
@@ -546,11 +630,7 @@ impl Game {
                 let objs: Vec<ObjectId> = self
                     .resolve_objects(what, ctx)
                     .into_iter()
-                    .filter_map(|o| {
-                        let e = Entity::Object(o);
-                        let found = self.found_after_move(e, ctx);
-                        crate::zones::target_not_source_moved(ctx, what, e, found).object()
-                    })
+                    .flat_map(|o| self.found_to_move(what, o, ctx))
                     .collect();
                 let prev_link = self.current_link;
                 self.current_link = ctx.link;
@@ -586,7 +666,7 @@ impl Game {
                 let _ = link;
                 let res: Vec<ObjectId> = self.move_objects(moves).into_iter().flatten().collect();
                 // CR 713.8c, 731.3c: a melded or merged permanent became several cards.
-                let res = crate::merge::found_all(self, res);
+                let res = crate::merge::found_moved(self, res, ctx);
                 // "Look at the top two cards of target opponent's library and exile those
                 // cards face down": the player who looked at them may go on looking at them
                 // (CR 406.3).
@@ -661,7 +741,7 @@ impl Game {
                 let sac: Vec<(ObjectId, PlayerId)> = chosen.iter().map(|(p, o)| (*o, *p)).collect();
                 let mut sacrificed = Vec::new();
                 for (old, new) in self.sacrifice_simultaneously(&sac) {
-                    all.push(Entity::Object(new));
+                    all.push(new);
                     sacrificed.push(Entity::Object(old));
                 }
                 self.end_apnap_choices(round);
@@ -670,7 +750,8 @@ impl Game {
                 }
                 ctx.set_prev_value(all.len() as i64);
                 ctx.prev_happened = !all.is_empty();
-                ctx.set_var(vars::IT, all);
+                let found = crate::merge::found_moved(self, all, ctx);
+                ctx.set_var(vars::IT, found.into_iter().map(Entity::Object).collect());
                 // "The sacrificed creature" (its last known information).
                 if !sacrificed.is_empty() {
                     ctx.set_var(vars::SACRIFICED, sacrificed);
@@ -697,11 +778,12 @@ impl Game {
                 let mut res = Vec::new();
                 let mut sacrificed = Vec::new();
                 for (old, new) in self.sacrifice_simultaneously(&what) {
-                    res.push(Entity::Object(new));
+                    res.push(new);
                     sacrificed.push(Entity::Object(old));
                 }
                 ctx.prev_happened = !res.is_empty();
-                ctx.set_var(vars::IT, res);
+                let found = crate::merge::found_moved(self, res, ctx);
+                ctx.set_var(vars::IT, found.into_iter().map(Entity::Object).collect());
                 if !sacrificed.is_empty() {
                     ctx.set_var(vars::SACRIFICED, sacrificed);
                 }
@@ -711,11 +793,7 @@ impl Game {
                 let mut objs: Vec<ObjectId> = self
                     .resolve_objects(what, ctx)
                     .into_iter()
-                    .filter_map(|o| {
-                        let e = Entity::Object(o);
-                        let found = self.found_after_move(e, ctx);
-                        crate::zones::target_not_source_moved(ctx, what, e, found).object()
-                    })
+                    .flat_map(|o| self.found_to_move(what, o, ctx))
                     .collect();
                 // What's on the battlefield already can't be put onto it (CR 101.3): it stays
                 // the same object (only exile and the command zone make a new one of an object
@@ -747,7 +825,7 @@ impl Game {
                 res.extend(stayed);
                 crate::zones::note_source_moved(ctx, what, &res);
                 // CR 713.8c, 731.3c: a melded or merged permanent became several cards.
-                let mut res = crate::merge::found_all(self, res);
+                let mut res = crate::merge::found_moved(self, res, ctx);
                 if to.zone == ZoneKind::Battlefield && !crate::one_move::note_entering(self, &res) {
                     // A card put somewhere else instead (Containment Priest, CR 614.6)
                     // didn't enter: "it" refers only to what's on the battlefield.
@@ -783,8 +861,10 @@ impl Game {
                     }
                     _ => Some(ctx.controller),
                 };
+                // A permanent chosen as it's tapped must be one that can be (CR 701.26a).
+                let what = crate::impossible_options::turnable_choice(self, what, true, ctx);
                 // What has left the battlefield isn't tapped (CR 400.7).
-                let objs = self.resolve_objects(what, ctx);
+                let objs = self.resolve_objects(&what, ctx);
                 for o in self.all_present(objs) {
                     if self.tap_with(o, false, by, false) {
                         tapped.push(Entity::Object(o));
@@ -795,7 +875,9 @@ impl Game {
                 ctx.set_var(vars::TAPPED, tapped);
             }
             Effect::Untap { what } => {
-                let objs = self.resolve_objects(what, ctx);
+                // A permanent chosen as it's untapped must be one that can be (CR 701.26b).
+                let what = crate::impossible_options::turnable_choice(self, what, false, ctx);
+                let objs = self.resolve_objects(&what, ctx);
                 for o in self.all_present(objs) {
                     self.untap(o);
                 }
@@ -901,69 +983,21 @@ impl Game {
                     ctx.nums
                         .insert(crate::excess_damage::FIGHT_EXCESS_TO_SECOND, excess_to_b);
                     // "Whenever a creature you control fights" (each creature that fought).
-                    let mut fought = vec![a];
-                    if b != a {
-                        fought.push(b);
-                    }
-                    for c in fought {
-                        let player = Some(self.obj(c).controller);
-                        self.emit(crate::events::Event::Custom {
-                            name: crate::keyword_actions::FOUGHT.into(),
-                            player,
-                            obj: Some(c),
-                            amount: 0,
-                        });
-                    }
+                    let mut fought = vec![a, b];
+                    fought.dedup();
+                    self.emit_fought(&fought);
+                    crate::procedures::note_fought(ctx, fought);
                 }
             }
-            Effect::AddCounters { what, kind, n } => {
-                let k = self.eval_value(n, ctx).max(0) as u32;
-                let mut placed = 0;
-                let mut started = false;
-                let mut got = Vec::new();
-                // A choice offers only what can have the counters (Agitator Ant's ruling).
-                let chosen = crate::kw::counter_choice::chosen_for_counters(what, kind);
-                for t in self.resolve_sel(&chosen, ctx) {
-                    let t = self.found_after_move(t, ctx);
-                    // An object that has left its zone is a new object (CR 400.7): nothing
-                    // is put on it, so "if you do" sees no counters put (Thought Gorger).
-                    let Some(t) = self.present_entity(t) else {
-                        continue;
-                    };
-                    let how = crate::event_causes::CounterPut::of(ctx);
-                    // "If you do" holds even if a replacement effect leaves no counter to
-                    // put (half of one rounded down, Vorinclex; CR 118.12), but not for
-                    // what can't have them (Solemnity).
-                    started |= self.can_put_counters(t, kind, k, how.clone());
-                    let n = self.put_counters(t, kind, k, how);
-                    if n > 0 {
-                        got.push(t);
-                    }
-                    placed += n;
-                }
-                // "Put a coin counter on this artifact. When you do, ..." (CR 603.12):
-                // whether any counter was put.
-                ctx.set_done(placed > 0, started);
-                // "Put two quest counters on ~. When you do, ...": four put on it (Doubling
-                // Season) is putting two quest counters twice, so the reflexive ability
-                // triggers twice (Craig Boone, Novac Guard ruling; CR 603.12a).
-                ctx.reflexive_times = (got.len() == 1 && k > 0).then(|| placed / k);
-                // "Put a quest counter on this enchantment. When you do, if it has four or
-                // more quest counters on it, ..." (Earthbender Ascension): "it" is what got
-                // the counters. A choice among "them" ("Put a deathtouch counter on either
-                // of them. Then put a menace counter on either of them.") leaves "them" as
-                // it was.
-                let among_them = matches!(what, Sel::Choose { filter: Filter::In(s), .. }
-                    if matches!(**s, Sel::Var(v) if v == vars::IT));
-                if !got.is_empty() && !among_them {
-                    ctx.set_var(vars::IT, got);
-                }
+            Effect::AddCounters { .. } => {
+                crate::for_each_events::put_counters(self, std::slice::from_ref(e), ctx);
             }
             Effect::RemoveCounters { what, kind, n } => {
                 let k = self.eval_value(n, ctx).max(0) as u32;
                 let mut total = 0;
                 // Counters can't be removed from an object that has left its zone, nor
                 // from its last known information (CR 400.7).
+                let what = &*crate::counter_rules::removable_choice(self, what, kind.as_ref(), 1);
                 let targets = self.resolve_sel(what, ctx);
                 for t in self.all_present_entities(targets) {
                     match kind {
@@ -988,9 +1022,18 @@ impl Game {
                 ctx.prev_happened = total > 0;
             }
             Effect::ForEachCounterKind { from, then } => {
+                // "For each kind of counter on target permanent or player, give that permanent
+                // or player another counter of that kind": one instruction, one event for
+                // every kind, as proliferating is (interpretation
+                // `counters-of-several-kinds-put-at-once`).
+                self.end_event_batch();
+                self.batch_hold += 1;
                 for e in crate::counter_rules::for_each_counter_kind(self, from, then, ctx) {
                     self.exec(&e, ctx);
                 }
+                self.batch_hold -= 1;
+                // What replacement effects left for after the event (CR 615.5).
+                self.run_post_replacement_effects();
             }
             Effect::ChooseCounterKind { from, then } => {
                 if let Some(e) =
@@ -1030,16 +1073,21 @@ impl Game {
                         (Some(k), _) => vec![k.clone()],
                         // "Move all counters": each kind.
                         (None, None) => present,
-                        // "Move a counter": of a kind the player chooses.
+                        // "Move a counter": of a kind the player chooses, among those that can
+                        // be moved there (CR 122.5, 608.2d).
                         (None, Some(_)) => {
-                            let labels = present.iter().map(|k| k.to_string()).collect();
+                            let mut able = present;
+                            able.retain(|k| {
+                                crate::counter_rules::can_move_counter(self, from, to, k)
+                            });
+                            let labels = able.iter().map(|k| k.to_string()).collect();
                             let i = self.ask_option(
                                 ctx.controller,
                                 ctx.source,
                                 "Choose a kind of counter",
                                 labels,
                             );
-                            present.get(i).cloned().into_iter().collect()
+                            able.get(i).cloned().into_iter().collect()
                         }
                     };
                     for k in kinds {
@@ -1127,217 +1175,15 @@ impl Game {
                 }
                 ctx.set_prev_value(total as i64);
             }
-            Effect::Modify {
-                what,
-                mods,
-                duration,
-            } => {
-                // CR 611.2b: a "for as long as" duration that already ended means the
-                // effect does nothing (one that ended while the ability waited: see
-                // `exec`). One about the affected objects, "for as long as that creature
-                // has a bounty counter on it", is checked for them below.
-                let about_affected = matches!(duration, Duration::WhileCondition(_));
-                if !about_affected && self.effect_expired(duration, ctx.source, ctx.controller) {
-                    return;
-                }
-                // CR 702.26e: a phased-out permanent isn't among the objects it affects,
-                // even one it names specifically.
-                let objs: Vec<ObjectId> = self
-                    .resolve_objects(what, ctx)
-                    .into_iter()
-                    .filter_map(|o| self.found_after_move(Entity::Object(o), ctx).object())
-                    .filter(|o| self.is_live(*o) && !crate::kw::phasing::is_phased_out(self, *o))
-                    .collect();
-                ctx.set_var(
-                    vars::MODIFIED,
-                    objs.iter().map(|o| Entity::Object(*o)).collect(),
-                );
-                if objs.is_empty() {
-                    return;
-                }
-                if let Duration::WhileCondition(c) = duration {
-                    let mut c2 = ctx.clone();
-                    c2.set_var(
-                        vars::AFFECTED,
-                        objs.iter().map(|o| Entity::Object(*o)).collect(),
-                    );
-                    if !self.eval_cond(c, &c2) {
-                        return;
-                    }
-                }
-                // CR 608.2h: P/T values are determined once, as the effect is created. One
-                // that depends on each affected object ("becomes an artifact creature with
-                // power and toughness each equal to its mana value") is determined for each
-                // of them (`vars::AFFECTED`, as for static abilities).
-                let per_object = mods.iter().any(|m| {
-                    let computed = |v: &Value| !matches!(v, Value::Const(_));
-                    match m {
-                        Modification::ModifyPT(p, t) => computed(p) || computed(t),
-                        Modification::SetPT(p, t) => {
-                            p.as_ref().is_some_and(computed) || t.as_ref().is_some_and(computed)
-                        }
-                        _ => false,
-                    }
-                });
-                let ts = self.new_timestamp();
-                let parts: Vec<(Option<ObjectId>, Vec<Modification>)> = if per_object {
-                    let mut parts = Vec::with_capacity(objs.len());
-                    for o in &objs {
-                        let mut c = ctx.clone();
-                        c.set_var(vars::AFFECTED, vec![Entity::Object(*o)]);
-                        parts.push((Some(*o), self.fix_mods(mods, &c)));
-                    }
-                    parts
-                } else {
-                    let fixed = self.fix_mods(mods, ctx);
-                    // CR 612.5: an exchange of text boxes gives each object the other's
-                    // text.
-                    match crate::text_change::exchange_mods(self, &objs, &fixed) {
-                        Some(v) => v.into_iter().map(|(o, m)| (Some(o), m)).collect(),
-                        None => vec![(None, fixed)],
-                    }
-                };
-                let first = self.effects.len();
-                let duration = crate::duration_refs::bind_duration_objects(self, duration, ctx);
-                for (o, part) in parts {
-                    let id = self.new_effect_id();
-                    self.effects.push(ContinuousEffect {
-                        id,
-                        source: ctx.source,
-                        controller: ctx.controller,
-                        timestamp: ts,
-                        duration: duration.clone(),
-                        affected: Affected::Objects(match o {
-                            Some(o) => vec![o],
-                            None => objs.clone(),
-                        }),
-                        mods: part,
-                        layer1: None,
-                        created_turn: self.turn.number,
-                    });
-                }
-                self.dirty = true;
-                // CR 113.11: not for an object that can't have an ability it adds.
-                crate::kw::cant_have::drop_ungrantable_keywords(self, first);
-                // CR 205.3d: nor a subtype it can't have as the effect begins.
-                crate::subtype_gain::lock_ungainable_parts(self, first);
-            }
-            Effect::AddRestriction {
-                restriction,
-                duration,
-            } => {
-                let objects = self.lock_restriction_objects(restriction, ctx);
-                // "For as long as they control it": the players a condition about the
-                // affected objects names are those as the effect begins.
-                let duration = &match duration {
-                    Duration::WhileCondition(Condition::SelMatches(s, f)) if matches!(s, Sel::Var(v) if *v == vars::AFFECTED) => {
-                        Duration::WhileCondition(Condition::SelMatches(
-                            s.clone(),
-                            self.bind_target_players(f, ctx),
-                        ))
-                    }
-                    // "For as long as that creature has a duty counter on it, ..."
-                    // (Immortal Obligation): the object named as the effect begins.
-                    Duration::WhileCondition(Condition::SelMatches(
-                        s @ (Sel::Var(_) | Sel::Target(_) | Sel::TriggerObject),
-                        f,
-                    )) => Duration::WhileCondition(Condition::SelMatches(
-                        Sel::All(Filter::Objects(self.resolve_objects(s, ctx))),
-                        f.clone(),
-                    )),
-                    d => d.clone(),
-                };
-                // CR 611.2b: a "for as long as" duration that already ended (one about the
-                // objects it applies to, "for as long as it remains tapped", is checked
-                // for them; one that ended while the ability waited: see `exec`).
-                if self.rule_effect_expired(duration, ctx.source, ctx.controller, &objects) {
-                    return;
-                }
-                let id = self.new_effect_id();
-                let ts = self.new_timestamp();
-                self.rule_effects.push(RuleEffect {
-                    id,
-                    source: ctx.source,
-                    controller: ctx.controller,
-                    timestamp: ts,
-                    duration: duration.clone(),
-                    restriction: self.fix_restriction(restriction, ctx),
-                    objects,
-                });
-                self.dirty = true;
-            }
-            Effect::AddPlayerEffect {
-                who,
-                effect,
-                duration,
-            } => {
-                let players = self.eval_players(who, ctx);
-                let id = self.new_effect_id();
-                let ts = self.new_timestamp();
-                let mut effect = effect.clone();
-                // "protection from that player": the player as the effect begins.
-                if let PlayerModification::ProtectionFrom(f) | PlayerModification::HexproofFrom(f) =
-                    &mut effect
-                {
-                    *f = self.bind_target_players(f, ctx);
-                }
-                // CR 608.2h: amounts are determined as the effect begins.
-                crate::kw::spell_cost_grammar::lock_player_effect(self, &mut effect, ctx);
-                // "from that player's graveyard": that player, as the effect begins.
-                crate::permissions::lock_permission_players(self, &mut effect, ctx);
-                // "The next time target creature adapts this turn": that creature.
-                crate::game_rules::lock(self, &mut effect, ctx);
-                self.player_effects.push(PlayerEffect {
-                    id,
-                    players,
-                    controller: ctx.controller,
-                    timestamp: ts,
-                    duration: duration.clone(),
-                    source: ctx.source,
-                    effect,
-                });
-                self.dirty = true;
-            }
-            Effect::AddReplacement {
-                def,
-                duration,
-                uses,
-            } => {
-                let id = self.new_effect_id();
-                let ts = self.new_timestamp();
-                let objects = self.lock_replacement_objects(def, ctx);
-                // Once locked onto specific objects, references to the resolving
-                // ability's targets/variables can't be evaluated later (the instance is
-                // matched without them), so they're dropped from the stored filter.
-                let def = &match objects {
-                    Some(_) => unlock_replacement_def(def),
-                    None => def.clone(),
-                };
-                let remaining = match &def.action {
-                    ReplacementAction::PreventAmount(v)
-                    | ReplacementAction::PreventAndThen(Some(v), _)
-                    | ReplacementAction::RedirectNext(_, v) => {
-                        Some(self.eval_value(v, ctx).max(0) as u32)
-                    }
-                    _ => None,
-                };
-                // Chosen objects the effect refers to are locked in (CR 609.7b, 611.2c).
-                let def = &crate::prevention::lock_def(self, def, ctx);
-                // "instead look at the top X cards of your library" (Aladdin's Lamp): the
-                // value of X of the ability that created it (CR 107.3).
-                let def = &crate::prevention::lock_x(def, ctx);
-                self.replacements.push(ReplacementInstance {
-                    id,
-                    source: ctx.source,
-                    controller: ctx.controller,
-                    timestamp: ts,
-                    duration: duration.clone(),
-                    def: def.clone(),
-                    uses: *uses,
-                    objects,
-                    remaining,
-                });
-            }
+            // (Apart: what these build would take room on the stack for every instruction
+            // performed within another, in builds that aren't optimized.)
+            Effect::Modify { .. }
+            | Effect::AddRestriction { .. }
+            | Effect::AddPlayerEffect { .. }
+            | Effect::AddReplacement { .. }
+            | Effect::EnterCopyExtra { .. }
+            | Effect::PreventDamage { .. }
+            | Effect::PreventDividedDamage { .. } => self.create_effect(e, ctx),
             Effect::GainControl {
                 what,
                 who,
@@ -1351,23 +1197,38 @@ impl Game {
                 tapped,
                 attacking,
             } => {
-                let n = self.eval_value(count, ctx).max(0) as u32;
+                let n = crate::token_limit::amount_created(self, count, ctx);
                 let players = self.eval_players(controller, ctx);
                 let one_controller = players.len() == 1;
                 let creates = !players.is_empty();
                 let mut created = Vec::new();
-                let mut specified: Option<Characteristics> = None;
-                for p in players {
-                    let tc = TokenCreate {
-                        chars: crate::tokens::token_characteristics_in(self, spec, ctx),
-                        card: crate::tokens::predefined_card(spec),
-                        tapped: *tapped,
-                        attacking: None,
-                        copy_of: None,
-                        copy_exceptions: vec![],
-                    };
-                    specified.get_or_insert_with(|| tc.chars.clone());
-                    created.extend(self.create_tokens_maybe_attacking(p, tc, n, *attacking, ctx));
+                let specified = crate::tokens::token_characteristics_in(self, spec, ctx);
+                let tc = TokenCreate {
+                    chars: specified.clone(),
+                    card: crate::tokens::predefined_card(spec),
+                    tapped: *tapped,
+                    attacking: None,
+                    copy_of: None,
+                    copy_exceptions: vec![],
+                };
+                match players.as_slice() {
+                    [] => {}
+                    [p] => {
+                        created = self.create_tokens_maybe_attacking(*p, tc, n, *attacking, ctx);
+                    }
+                    // "Each player creates a 1/1 green Plant creature token" (Grismold, the
+                    // Dreadsower): at the same time (CR 101.4).
+                    several => {
+                        let options = self.token_attack_targets(*attacking, ctx);
+                        let together = (several.iter())
+                            .map(|p| {
+                                let mut tc = tc.clone();
+                                tc.attacking = options.first().copied();
+                                (*p, tc, n, ctx.source)
+                            })
+                            .collect();
+                        created = self.create_tokens_together_attacking(together, options);
+                    }
                 }
                 self.link_to_creator(ctx, &created);
                 ctx.set_prev_value(created.len() as i64);
@@ -1376,21 +1237,11 @@ impl Game {
                 // instead (Divine Visitation's Angels) aren't (Ajani, Nacatl Avenger
                 // ruling). Twice as many (Doubling Season) is creating them twice, so the
                 // reflexive ability triggers twice (CR 603.12a, the same ruling).
-                let as_specified = created
-                    .iter()
-                    .filter(|t| {
-                        specified.as_ref().is_some_and(|c| {
-                            let o = &self.obj(**t).copiable;
-                            o.name == c.name
-                                && o.card_types == c.card_types
-                                && o.subtypes == c.subtypes
-                        })
-                    })
-                    .count() as u32;
+                let (any, times) = crate::tokens::times_created(self, &created, &[&specified], n);
                 // "If you do" asks only whether the player created tokens at all, whatever a
                 // replacement effect made of them (CR 118.12; Turntimber Ranger).
-                ctx.set_done(as_specified > 0, n > 0 && creates);
-                ctx.reflexive_times = (one_controller && n > 0).then(|| as_specified / n);
+                ctx.set_done(any, n > 0 && creates);
+                ctx.reflexive_times = times.filter(|_| one_controller);
                 ctx.set_var(
                     vars::CREATED,
                     created.into_iter().map(Entity::Object).collect(),
@@ -1424,7 +1275,7 @@ impl Game {
                 controller,
                 to,
             } => {
-                let n = self.eval_value(count, ctx).max(0) as u32;
+                let n = crate::token_limit::amount_created(self, count, ctx);
                 // What they enter attached to: each of the objects "it" is (a melded
                 // permanent returned as two cards, Not Dead After All's ruling); `None` if
                 // it's undefined (CR 303.4i).
@@ -1434,11 +1285,13 @@ impl Game {
                     attach.push(None);
                 }
                 let players = self.eval_players(controller, ctx);
+                let specified = crate::tokens::token_characteristics_in(self, spec, ctx);
+                let asked_for = n.saturating_mul((players.len() * attach.len()) as u32);
                 let mut created = Vec::new();
                 for p in players {
                     for a in &attach {
                         let tc = TokenCreate {
-                            chars: crate::tokens::token_characteristics_in(self, spec, ctx),
+                            chars: specified.clone(),
                             card: crate::tokens::predefined_card(spec),
                             tapped: false,
                             attacking: None,
@@ -1450,8 +1303,11 @@ impl Game {
                 }
                 self.link_to_creator(ctx, &created);
                 ctx.set_prev_value(created.len() as i64);
-                // "Create a ... token. When you do, ...": whether one was created.
+                // "Create a ... token. When you do, ...": whether one was created, and how many
+                // times (as `Effect::CreateToken`).
                 ctx.prev_happened = !created.is_empty();
+                ctx.reflexive_times =
+                    crate::tokens::times_created(self, &created, &[&specified], asked_for).1;
                 // "Create a Monster Role token attached to target creature you control.
                 // When you do, that creature fights ..." (Curse of the Werefox): "it" /
                 // "that creature" is what the tokens were created attached to.
@@ -1472,11 +1328,12 @@ impl Game {
                 attacking,
                 mods,
             } => {
-                let n = self.eval_value(count, ctx).max(0) as u32;
+                let n = crate::token_limit::amount_created(self, count, ctx);
                 let sources = crate::copy_rules::token_copy_sources(self, of, ctx);
                 let players = self.eval_players(controller, ctx);
                 let fixed = self.fix_mods(&crate::granted_captures::confine_to_created(mods), ctx);
-                let mut created = Vec::new();
+                // What each attacks is chosen as it's created (CR 508.4).
+                let options = self.token_attack_targets(*attacking, ctx);
                 let mut together = Vec::new();
                 for p in players {
                     for s in &sources {
@@ -1484,23 +1341,20 @@ impl Game {
                             chars: self.obj(*s).copiable.clone(),
                             card: self.obj(*s).card.clone(),
                             tapped: *tapped,
-                            attacking: None,
+                            attacking: options.first().copied(),
                             copy_of: Some(*s),
                             copy_exceptions: fixed.clone(),
                         };
-                        if *attacking {
-                            // What each attacks is chosen as it's created.
-                            created.extend(self.create_tokens_maybe_attacking(p, tc, n, true, ctx));
-                        } else {
-                            together.push((p, tc, n, ctx.source));
-                        }
+                        together.push((p, tc, n, ctx.source));
                     }
                 }
                 // "For each creature target player controls, create a token that's a copy
-                // of that creature" (Clone Legion): the tokens all enter at the same time
-                // (CR 608.2f, 614.12), so none of them sees another enter.
+                // of that creature" (Clone Legion; Mirror-Style Master, tapped and attacking):
+                // the tokens all enter at the same time (CR 608.2f, 614.12), so none of them
+                // sees another enter.
+                let mut created = Vec::new();
                 if !together.is_empty() {
-                    created.extend(self.create_tokens_together(together).into_iter().flatten());
+                    created = self.create_tokens_together_attacking(together, options);
                 }
                 // "tokens created with ~" (CR 607.1d), as for other created tokens.
                 self.link_to_creator(ctx, &created);
@@ -1744,10 +1598,14 @@ impl Game {
                     .as_ref()
                     .map(|sel| self.resolve_sel(sel, ctx))
                     .unwrap_or_default();
-                let mut changed = false;
+                let (mut changed, mut selected) = (false, 0);
                 for o in self.resolve_objects(what, ctx) {
-                    changed |= crate::target_rules::reselect_at_random(self, o, &except);
+                    changed |=
+                        crate::target_rules::reselect_at_random(self, o, &except, &mut selected);
                 }
+                // Whoever performs the instruction selects them, all at once.
+                let act = crate::random_acts::TARGETS_AT_RANDOM;
+                crate::random_acts::acted(self, ctx.controller, act, ctx.source, selected);
                 ctx.prev_happened = changed;
             }
             Effect::BecomeCopy { what, of, duration } => {
@@ -1772,6 +1630,8 @@ impl Game {
                         done.push(Entity::Object(o));
                     }
                 }
+                // "You may transform it. If you do, attach it ..." (Soul Seizer).
+                ctx.prev_happened = !done.is_empty();
                 ctx.set_var(crate::transform_rules::TRANSFORMED_THIS_WAY, done);
             }
             Effect::Regenerate { what } => self.regenerate(what, None, ctx),
@@ -1780,19 +1640,11 @@ impl Game {
                 let objs = self.resolve_objects(what, ctx);
                 // "Attach ~ to a creature you control. If you do, ...": whether anything
                 // became attached.
-                let mut any = false;
                 let to = &crate::attach::recipient_for_all(self, to, &objs, ctx);
                 let named = self.resolve_sel(to, ctx);
-                if let Some(t) = crate::attach::choose_recipient(self, named, &objs, ctx) {
-                    // An object that has left the battlefield isn't attached, and nothing is
-                    // attached to one (CR 400.7, 701.3b).
-                    if self.present_entity(t).is_some() {
-                        let present = self.all_present(objs).into_iter();
-                        let attached = self.attach_together(present.map(|o| (o, t)).collect());
-                        any = !attached.is_empty();
-                    }
-                }
-                ctx.prev_happened = any;
+                let pairs = crate::attach::choose_recipients(self, named, &objs, ctx);
+                let pairs = crate::attach::present_pairs(self, &pairs);
+                ctx.prev_happened = !self.attach_together(pairs).is_empty();
             }
             Effect::AttachAsCreature { what, to } => {
                 let objs = self.resolve_objects(what, ctx);
@@ -1955,25 +1807,6 @@ impl Game {
                     e.copy_exceptions.extend(mods);
                 }
             }
-            Effect::EnterCopyExtra {
-                only_if,
-                mods,
-                effect,
-            } => {
-                let saved = ctx.clone();
-                if let Some(e) = ctx.entering.as_mut() {
-                    e.copy_extras.push(crate::copy_rules::CopyExtra {
-                        ctx: {
-                            let mut c = saved;
-                            c.entering = None;
-                            c
-                        },
-                        only_if: only_if.clone(),
-                        mods: mods.clone(),
-                        effect: (**effect).clone(),
-                    });
-                }
-            }
             Effect::CopySpellRetargeted {
                 what,
                 target,
@@ -1991,7 +1824,8 @@ impl Game {
                             self,
                             o,
                             ctx.controller,
-                            among.as_ref().map(|f| (f, &*ctx)),
+                            among.as_ref(),
+                            ctx,
                         ),
                     };
                     if !made.is_empty() {
@@ -2062,14 +1896,15 @@ impl Game {
                 let mut drawn = Vec::new();
                 // CR 121.2c: the active player draws first, then the others in turn order.
                 let players = crate::draw_rules::draw_order(self, self.eval_players(who, ctx));
-                let total = |g: &Game| g.history.cards_drawn.values().sum::<u32>();
-                let before = total(self);
+                let drew =
+                    |g: &Game, p: PlayerId| g.history.cards_drawn.get(&p).copied().unwrap_or(0);
                 let start = self.history.drawn.len();
                 // A player named twice ("you and that player each draw that many cards" when
                 // that player is you) is given one instruction to draw twice that many
                 // (interpretation `player-named-twice-draws-twice`).
                 let times = crate::draw_rules::times_named(self, who, ctx);
-                let mut expected = 0;
+                // Whether each of them drew at least as many cards as they were told to.
+                let mut event = k > 0 && !players.is_empty();
                 // A player who can't draw can't start to (CR 101.2, 121.3), nor can one with
                 // no cards to draw (CR 101.3), unless they chose to (`Effect::May`).
                 let mut started = false;
@@ -2078,21 +1913,21 @@ impl Game {
                         && crate::draw_rules::draws_left(self, p) != Some(0)
                         && !self.player(p).library.is_empty();
                     let t = crate::draw_rules::times_of(&times, p);
-                    expected += k * t;
+                    let before = drew(self, p);
                     drawn.extend(self.draw_cards(p, k * t));
+                    event &= drew(self, p).saturating_sub(before) >= k * t;
                 }
                 let all = self.history.drawn.get(start..).unwrap_or_default().to_vec();
                 ctx.set_var(
                     crate::draw_rules::DRAWN_THIS_WAY,
                     all.into_iter().map(Entity::Object).collect(),
                 );
-                // "Draw four cards. When you do, ...": done only if at least that many cards
-                // were drawn (a draw from an empty library or a draw replaced by something
-                // else isn't one, CR 614.6, 603.12), counting cards drawn by replacement
-                // effects ("draw two cards instead"). See The Royal Scions rulings. "If you
-                // do" asks whether the player started to draw (CR 118.12), or chose to
-                // ("you may draw": see `Effect::May`).
-                let event = k > 0 && total(self).saturating_sub(before) >= expected;
+                // "Draw four cards. When you do, ...": done only if the player drew at least
+                // that many cards (a draw from an empty library or a draw replaced by
+                // something else, another player's draw included, isn't one, CR 614.6,
+                // 603.12), counting cards drawn by replacement effects ("draw two cards
+                // instead"). See The Royal Scions rulings. "If you do" asks whether the player
+                // started to draw (CR 118.12), or chose to ("you may draw": see `Effect::May`).
                 ctx.set_done(event, started);
                 ctx.set_prev_value(drawn.len() as i64);
                 ctx.set_var(
@@ -2149,11 +1984,11 @@ impl Game {
                     .into_iter()
                     .flat_map(|(p, pick)| pick.into_iter().map(move |c| (p, c)))
                     .collect();
-                for n in self
-                    .discard_together(&cards, ctx.source)
-                    .into_iter()
-                    .flatten()
-                {
+                let done = self.discard_together(&cards, ctx.source);
+                if *random {
+                    crate::random_acts::discarded(self, &cards, &done, ctx.source);
+                }
+                for n in done.into_iter().flatten() {
                     discarded.push(Entity::Object(n));
                 }
                 self.end_apnap_choices(round);
@@ -2188,27 +2023,10 @@ impl Game {
             }
             Effect::Mill { who, n } => {
                 let k = self.eval_value(n, ctx).max(0) as u32;
-                let mut all = Vec::new();
-                // "Mill three cards. When you do, ...": only if each player milled that
-                // many (CR 701.17b; Wick's Patrol's ruling).
-                let mut each_did = k > 0;
-                // Those a replacement effect revealed and put into a hidden zone: "if two
-                // cards that share a color were milled this way" asks about them too, as
-                // they last existed, but nothing can move them (CR 701.17c; register
-                // `milled-card-revealed-into-a-hidden-zone-still-counts`).
-                let mut unfindable = Vec::new();
-                for p in self.eval_players(who, ctx) {
-                    let (milled, seen) = self.mill_seen(p, k);
-                    each_did &= (milled.len() + seen.len()) as u32 >= k;
-                    all.extend(milled);
-                    unfindable.extend(seen);
-                }
-                ctx.prev_happened = each_did;
-                // "From among them", "the milled cards" (`dig_steps.rs`).
-                crate::dig_steps::set_dug(ctx, all.iter().map(|o| Entity::Object(*o)).collect());
-                all.extend(unfindable);
-                ctx.set_prev_value(all.len() as i64);
-                ctx.set_var(vars::IT, all.into_iter().map(Entity::Object).collect());
+                let players = self.eval_players(who, ctx).into_iter();
+                let mills: Vec<(PlayerId, u32)> = players.map(|p| (p, k)).collect();
+                let milled = self.mill_together(&mills);
+                crate::mill_rules::note(ctx, k, milled);
             }
             Effect::GainLife { who, n } => {
                 let k = self.eval_value(n, ctx).max(0) as u32;
@@ -2216,31 +2034,32 @@ impl Game {
                 // that player is you) gains twice that much as one event (Angel of Destiny
                 // ruling; interpretation `player-named-twice-draws-twice`).
                 let times = crate::draw_rules::times_named(self, who, ctx);
-                for p in self.eval_players(who, ctx) {
-                    self.gain_life(p, k * crate::draw_rules::times_of(&times, p));
-                }
+                let gains: Vec<(PlayerId, i64)> = (self.eval_players(who, ctx).into_iter())
+                    .map(|p| {
+                        let n = k * crate::draw_rules::times_of(&times, p);
+                        (p, i64::from(n))
+                    })
+                    .collect();
+                self.change_life_together(&gains);
             }
             Effect::LoseLife { who, n } => {
                 let k = self.eval_value(n, ctx).max(0) as u32;
-                let mut total = 0;
-                for p in self.eval_players(who, ctx) {
-                    total += self.lose_life(p, k);
-                }
-                ctx.set_prev_value(total as i64);
+                let losses: Vec<(PlayerId, i64)> = (self.eval_players(who, ctx).into_iter())
+                    .map(|p| (p, -i64::from(k)))
+                    .collect();
+                let lost = self.change_life_together(&losses);
+                ctx.set_prev_value(lost.into_iter().map(i64::from).sum());
             }
             Effect::SetLife { who, n } => {
                 // CR 119.5: gaining or losing the difference.
                 let k = self.eval_value(n, ctx) as i32;
                 // CR 810.9d: on a team sharing a life total, only one member is affected.
                 let players = self.eval_players(who, ctx);
-                for p in crate::multiplayer::two_headed::life_setters(self, players) {
-                    let cur = self.player(p).life;
-                    if k > cur {
-                        self.gain_life(p, (k - cur) as u32);
-                    } else if k < cur {
-                        self.lose_life(p, (cur - k) as u32);
-                    }
-                }
+                let changes: Vec<(PlayerId, i64)> =
+                    (crate::multiplayer::two_headed::life_setters(self, players).into_iter())
+                        .map(|p| (p, i64::from(k) - i64::from(self.player(p).life)))
+                        .collect();
+                self.change_life_together(&changes);
             }
             Effect::ExchangeLifeTotals { a, b } => {
                 let a = self.eval_player(a, ctx);
@@ -2366,11 +2185,9 @@ impl Game {
                     searchers.push(ctx.controller);
                 }
                 // CR 118.12b: "If you do" after a search checks whether the player
-                // searched (one who can't search libraries doesn't), not whether they
+                // searched (one who can't search the library doesn't), not whether they
                 // found anything or took the additional actions.
-                let searched = searchers.iter().any(|p| {
-                    !self.player_restricted(*p, |r| matches!(r, Restriction::CantSearch(_)))
-                });
+                let mut searched = false;
                 // CR 701.23i: several players searching at once look at the cards at the
                 // same time and choose in APNAP order; then the found cards move.
                 let mut founds: Vec<(PlayerId, PlayerId, Vec<ObjectId>)> = Vec::new();
@@ -2378,6 +2195,7 @@ impl Game {
                     let mut c = ctx.clone();
                     c.iter_player = Some(p);
                     let owner = self.eval_player(whose, &c).unwrap_or(p);
+                    searched |= crate::search_rules::can_search(self, p, owner, &c);
                     let found = crate::library::search(self, p, owner, filter, n, &c);
                     founds.push((p, owner, found));
                 }
@@ -2597,6 +2415,8 @@ impl Game {
                 let (controller, performer) = delayed_controller(ctx);
                 let mut saved = crate::transform_rules::delayed_ctx(self, ctx);
                 saved.resolving_controller = None;
+                saved.arrived_meanwhile = None;
+                crate::choices::keep_for_later(self, &mut saved);
                 // "... for the rest of the game" (CR 603.7b).
                 let (trigger, for_rest_of_game) = match trigger {
                     TriggerCond::ForRestOfGame(t) => (&**t, true),
@@ -2658,9 +2478,13 @@ impl Game {
                 // count is used up here, not carried into the ability's own resolution.
                 // Fewer than N of N counters put is no time at all
                 // (`reflexive-per-counters-put`).
-                let times = ctx.reflexive_times.take().unwrap_or(1);
+                let done = ctx.reflexive_times.take();
+                let times = done.as_ref().map_or(1, |d| d.times);
+                let tokens = done.map(|d| d.tokens).unwrap_or_default();
                 let mut saved = ctx.clone();
                 saved.resolving_controller = None;
+                saved.arrived_meanwhile = None;
+                crate::choices::keep_for_later(self, &mut saved);
                 if saved.reflexive_parent.is_none() {
                     saved.reflexive_parent = self.resolving_ability(ctx).map(Box::new);
                 }
@@ -2681,13 +2505,17 @@ impl Game {
                     if i > 0 {
                         self.trigger_order += 1;
                     }
+                    let mut saved = saved.clone();
+                    if let Some(created) = tokens.get(i as usize) {
+                        saved.set_var(vars::CREATED, created.clone());
+                    }
                     self.pending_triggers.push(PendingTrigger {
                         source: src.unwrap_or(ObjectId(0)),
                         controller,
                         ability: ability.clone(),
                         event: event.clone(),
                         source_lki: src.map(|s| Box::new(self.obj(s).chars.clone())),
-                        saved: Some(saved.clone()),
+                        saved: Some(saved),
                         body: Some(body.clone()),
                         order: self.trigger_order,
                     });
@@ -2702,6 +2530,8 @@ impl Game {
                 let (controller, performer) = delayed_controller(ctx);
                 let mut saved = ctx.clone();
                 saved.resolving_controller = None;
+                saved.arrived_meanwhile = None;
+                crate::choices::keep_for_later(self, &mut saved);
                 self.delayed_triggers.push(DelayedTrigger {
                     id,
                     source: ctx.source,
@@ -2721,11 +2551,17 @@ impl Game {
                 });
             }
             Effect::CreateEmblem { who, abilities } => {
+                // "Choose a creature type. You get an emblem with "Creatures you control of
+                // the chosen type ..."" (Oko, Shadowmoor Scion): the emblem keeps what was
+                // chosen, whatever is chosen for the object creating it later.
+                let chosen = self.linked_choice(ctx).cloned().unwrap_or_default();
                 for p in self.eval_players(who, ctx) {
                     let e = crate::tokens::create_emblem(self, p, abilities.clone(), ctx.source);
                     // "You may play cards exiled with ~" on an emblem: the cards exiled
                     // with the object that created it (see `Sel::Linked`).
-                    self.objects[e.0 as usize].created_by = ctx.source.map(|s| (s, ctx.link));
+                    let emblem = &mut self.objects[e.0 as usize];
+                    emblem.created_by = ctx.source.map(|s| (s, ctx.link));
+                    emblem.choices = chosen.clone();
                 }
             }
             Effect::RestartGame { keep } => {
@@ -2773,6 +2609,7 @@ impl Game {
                     Some(v) => v.iter().map(|(o, _)| *o).collect(),
                     None => self.resolve_objects(what, ctx),
                 };
+                objs = self.found_to_play(what, objs, ctx);
                 // Casting several of them: the player chooses the order in which they're
                 // cast (rulings of Dance with Calamity, Mizzix's Mastery, ...), then
                 // whether to cast each in turn.
@@ -2789,7 +2626,12 @@ impl Game {
                 // keeps the total within it (CR 601.3e).
                 let limit = crate::spell_choice::total_mana_value_limit(self, what, ctx);
                 let mut spent = 0i64;
+                let offer = ctx.offer_taken;
                 for (k, o) in objs.clone().into_iter().enumerate() {
+                    // One that casting another of them moved (exiled as part of its cost).
+                    if !self.is_live(o) {
+                        continue;
+                    }
                     // A card that can't be cast now (its own "cast only during combat",
                     // a prohibition, no legal target) isn't offered (CR 608.2g, 601.3).
                     if *optional && !crate::casting::could_cast_during_resolution(self, p, o, *free)
@@ -2801,6 +2643,9 @@ impl Game {
                         if !self.ask_yes_no(p, Some(o), &prompt, true) {
                             continue;
                         }
+                        // (Taken from now on: what happens as its costs are paid is no reason
+                        // to cast another.)
+                        crate::once_each_turn::chosen(self, ctx);
                     }
                     // CR 118.8c: casting "if able" isn't required when the spell has a
                     // mandatory additional cost involving hidden cards with a quality.
@@ -2874,7 +2719,7 @@ impl Game {
                 // "You may cast ... If you do, ...": whether a spell was cast.
                 ctx.prev_happened = !cast.is_empty();
                 if *optional {
-                    crate::once_each_turn::offered(self, ctx, ctx.prev_happened);
+                    crate::once_each_turn::performed(self, ctx, offer, !cast.is_empty());
                 }
                 // CR 400.7h: other parts of the effect can find the spells cast this way.
                 // When none was, "it" still means the cards ("You may cast it without
@@ -2891,31 +2736,43 @@ impl Game {
             } => {
                 let p = self.eval_player(who, ctx).unwrap_or(ctx.controller);
                 let mut played = false;
-                for o in self.resolve_objects(what, ctx) {
+                let offer = ctx.offer_taken;
+                let mut cards = self.resolve_objects(what, ctx);
+                cards = self.found_to_play(what, cards, ctx);
+                // Several cards ("the exiled card" of a hideaway ability that triggered
+                // twice, CR 607.3): the player plays them one after another, in an order
+                // they choose.
+                if cards.len() > 1 {
+                    let names = cards
+                        .iter()
+                        .map(|o| crate::prompts::playable_card(self, p, *o))
+                        .collect();
+                    let order = self.ask_order(p, "Order to play the cards", names);
+                    cards = order.into_iter().map(|i| cards[i]).collect();
+                }
+                for o in cards {
+                    // Gone, or not to be played now (CR 608.2d): a land in another player's
+                    // turn, a spell without a target.
+                    if !self.is_live(o)
+                        || *optional
+                            && !crate::casting::could_play_during_resolution(self, p, o, *free)
+                    {
+                        continue;
+                    }
                     let prompt = || crate::prompts::whether_to(self, p, "Play", o, *free);
                     if let Some(prompt) = optional.then(prompt) {
                         if !self.ask_yes_no(p, Some(o), &prompt, true) {
                             continue;
                         }
+                        crate::once_each_turn::chosen(self, ctx);
                     }
-                    // A face-down card (e.g. exiled with hideaway) is played face up.
-                    if self.face_characteristics(o, FaceState::Front).is_land() {
-                        // CR 305.2b, 305.3: ignored if the player can't play a land now.
-                        played |= self.play_land_during_resolution(p, o).is_ok();
-                        continue;
-                    }
-                    let method = if *free {
-                        CastMethod::Free
-                    } else {
-                        CastMethod::Normal
-                    };
-                    played |= crate::casting::cast_during_resolution(self, p, o, method).is_ok();
+                    played |= crate::casting::play_during_resolution(self, p, o, *free).is_ok();
                 }
                 // "You may play that card without paying its mana cost. If you don't, ...":
                 // whether a card was played.
                 ctx.prev_happened = played;
                 if *optional {
-                    crate::once_each_turn::offered(self, ctx, played);
+                    crate::once_each_turn::performed(self, ctx, offer, played);
                 }
             }
             Effect::GrantPlayPermission {
@@ -2953,83 +2810,6 @@ impl Game {
                     }
                 }
                 crate::permissions::given(self, before);
-            }
-            Effect::PreventDamage {
-                to,
-                amount,
-                duration,
-                combat_only,
-                then,
-            } => {
-                let targets = self.resolve_sel(to, ctx);
-                for t in targets {
-                    let id = self.new_effect_id();
-                    let ts = self.new_timestamp();
-                    let (to_players, to_objects, objects) = match t {
-                        Entity::Player(p) => (Some(player_filter_const(p)), None, None),
-                        Entity::Object(o) => (None, Some(Filter::Any), Some(vec![o])),
-                    };
-                    let action = match (amount, then) {
-                        (Some(v), None) => ReplacementAction::PreventAmount(Value::Const(
-                            self.eval_value(v, ctx) as i32,
-                        )),
-                        (None, None) => ReplacementAction::Prevent,
-                        (v, Some(e)) => ReplacementAction::PreventAndThen(
-                            v.as_ref()
-                                .map(|v| Value::Const(self.eval_value(v, ctx) as i32)),
-                            e.clone(),
-                        ),
-                    };
-                    let remaining = match amount {
-                        Some(v) => Some(self.eval_value(v, ctx).max(0) as u32),
-                        None => None,
-                    };
-                    self.replacements.push(ReplacementInstance {
-                        id,
-                        source: ctx.source,
-                        controller: ctx.controller,
-                        timestamp: ts,
-                        duration: duration.clone(),
-                        def: ReplacementDef {
-                            event: ReplacementEvent::Damage {
-                                source: Filter::Any,
-                                to_players,
-                                to_objects,
-                                combat_only: *combat_only,
-                            },
-                            action,
-                            self_replacement: false,
-                            optional: false,
-                        },
-                        uses: None,
-                        objects,
-                        remaining,
-                    });
-                }
-            }
-            Effect::PreventDividedDamage { slot, duration } => {
-                // Divisions are kept aligned with the targets that are still legal
-                // (CR 608.2b; see `recheck_targets`).
-                let targets = ctx.targets.get(*slot as usize).cloned().unwrap_or_default();
-                let div = ctx.divided.get(*slot as usize).cloned().unwrap_or_default();
-                for (i, t) in targets.into_iter().enumerate() {
-                    let n = div.get(i).copied().unwrap_or(0);
-                    if n == 0 {
-                        continue;
-                    }
-                    let to = match t {
-                        Entity::Player(p) => Sel::Players(PlayerRef::Player(p)),
-                        Entity::Object(o) => Sel::All(Filter::Objects(vec![o])),
-                    };
-                    let shield = Effect::PreventDamage {
-                        to,
-                        amount: Some(Value::c(n as i32)),
-                        duration: duration.clone(),
-                        combat_only: false,
-                        then: None,
-                    };
-                    self.exec(&shield, ctx);
-                }
             }
             Effect::BecomeMonarch { who } => {
                 if let Some(p) = self.eval_player(who, ctx) {
@@ -3125,6 +2905,332 @@ impl Game {
         }
     }
 
+    /// The instructions that create a continuous, replacement or prevention effect, and those
+    /// about a permanent that enters as a copy with something more to do (a part of
+    /// [`Self::exec_effect`]).
+    fn create_effect(&mut self, e: &Effect, ctx: &mut Ctx) {
+        match e {
+            Effect::Modify {
+                what,
+                mods,
+                duration,
+            } => {
+                // CR 611.2b: a "for as long as" duration that already ended means the
+                // effect does nothing (one that ended while the ability waited: see
+                // `exec`). One about the affected objects, "for as long as that creature
+                // has a bounty counter on it", is checked for them below.
+                let about_affected = matches!(duration, Duration::WhileCondition(_));
+                if !about_affected && self.effect_expired(duration, ctx.source, ctx.controller) {
+                    return;
+                }
+                // CR 702.26e: a phased-out permanent isn't among the objects it affects,
+                // even one it names specifically.
+                let objs: Vec<ObjectId> = self
+                    .resolve_objects(what, ctx)
+                    .into_iter()
+                    .flat_map(|o| self.all_found_after_move(o, ctx))
+                    .filter(|o| self.is_live(*o) && !crate::kw::phasing::is_phased_out(self, *o))
+                    .collect();
+                ctx.set_var(
+                    vars::MODIFIED,
+                    objs.iter().map(|o| Entity::Object(*o)).collect(),
+                );
+                if objs.is_empty() {
+                    return;
+                }
+                if let Duration::WhileCondition(c) = duration {
+                    let mut c2 = ctx.clone();
+                    c2.set_var(
+                        vars::AFFECTED,
+                        objs.iter().map(|o| Entity::Object(*o)).collect(),
+                    );
+                    if !self.eval_cond(c, &c2) {
+                        return;
+                    }
+                }
+                // CR 608.2h: P/T values are determined once, as the effect is created. One
+                // that depends on each affected object ("becomes an artifact creature with
+                // power and toughness each equal to its mana value") is determined for each
+                // of them (`vars::AFFECTED`, as for static abilities).
+                let per_object = mods.iter().any(|m| {
+                    let computed = |v: &Value| !matches!(v, Value::Const(_));
+                    match m {
+                        Modification::ModifyPT(p, t) => computed(p) || computed(t),
+                        Modification::SetPT(p, t) => {
+                            p.as_ref().is_some_and(computed) || t.as_ref().is_some_and(computed)
+                        }
+                        _ => false,
+                    }
+                });
+                let ts = self.new_timestamp();
+                let parts: Vec<(Option<ObjectId>, Vec<Modification>)> = if per_object {
+                    let mut parts = Vec::with_capacity(objs.len());
+                    for o in &objs {
+                        let mut c = ctx.clone();
+                        c.set_var(vars::AFFECTED, vec![Entity::Object(*o)]);
+                        parts.push((Some(*o), self.fix_mods(mods, &c)));
+                    }
+                    parts
+                } else {
+                    let fixed = self.fix_mods(mods, ctx);
+                    // CR 612.5: an exchange of text boxes gives each object the other's
+                    // text.
+                    match crate::text_change::exchange_mods(self, &objs, &fixed) {
+                        Some(v) => {
+                            let mut parts = Vec::with_capacity(v.len());
+                            for (o, mut m) in v {
+                                crate::ability_grants::in_exchanged_text(self, &mut m);
+                                parts.push((Some(o), m));
+                            }
+                            parts
+                        }
+                        None => vec![(None, fixed)],
+                    }
+                };
+                let first = self.effects.len();
+                let duration = crate::duration_refs::bind_duration_objects(self, duration, ctx);
+                for (o, part) in parts {
+                    let id = self.new_effect_id();
+                    self.effects.push(ContinuousEffect {
+                        id,
+                        source: ctx.source,
+                        controller: ctx.controller,
+                        timestamp: ts,
+                        duration: duration.clone(),
+                        affected: Affected::Objects(match o {
+                            Some(o) => vec![o],
+                            None => objs.clone(),
+                        }),
+                        mods: part,
+                        layer1: None,
+                        created_turn: self.turn.number,
+                    });
+                }
+                self.dirty = true;
+                // CR 113.11: not for an object that can't have an ability it adds.
+                crate::kw::cant_have::drop_ungrantable_keywords(self, first);
+                // CR 205.3d: nor a subtype it can't have as the effect begins.
+                let created: Vec<u32> = self.effects[first..].iter().map(|e| e.id).collect();
+                crate::subtype_gain::lock_ungainable_parts(self, |e| created.contains(&e.id));
+            }
+            Effect::AddRestriction {
+                restriction,
+                duration,
+            } => {
+                let objects = self.lock_restriction_objects(restriction, ctx);
+                // "For as long as they control it": the players a condition about the
+                // affected objects names are those as the effect begins.
+                let duration = &match duration {
+                    Duration::WhileCondition(Condition::SelMatches(s, f)) if matches!(s, Sel::Var(v) if *v == vars::AFFECTED) => {
+                        Duration::WhileCondition(Condition::SelMatches(
+                            s.clone(),
+                            self.bind_target_players(f, ctx),
+                        ))
+                    }
+                    // "For as long as that creature has a duty counter on it, ..."
+                    // (Immortal Obligation): the object named as the effect begins.
+                    Duration::WhileCondition(Condition::SelMatches(
+                        s @ (Sel::Var(_) | Sel::Target(_) | Sel::TriggerObject),
+                        f,
+                    )) => Duration::WhileCondition(Condition::SelMatches(
+                        Sel::All(Filter::Objects(self.resolve_objects(s, ctx))),
+                        f.clone(),
+                    )),
+                    d => d.clone(),
+                };
+                // CR 611.2b: a "for as long as" duration that already ended (one about the
+                // objects it applies to, "for as long as it remains tapped", is checked
+                // for them; one that ended while the ability waited: see `exec`).
+                if self.rule_effect_expired(duration, ctx.source, ctx.controller, &objects) {
+                    return;
+                }
+                let id = self.new_effect_id();
+                let ts = self.new_timestamp();
+                self.rule_effects.push(RuleEffect {
+                    id,
+                    source: ctx.source,
+                    controller: ctx.controller,
+                    timestamp: ts,
+                    duration: duration.clone(),
+                    restriction: self.fix_restriction(restriction, ctx),
+                    objects,
+                });
+                self.dirty = true;
+            }
+            Effect::AddPlayerEffect {
+                who,
+                effect,
+                duration,
+            } => {
+                let players = self.eval_players(who, ctx);
+                let id = self.new_effect_id();
+                let ts = self.new_timestamp();
+                let mut effect = effect.clone();
+                // "protection from that player", "protection from the color of your choice":
+                // the player or color as the effect begins.
+                if let PlayerModification::ProtectionFrom(f) | PlayerModification::HexproofFrom(f) =
+                    &mut effect
+                {
+                    *f = self.bind_target_players(f, ctx);
+                    crate::choices::lock_filter(self, f, ctx);
+                }
+                // CR 608.2h: amounts are determined as the effect begins.
+                crate::kw::spell_cost_grammar::lock_player_effect(self, &mut effect, ctx);
+                // "from that player's graveyard": that player, as the effect begins.
+                crate::permissions::lock_permission_players(self, &mut effect, ctx);
+                // "The next time target creature adapts this turn": that creature.
+                crate::game_rules::lock(self, &mut effect, ctx);
+                self.player_effects.push(PlayerEffect {
+                    id,
+                    players,
+                    controller: ctx.controller,
+                    timestamp: ts,
+                    duration: duration.clone(),
+                    source: ctx.source,
+                    effect,
+                });
+                self.dirty = true;
+            }
+            Effect::AddReplacement {
+                def,
+                duration,
+                uses,
+            } => {
+                let id = self.new_effect_id();
+                let ts = self.new_timestamp();
+                let objects = self.lock_replacement_objects(def, ctx);
+                // Once locked onto specific objects, references to the resolving
+                // ability's targets/variables can't be evaluated later (the instance is
+                // matched without them), so they're dropped from the stored filter.
+                let def = &match objects {
+                    Some(_) => unlock_replacement_def(def),
+                    None => def.clone(),
+                };
+                let remaining = match &def.action {
+                    ReplacementAction::PreventAmount(v)
+                    | ReplacementAction::PreventAndThen(Some(v), _)
+                    | ReplacementAction::RedirectNext(_, v) => {
+                        Some(self.eval_value(v, ctx).max(0) as u32)
+                    }
+                    _ => None,
+                };
+                // Chosen objects the effect refers to are locked in (CR 609.7b, 611.2c).
+                let def = &crate::prevention::lock_def(self, def, ctx);
+                // "instead look at the top X cards of your library" (Aladdin's Lamp): the
+                // value of X of the ability that created it (CR 107.3).
+                let def = &crate::prevention::lock_x(def, ctx);
+                self.replacements.push(ReplacementInstance {
+                    id,
+                    source: ctx.source,
+                    controller: ctx.controller,
+                    timestamp: ts,
+                    duration: duration.clone(),
+                    def: def.clone(),
+                    uses: *uses,
+                    objects,
+                    remaining,
+                });
+            }
+            Effect::EnterCopyExtra {
+                only_if,
+                mods,
+                effect,
+            } => {
+                let saved = ctx.clone();
+                if let Some(e) = ctx.entering.as_mut() {
+                    e.copy_extras.push(crate::copy_rules::CopyExtra {
+                        ctx: {
+                            let mut c = saved;
+                            c.entering = None;
+                            c
+                        },
+                        only_if: only_if.clone(),
+                        mods: mods.clone(),
+                        effect: (**effect).clone(),
+                    });
+                }
+            }
+            Effect::PreventDamage {
+                to,
+                amount,
+                duration,
+                combat_only,
+                then,
+            } => {
+                let targets = self.resolve_sel(to, ctx);
+                for t in targets {
+                    let id = self.new_effect_id();
+                    let ts = self.new_timestamp();
+                    let (to_players, to_objects, objects) = match t {
+                        Entity::Player(p) => (Some(player_filter_const(p)), None, None),
+                        Entity::Object(o) => (None, Some(Filter::Any), Some(vec![o])),
+                    };
+                    let action = match (amount, then) {
+                        (Some(v), None) => ReplacementAction::PreventAmount(Value::Const(
+                            self.eval_value(v, ctx) as i32,
+                        )),
+                        (None, None) => ReplacementAction::Prevent,
+                        (v, Some(e)) => ReplacementAction::PreventAndThen(
+                            v.as_ref()
+                                .map(|v| Value::Const(self.eval_value(v, ctx) as i32)),
+                            e.clone(),
+                        ),
+                    };
+                    let remaining = match amount {
+                        Some(v) => Some(self.eval_value(v, ctx).max(0) as u32),
+                        None => None,
+                    };
+                    self.replacements.push(ReplacementInstance {
+                        id,
+                        source: ctx.source,
+                        controller: ctx.controller,
+                        timestamp: ts,
+                        duration: duration.clone(),
+                        def: ReplacementDef {
+                            event: ReplacementEvent::Damage {
+                                source: Filter::Any,
+                                to_players,
+                                to_objects,
+                                combat_only: *combat_only,
+                            },
+                            action,
+                            self_replacement: false,
+                            optional: false,
+                        },
+                        uses: None,
+                        objects,
+                        remaining,
+                    });
+                }
+            }
+            Effect::PreventDividedDamage { slot, duration } => {
+                // Divisions are kept aligned with the targets that are still legal
+                // (CR 608.2b; see `recheck_targets`).
+                let targets = ctx.targets.get(*slot as usize).cloned().unwrap_or_default();
+                let div = ctx.divided.get(*slot as usize).cloned().unwrap_or_default();
+                for (i, t) in targets.into_iter().enumerate() {
+                    let n = div.get(i).copied().unwrap_or(0);
+                    if n == 0 {
+                        continue;
+                    }
+                    let to = match t {
+                        Entity::Player(p) => Sel::Players(PlayerRef::Player(p)),
+                        Entity::Object(o) => Sel::All(Filter::Objects(vec![o])),
+                    };
+                    let shield = Effect::PreventDamage {
+                        to,
+                        amount: Some(Value::c(n as i32)),
+                        duration: duration.clone(),
+                        combat_only: false,
+                        then: None,
+                    };
+                    self.exec(&shield, ctx);
+                }
+            }
+            _ => {}
+        }
+    }
+
     /// Resolves a selection, making any choices it requires (Sel::Choose).
     pub fn resolve_sel(&mut self, sel: &Sel, ctx: &mut Ctx) -> Vec<Entity> {
         match sel {
@@ -3143,9 +3249,12 @@ impl Game {
                 let n = self.eval_value(count, ctx).max(0) as u32;
                 // CR 614.13a: objects entering the battlefield right now, or leaving a zone
                 // as they do, can't be chosen.
+                let event_cards = crate::merge::choosing_event_cards(self, filter, ctx);
                 let mut cands: Vec<ObjectId> = self
-                    .objects_matching(filter, ctx)
+                    .objects_matching(filter, event_cards.as_ref().unwrap_or(ctx))
                     .into_iter()
+                    // (Not a card put into a hidden zone, CR 400.7j.)
+                    .filter(|o| self.obj(*o).stand_in.is_none())
                     .filter(|o| !crate::zones::changing_zones_with_entering(self, *o))
                     // "Return a creature card and a land card from your graveyard to your
                     // hand": two cards.
@@ -3202,6 +3311,8 @@ impl Game {
                 .into_iter()
                 .map(Entity::Object)
                 .collect();
+                crate::copy_rules::note_chosen_cards(filter, &picked, ctx);
+                let picked = crate::merge::found_chosen(self, filter, picked);
                 if let Some(v) = store {
                     ctx.vars.insert(*v, picked.clone());
                 }
@@ -3250,7 +3361,7 @@ impl Game {
                         _ => vec![followed],
                     };
                     for f in found {
-                        if !out.contains(&f) {
+                        if !out.contains(&f) && crate::merge::is_meant(&f, ctx) {
                             out.push(f);
                         }
                     }
@@ -3302,7 +3413,9 @@ impl Game {
     /// CR 400.7e: an ability that triggers when an object moves from one zone to another
     /// can find the new object it became in the zone it moved to, if that zone is public
     /// ("When ~ dies, return it to its owner's hand"). Information about the object (its
-    /// power, etc.) still uses last known information, via `eval_sel`.
+    /// power, etc.) still uses last known information, via `eval_sel`. A merged permanent that
+    /// was a token is found though that has ceased to exist: the cards it had are there still
+    /// (CR 731.3c, [`crate::merge::found_objects`]).
     pub(crate) fn follow_zone_change_trigger_object(&self, e: Entity, ctx: &Ctx) -> Entity {
         let Entity::Object(id) = e else {
             return e;
@@ -3315,11 +3428,11 @@ impl Game {
         };
         match (ev.lki, ev.object) {
             (Some(old), Some(new)) if old == id && new != id => {
-                let public = !matches!(
-                    self.obj(new).zone,
-                    Zone::Hand(_) | Zone::Library(_) | Zone::Outside(_) | Zone::Nowhere
-                );
-                if public {
+                let o = self.obj(new);
+                let merged = self.merges.left_together.contains_key(&new);
+                let ceased = o.ceased_in.filter(|_| merged);
+                let zone = ceased.map_or(o.zone, |z| Zone::of_kind(z, o.owner));
+                if zone.is_public() && zone != Zone::Nowhere {
                     Entity::Object(new)
                 } else {
                     e
@@ -3327,6 +3440,62 @@ impl Game {
             }
             _ => e,
         }
+    }
+
+    /// The objects an instruction to move `what` moves for `o`, one of the objects `what`
+    /// selects: `o`, or what it became when an earlier part of the effect or the cost moved
+    /// it ([`Self::all_found_after_move`]).
+    pub(crate) fn found_to_move(&self, what: &Sel, o: ObjectId, ctx: &Ctx) -> Vec<ObjectId> {
+        let e = Entity::Object(o);
+        let found = self.found_after_move(e, ctx);
+        match crate::zones::target_not_source_moved(ctx, what, e, found) {
+            Entity::Object(n) if n != o => crate::merge::found_objects(self, n),
+            Entity::Object(n) => vec![n],
+            Entity::Player(_) => vec![],
+        }
+    }
+
+    /// The cards among `objs`, those `what` selects, that an instruction to cast or play them
+    /// finds: not what has left the zone it was in, which is another object now (CR 400.7),
+    /// unless an earlier part of the effect or the cost moved it ([`Self::found_to_move`]), nor
+    /// what was put into a hidden zone (CR 400.7j).
+    fn found_to_play(&self, what: &Sel, objs: Vec<ObjectId>, ctx: &Ctx) -> Vec<ObjectId> {
+        let mut found: Vec<ObjectId> = Vec::with_capacity(objs.len());
+        for o in (objs.into_iter()).flat_map(|o| self.found_to_move(what, o, ctx)) {
+            if self.is_live(o) && self.obj(o).stand_in.is_none() && !found.contains(&o) {
+                found.push(o);
+            }
+        }
+        found
+    }
+
+    /// [`Self::found_after_move`], each of the cards and tokens a melded or merged permanent
+    /// became if an earlier part of the effect or the cost moved it (CR 713.8c, 731.3c:
+    /// "exile target creature ... and put a hit counter on that card").
+    pub(crate) fn all_found_after_move(&self, o: ObjectId, ctx: &Ctx) -> Vec<ObjectId> {
+        match self.found_after_move(Entity::Object(o), ctx) {
+            Entity::Object(n) if n != o => crate::merge::found_objects(self, n),
+            _ => vec![o],
+        }
+    }
+
+    /// [`Self::all_found_after_move`] for each object of `es`; players stay.
+    pub(crate) fn found_after_moves(&self, es: Vec<Entity>, ctx: &Ctx) -> Vec<Entity> {
+        let mut out = Vec::with_capacity(es.len());
+        for e in es {
+            match e {
+                Entity::Object(o) => {
+                    for n in self.all_found_after_move(o, ctx) {
+                        // (Found through more than one of the cards of one permanent.)
+                        if n == o || !out.contains(&Entity::Object(n)) {
+                            out.push(Entity::Object(n));
+                        }
+                    }
+                }
+                p => out.push(p),
+            }
+        }
+        out
     }
 
     /// CR 400.7j: an object an earlier part of the same effect moved to a public zone can
@@ -3580,6 +3749,7 @@ impl Game {
             Sel::None | Sel::This => ctx
                 .stack_obj
                 .filter(|s| self.obj(*s).is_spell())
+                .or_else(|| crate::zones::aura_as_it_was(ctx))
                 .or(ctx.source),
             other => self.resolve_objects(other, ctx).into_iter().next(),
         }
@@ -3600,7 +3770,7 @@ impl Game {
                 // choice isn't gained at all (CR 607.5a; Sanctuary Blade's ruling).
                 Modification::AddKeyword(k)
                     if k.filter.as_ref().is_some_and(|f| {
-                        let chosen = ctx.source.map(|s| &self.obj(s).choices);
+                        let chosen = self.chosen_by_now(ctx);
                         crate::choices::filter_refers_to_undefined_choice(f, chosen)
                     }) => {}
                 // "It ... gains \"enchant creature put onto the battlefield with this Aura.\""
@@ -3734,8 +3904,8 @@ impl Game {
                         .is_some_and(crate::choices::filter_mentions_choice) =>
                 {
                     let mut k = k.clone();
-                    if let (Some(f), Some(src)) = (k.filter.as_ref(), ctx.source) {
-                        k.filter = Some(crate::choices::bind_choices(f, &self.obj(src).choices));
+                    if let (Some(f), Some(chosen)) = (k.filter.as_ref(), self.chosen_by_now(ctx)) {
+                        k.filter = Some(crate::choices::bind_choices(f, chosen));
                     }
                     Modification::AddKeyword(k)
                 }
@@ -3750,36 +3920,36 @@ impl Game {
                     }
                 }
                 Modification::SetChosenColor => {
-                    match ctx.source.and_then(|s| self.obj(s).choices.color) {
+                    match self.chosen_by_now(ctx).and_then(|ch| ch.color) {
                         Some(c) => Modification::SetColors(ColorSet::single(c)),
                         None => m.clone(),
                     }
                 }
                 Modification::AddChosenColor => {
-                    match ctx.source.and_then(|s| self.obj(s).choices.color) {
+                    match self.chosen_by_now(ctx).and_then(|ch| ch.color) {
                         Some(c) => Modification::AddColors(ColorSet::single(c)),
                         None => m.clone(),
                     }
                 }
                 Modification::SetChosenColors => {
-                    match ctx.source.and_then(|s| self.obj(s).choices.colors) {
+                    match self.chosen_by_now(ctx).and_then(|ch| ch.colors) {
                         Some(cs) => Modification::SetColors(cs),
                         None => m.clone(),
                     }
                 }
                 Modification::AddChosenType => {
-                    match ctx.source.and_then(|s| {
-                        let ch = &self.obj(s).choices;
-                        ch.creature_type.clone().or(ch.basic_land_type.clone())
-                    }) {
+                    match self
+                        .chosen_by_now(ctx)
+                        .and_then(|ch| ch.creature_type.clone().or(ch.basic_land_type.clone()))
+                    {
                         Some(t) => Modification::AddSubtypes(vec![t]),
                         None => m.clone(),
                     }
                 }
                 Modification::SetChosenBasicLandType => {
-                    match ctx
-                        .source
-                        .and_then(|s| self.obj(s).choices.basic_land_type.clone())
+                    match self
+                        .chosen_by_now(ctx)
+                        .and_then(|ch| ch.basic_land_type.clone())
                     {
                         Some(t) => Modification::SetBasicLandType(vec![t]),
                         None => m.clone(),
@@ -3787,9 +3957,9 @@ impl Game {
                 }
                 // "becomes the second chosen type" (`choices.rs`): locked in likewise.
                 Modification::Custom { name, .. } if name == crate::choices::SECOND_CHOSEN_TYPE => {
-                    match ctx
-                        .source
-                        .and_then(|s| self.obj(s).choices.list.get(1).cloned())
+                    match self
+                        .chosen_by_now(ctx)
+                        .and_then(|ch| ch.list.get(1).cloned())
                         .filter(|t| crate::types::is_basic_land_type(t))
                     {
                         Some(t) => Modification::SetBasicLandType(vec![t]),
@@ -3812,6 +3982,14 @@ impl Game {
                 other => other.clone(),
             })
             .collect()
+    }
+
+    /// What has been chosen for the source of `ctx` by now, by any of its abilities, or (a
+    /// delayed ability) what had been when that was created ([`Ctx::choices_then`]).
+    fn chosen_by_now<'a>(&'a self, ctx: &'a Ctx) -> Option<&'a crate::object::Choices> {
+        ctx.choices_then
+            .as_deref()
+            .or_else(|| ctx.source.map(|s| &self.obj(s).choices))
     }
 
     /// The activated or triggered ability on the stack that's resolving with `ctx`.
@@ -3847,8 +4025,9 @@ impl Game {
                 // regenerated this turn": that creature, as the effect begins.
                 *f = crate::prevention::lock_damage_history(self, f, ctx);
                 // "Creatures of the creature type of your choice attack this turn if
-                // able": the type chosen as the effect began (CR 608.2h).
-                self.lock_chosen_type(f, ctx);
+                // able", "Creatures with mana value of that quality can't block this turn":
+                // what was chosen as the effect began (CR 608.2h).
+                crate::choices::lock_filter(self, f, ctx);
             }
         }
         // "Target creature blocks this creature this combat if able": both creatures are
@@ -3874,6 +4053,9 @@ impl Game {
                     self.lock_filter_amounts(f, ctx);
                     // "creatures that player controls": the players as the effect begins.
                     *f = self.bind_target_players(f, ctx);
+                    // "It can't be blocked by creatures of that color this turn": the color
+                    // chosen as the effect began (CR 608.2h).
+                    crate::choices::lock_filter(self, f, ctx);
                 }
             }
         }
@@ -3890,9 +4072,14 @@ impl Game {
         // "Spells with the same mana value as that spell": amounts naming the resolving
         // ability's objects are determined as the effect begins (CR 608.2h), as they
         // can't be evaluated later.
-        if let Restriction::CantCast { what, .. } = &mut r {
+        // "Until your next turn, spells with the chosen name can't be cast and lands with the
+        // chosen name can't be played": the name chosen as the effect began.
+        if let Restriction::CantCast { what, .. } | Restriction::CantPlayLandCards { what, .. } =
+            &mut r
+        {
             self.lock_filter_amounts(what, ctx);
             self.lock_same_names(what, ctx);
+            crate::choices::lock_filter(self, what, ctx);
         }
         // "This turn, creatures can't attack unless their controller pays {X} for each
         // attacking creature they control": X is fixed as the effect begins (CR 608.2h).
@@ -4023,28 +4210,6 @@ impl Game {
                 Filter::Or(v.iter().map(|x| self.bind_target_players(x, ctx)).collect())
             }
             other => other.clone(),
-        }
-    }
-
-    /// Replaces "the chosen type" in a filter with the creature or basic land type chosen
-    /// for the effect's source as it begins.
-    fn lock_chosen_type(&self, f: &mut Filter, ctx: &Ctx) {
-        match f {
-            Filter::ChosenType => {
-                if let Some(t) = self
-                    .source_choices(ctx)
-                    .and_then(|ch| ch.creature_type.clone().or(ch.basic_land_type.clone()))
-                {
-                    *f = Filter::Subtype(t);
-                }
-            }
-            Filter::And(v) | Filter::Or(v) => {
-                for x in v.iter_mut() {
-                    self.lock_chosen_type(x, ctx);
-                }
-            }
-            Filter::Not(x) => self.lock_chosen_type(x, ctx),
-            _ => {}
         }
     }
 
@@ -4187,7 +4352,7 @@ impl Game {
             ReplacementEvent::Destroy(f)
             | ReplacementEvent::Dies(f)
             | ReplacementEvent::EntersBattlefield(f)
-            | ReplacementEvent::ProduceMana(f) => f,
+            | ReplacementEvent::ProduceMana { filter: f, .. } => f,
             ReplacementEvent::ZoneChange { filter, .. } => filter,
             _ => return None,
         };
@@ -4198,7 +4363,7 @@ impl Game {
             Some(
                 self.eval_filter_specific(f, ctx)
                     .into_iter()
-                    .filter_map(|o| self.found_after_move(Entity::Object(o), ctx).object())
+                    .flat_map(|o| self.all_found_after_move(o, ctx))
                     .collect(),
             )
         } else {
@@ -4331,7 +4496,7 @@ impl Game {
     /// token is created (including any more an effect such as Parallel Lives adds), its
     /// controller chooses what it's attacking (CR 508.4), by default what the source is
     /// attacking (see [`Self::attack_target_for_new_attacker`]).
-    fn create_tokens_maybe_attacking(
+    pub(crate) fn create_tokens_maybe_attacking(
         &mut self,
         p: PlayerId,
         mut spec: TokenCreate,
@@ -4341,6 +4506,34 @@ impl Game {
     ) -> Vec<ObjectId> {
         if !attacking {
             return self.create_tokens(p, spec, n, ctx.source);
+        }
+        let options = self.token_attack_targets(attacking, ctx);
+        spec.attacking = options.first().copied();
+        let prev = std::mem::replace(&mut self.token_attack_options, vec![options]);
+        let out = self.create_tokens(p, spec, n, ctx.source);
+        self.token_attack_options = prev;
+        out
+    }
+
+    /// Creates the tokens of `batch` at the same time ([`Game::create_tokens_together`]), those
+    /// that enter attacking attacking one of `options`, their controller's choice for each (CR
+    /// 508.4).
+    fn create_tokens_together_attacking(
+        &mut self,
+        batch: Vec<(PlayerId, TokenCreate, u32, Option<ObjectId>)>,
+        options: Vec<Entity>,
+    ) -> Vec<ObjectId> {
+        let outer = std::mem::replace(&mut self.token_attack_options, vec![options]);
+        let created = self.create_tokens_together(batch).concat();
+        self.token_attack_options = outer;
+        created
+    }
+
+    /// What tokens created attacking may attack (none unless `attacking`), the default first
+    /// (see [`Self::create_tokens_maybe_attacking`]).
+    pub(crate) fn token_attack_targets(&self, attacking: bool, ctx: &Ctx) -> Vec<Entity> {
+        if !attacking {
+            return vec![];
         }
         let preferred = self
             .combat
@@ -4352,11 +4545,7 @@ impl Game {
         if let Some(ds) = ctx.vars.get(&crate::tokens::TOKEN_DEFENDER) {
             options.retain(|t| ds.contains(t));
         }
-        spec.attacking = options.first().copied();
-        let prev = std::mem::replace(&mut self.token_attack_options, options);
-        let out = self.create_tokens(p, spec, n, ctx.source);
-        self.token_attack_options = prev;
-        out
+        options
     }
 
     /// What a creature put onto the battlefield attacking attacks when the effect doesn't
@@ -4374,11 +4563,12 @@ impl Game {
 
     /// Determines the mana types produced by an AddMana effect (CR 106).
     pub fn produce_mana(&mut self, p: PlayerId, mana: &ManaProduction, ctx: &Ctx) -> Vec<ManaType> {
+        use crate::mana_abilities::{amount_made, MAX_MADE};
         match mana {
             ManaProduction::Fixed(v) => v.clone(),
-            ManaProduction::Amount(t, n) => vec![*t; self.eval_value(n, ctx).max(0) as usize],
+            ManaProduction::Amount(t, n) => vec![*t; amount_made(self, n, ctx)],
             ManaProduction::AnyOneColor(n) => {
-                let k = self.eval_value(n, ctx).max(0) as usize;
+                let k = amount_made(self, n, ctx);
                 let c = self.choose_mana_color(
                     p,
                     ctx,
@@ -4393,7 +4583,7 @@ impl Game {
                 vec![c; k]
             }
             ManaProduction::AnyCombination(n) => {
-                let k = self.eval_value(n, ctx).max(0) as usize;
+                let k = amount_made(self, n, ctx);
                 self.choose_mana_combination(
                     p,
                     ctx,
@@ -4408,11 +4598,11 @@ impl Game {
                 )
             }
             ManaProduction::CombinationOf(opts, n) => {
-                let k = self.eval_value(n, ctx).max(0) as usize;
+                let k = amount_made(self, n, ctx);
                 self.choose_mana_combination(p, ctx, opts, k)
             }
             ManaProduction::CombinationOfColorsOf(sel, n) => {
-                let k = self.eval_value(n, ctx).max(0) as usize;
+                let k = amount_made(self, n, ctx);
                 let opts = crate::mana_abilities::colors_of_sel(self, sel, ctx);
                 if opts.is_empty() {
                     vec![]
@@ -4456,7 +4646,7 @@ impl Game {
             }
             ManaProduction::ChosenColor(n) => {
                 // CR 607.5a: an undefined choice produces nothing.
-                let k = self.eval_value(n, ctx).max(0) as usize;
+                let k = amount_made(self, n, ctx);
                 match self.source_choices(ctx).and_then(|c| c.color) {
                     Some(c) => vec![ManaType::from_color(c); k],
                     None => vec![],
@@ -4471,7 +4661,7 @@ impl Game {
                 }
             }
             ManaProduction::CouldProduceAmount(f, n) => {
-                let k = self.eval_value(n, ctx).max(0) as usize;
+                let k = amount_made(self, n, ctx);
                 let types = crate::mana_abilities::types_could_produce(self, f, ctx);
                 if types.is_empty() || k == 0 {
                     vec![]
@@ -4493,12 +4683,14 @@ impl Game {
                 }
             }
             ManaProduction::ColoredSymbolsOf(sel) => {
+                // (Of each milled card, if a replacement effect had more than one milled,
+                // CR 701.17d.)
                 let symbols: Vec<crate::mana::ManaSymbol> = self
-                    .eval_sel_objects(sel, ctx)
-                    .first()
-                    .and_then(|o| self.obj(*o).chars.mana_cost.clone())
-                    .map(|m| m.symbols.to_vec())
-                    .unwrap_or_default();
+                    .info_sel_objects(sel, ctx)
+                    .into_iter()
+                    .filter_map(|o| self.obj(o).chars.mana_cost.as_ref())
+                    .flat_map(|m| m.symbols.to_vec())
+                    .collect();
                 let mut out = Vec::new();
                 for s in symbols {
                     let opts: Vec<ManaType> = s.colors().iter().map(ManaType::from_color).collect();
@@ -4545,7 +4737,7 @@ impl Game {
                 let pool = &self.player(p).mana_pool;
                 ManaType::ALL
                     .iter()
-                    .flat_map(|t| std::iter::repeat_n(*t, pool.count(*t)))
+                    .flat_map(|t| std::iter::repeat_n(*t, pool.count(*t).min(MAX_MADE)))
                     .collect()
             }
             ManaProduction::AnyColorAmong(f) => {
@@ -4756,7 +4948,7 @@ fn unlock_replacement_def(d: &ReplacementDef) -> ReplacementDef {
         ReplacementEvent::Destroy(f)
         | ReplacementEvent::Dies(f)
         | ReplacementEvent::EntersBattlefield(f)
-        | ReplacementEvent::ProduceMana(f) => *f = unlock(f),
+        | ReplacementEvent::ProduceMana { filter: f, .. } => *f = unlock(f),
         ReplacementEvent::ZoneChange { filter, .. } => *filter = unlock(filter),
         ReplacementEvent::Where { event, .. } => {
             let inner = ReplacementDef {
@@ -4824,7 +5016,7 @@ fn restriction_object_filter(r: &mut Restriction) -> Option<&mut Filter> {
         Restriction::TargetableAsThoughNo { what, .. } => Some(what),
         Restriction::MustAttackPlayer { attackers, .. }
         | Restriction::MustAttackObject { attackers, .. }
-        | Restriction::CantAttackPermanentsOf { attackers, .. }
+        | Restriction::CantAttackPermanents { attackers, .. }
         | Restriction::CantAttackPlayer { attackers, .. }
         | Restriction::AttackAsThoughHaste { attackers, .. } => Some(attackers),
         _ => None,

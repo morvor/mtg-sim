@@ -24,6 +24,12 @@ fn custom_value(name: &str) -> Value {
     Value::Custom(SmolStr::new(name))
 }
 
+/// Whether the text has players choose numbers, so that "the highest number" is one.
+pub(super) fn numbers_are_chosen() -> bool {
+    let raw = crate::oracle::raw_text().to_lowercase();
+    raw.contains("chooses a number") || raw.contains("choose a number")
+}
+
 /// "choose a number 0 or greater", "choose a number 1 or greater".
 fn choose_number_or_greater(l: &str, _b: &mut Builder) -> Option<Effect> {
     let r = end(l).strip_prefix("choose a number ")?;

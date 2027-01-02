@@ -69,7 +69,7 @@ impl Renderer<'_> {
             // revealed (a hand, the cards revealed until one was found, or the cards
             // chosen to reveal), as `value_results::this_way_sel` reads them.
             Value::CountSel(s)
-                if matches!(s.as_ref(), Sel::Matching(u, _) if is_revealed_this_way(u)) =>
+                if matches!(s.as_ref(), Sel::Matching(u, _) if self.is_revealed_this_way(u)) =>
             {
                 let Sel::Matching(_, f) = s.as_ref() else {
                     return self.gap("revealed this way");
@@ -97,6 +97,11 @@ impl Renderer<'_> {
                 let n = self.noun(&Filter::In(Box::new((**s).clone())), Num::Many);
                 format!("the number of {n}")
             }
+            // "the number of cards they drew this way" (Malignant Growth).
+            v if crate::draw_rules::as_drew_this_way(v).is_some() => {
+                let who = crate::draw_rules::as_drew_this_way(v).unwrap_or(PlayerRel::Any);
+                format!("the number of cards {} drew this way", self.rel_subject(who))
+            }
             Value::CountSel(s)
                 if matches!(s.as_ref(), Sel::Var(v) if *v == vars::IT)
                     && self.it_done.is_some() =>
@@ -120,6 +125,9 @@ impl Renderer<'_> {
                     .into()
             }
             Value::CountSel(s) => {
+                if let Some(n) = self.dilemmas_faced(s) {
+                    return n;
+                }
                 let s = self.sel(s, Case::Obj);
                 format!("the number of {s}")
             }
@@ -362,6 +370,11 @@ impl Renderer<'_> {
                     {
                         "the milled cards".to_string()
                     }
+                    // "the greatest mana value among cards revealed this way".
+                    Sel::Matching(u, f) if self.is_revealed_this_way(u) => {
+                        let n = self.noun(f, Num::Many);
+                        format!("{n} revealed this way")
+                    }
                     other => self.sel(other, Case::Obj),
                 };
                 let st = match stat {
@@ -419,7 +432,7 @@ impl Renderer<'_> {
                     Among::ManaCosts => "different mana costs",
                     Among::Powers => "different powers",
                     Among::Names => "different names",
-                    Among::CounterKinds => "kinds of counters",
+                    Among::CounterKinds => "{opt:different} kinds of counters",
                     // "the greatest number of creatures you control that have a creature
                     // type in common".
                     Among::LargestCreatureTypeGroup => {
@@ -799,6 +812,12 @@ impl Renderer<'_> {
             Value::EventAmount | Value::Prev | Value::Var(_) => {
                 (format!("that many {}", plural(noun)), None)
             }
+            // The number of creatures a spell "that targets one or more creatures" targeted.
+            Value::CountSel(s)
+                if self.several_spell_targets && matches!(**s, Sel::TriggerSpellTargets) =>
+            {
+                (format!("that many {}", plural(noun)), None)
+            }
             Value::Custom(c) if c == "that many" => (format!("that many {}", plural(noun)), None),
             // "draw that many cards plus one".
             Value::Sum(v)
@@ -887,6 +906,9 @@ impl Renderer<'_> {
         if let Some(s) = self.one_off_condition(c) {
             return s;
         }
+        if let Some(s) = self.history7_condition(c) {
+            return s;
+        }
         if let Some(s) = self.combat_procedure_condition(c) {
             return s;
         }
@@ -916,7 +938,11 @@ impl Renderer<'_> {
         if let Some(s) = self.graveyard_order_condition(c) {
             return s;
         }
-        if let Some(s) = self.compare_terms(c) {
+        if let Some(s) = self
+            .compare_terms(c)
+            .or_else(|| self.trek_condition(c))
+            .or_else(|| self.starting_deck_condition(c))
+        {
             return s;
         }
         if let Some(v) = self.vote_condition(c) {
@@ -1272,7 +1298,7 @@ impl Renderer<'_> {
             Condition::NotYourTurn => "it's not your turn".into(),
             Condition::CostPaid(name) => self.cost_paid(name),
             Condition::ByYou(c) => self.condition(c),
-            Condition::WasCast => "you cast it".into(),
+            Condition::WasCast => "you cast ~it".into(),
             Condition::PrevHappened | Condition::PrevChosen => "you do".into(),
             Condition::PutThisWay(ZoneKind::Hand) => "you put a card into your hand this way".into(),
             Condition::PutThisWay(_) => "you put a card onto the battlefield this way".into(),
@@ -1295,7 +1321,7 @@ impl Renderer<'_> {
             }
             Condition::ChosenWord(w) => format!("{w} was chosen"),
             Condition::Phase(p) => match p {
-                PhaseCond::Combat => "it's combat".into(),
+                PhaseCond::Combat => "{alt:it's combat|it's a combat phase}".into(),
                 // Any player's main phase.
                 PhaseCond::MainPhase => "it's a main phase".into(),
                 PhaseCond::Upkeep => "it's an upkeep step".into(),
@@ -1421,12 +1447,9 @@ impl Renderer<'_> {
             // "it wasn't cast" is judged as the object last existed (CR 608.2h, as the
             // comparison reads "if it was"): "it isn't cast".
             Condition::WasCast => "{alt:you didn't cast it|it wasn't cast|it isn't cast}".into(),
-            // "If you didn't cast it from your hand" / "if ~ was cast from anywhere other
-            // than your hand".
-            Condition::CastFrom(z) => {
-                let z = zone_word(*z);
-                format!("{{alt:you didn't cast it from your {z}|~ {{alt:was|is}} cast from anywhere other than your {z}}}")
-            }
+            // "If you didn't cast it from your hand". (Not "if ~ was cast from anywhere
+            // other than your hand", which a copy wasn't, CR 707.10.)
+            Condition::CastFrom(z) => format!("you didn't cast it from your {}", zone_word(*z)),
             // "If you didn't cast it from your hand": not cast, or cast from elsewhere.
             Condition::And(v)
                 if v.len() == 2
@@ -1520,11 +1543,11 @@ impl Renderer<'_> {
             };
         }
         // "if another opponent controls one or more nonland permanents that spell could
-        // target": an opponent other than the controller of what the spell targets.
+        // target": an opponent other than the controller of what the spell targeted.
         if let (Filter::And(v), false) = (f, negated) {
             let other_than_targeted = |x: &Filter| {
                 matches!(x, Filter::Not(n) if matches!(n.as_ref(), Filter::ControlledByPlayer(p)
-                    if matches!(p.as_ref(), PlayerRef::ControllerOf(s) if matches!(s.as_ref(), Sel::All(t) if matches!(t, Filter::TargetOf(ts) if matches!(ts.as_ref(), Sel::TriggerSpell))))))
+                    if matches!(p.as_ref(), PlayerRef::ControllerOf(s) if matches!(s.as_ref(), Sel::TriggerSpellTargets))))
             };
             if v.iter().any(other_than_targeted)
                 && v.iter()
@@ -2571,6 +2594,7 @@ impl Renderer<'_> {
                 format!("for as long as {c}")
             }
             Duration::Permanent => String::new(),
+            Duration::UntilUnattached => "until it becomes unattached".into(),
             Duration::WhileFaceDown => String::new(),
             Duration::WhileAffectedHasCounter(k) => format!(
                 "for as long as it has {} on it",
@@ -2722,22 +2746,6 @@ fn two_zone_count(v: &[Value]) -> Option<(Filter, Vec<ZoneKind>)> {
         return None;
     }
     Some((Filter::and(ra), vec![za, zb]))
-}
-
-/// The cards "revealed this way" (see `value_results::this_way_sel`): those a reveal
-/// instruction left in [`vars::DUG`], the cards revealed one at a time that it didn't
-/// ([`vars::REVEALED`]), and the cards revealed from a hand.
-pub(crate) fn is_revealed_this_way(s: &Sel) -> bool {
-    let Sel::Union(v) = s else { return false };
-    match v.as_slice() {
-        [Sel::Var(a), Sel::Matching(b, Filter::Not(n)), Sel::Var(c)] => {
-            *a == vars::DUG
-                && matches!(b.as_ref(), Sel::Var(x) if *x == vars::REVEALED)
-                && matches!(n.as_ref(), Filter::In(d) if matches!(d.as_ref(), Sel::Var(x) if *x == vars::DUG))
-                && *c == crate::kw::reveal_from_hand::REVEALED
-        }
-        _ => false,
-    }
 }
 
 /// "attacking", "blocking": a combat status, said of a creature.

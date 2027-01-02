@@ -313,6 +313,18 @@ pub(crate) fn other_stacks(g: &Game) -> impl Iterator<Item = ObjectId> + '_ {
     turns.flat_map(|c| c.stack.iter().copied())
 }
 
+/// `id` is no longer on the stack: it's taken off whichever marker's it was on (CR 807.5), the
+/// one being played included.
+pub(crate) fn take_off_stacks(g: &mut Game, id: ObjectId) {
+    g.stack.retain(|x| *x != id);
+    let Some(gm) = g.multiplayer.grand_melee.as_mut() else {
+        return;
+    };
+    for c in gm.markers.iter_mut().filter_map(|m| m.ctx.as_mut()) {
+        c.stack.retain(|x| *x != id);
+    }
+}
+
 /// Queues an extra turn for `p` immediately before their next turn, with what happens as
 /// it begins (CR 807.4i, 807.4j).
 fn push_extra_before_next(g: &mut Game, p: PlayerId, actions: Vec<(Ctx, Effect)>) {
@@ -881,7 +893,11 @@ pub fn trigger_stack(
         switch_to(g, j);
         return Some(cur);
     }
+    // Not that of a marker whose holder waits to begin a turn (CR 807.4d): nobody has priority
+    // for it meanwhile, and it goes with the marker if that's removed (CR 807.4g; register
+    // `grand-melee-no-priority-for-a-waiting-markers-stack`).
     let options: Vec<usize> = (0..n)
+        .filter(|j| *j == cur || gm(g).markers[*j].taking_turn)
         .filter(|j| gets_priority_for(g, controller, *j))
         .collect();
     let pick = match options.len() {

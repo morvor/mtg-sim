@@ -126,7 +126,7 @@ fn spells_have_demonstrate(l: &str, text: &str, _ctx: &CompileContext) -> Option
             if !end(tail).is_empty() {
                 return None;
             }
-            alts.push(f);
+            alts.push(crate::oracle::phrases::without_probe_card(f));
         }
         parts.push(if alts.len() == 1 {
             alts.pop()?
@@ -189,7 +189,7 @@ fn counter_spell_not_cast_from_hand(l: &str, b: &mut Builder) -> Option<Effect> 
     let spec = TargetSpec::object(
         Filter::And(vec![
             Filter::Spell,
-            Filter::Not(Box::new(Filter::CastFrom(ZoneKind::Hand))),
+            Filter::not(Filter::Custom(crate::custom::CAST_FROM_OWNERS_HAND.into())),
         ]),
         text,
     );

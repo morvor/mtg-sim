@@ -53,6 +53,7 @@ impl KeywordRules for PayAnyAmountOfLife {
         };
         if let Some(src) = ctx.source {
             g.objects[src.0 as usize].choices.number = Some(paid as i32);
+            crate::choices::own_choice(ctx, |then| then.number = Some(paid as i32));
         }
         true
     }

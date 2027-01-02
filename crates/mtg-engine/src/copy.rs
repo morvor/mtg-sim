@@ -133,7 +133,7 @@ pub fn copy_spell_except(
     mods: &[crate::ability::Modification],
 ) -> Option<ObjectId> {
     let id = copy_spell_quiet(g, spell, controller)?;
-    add_copy_exceptions(g, id, controller, mods);
+    add_copy_exceptions(g, id, mods);
     let before = chosen_targets(g, id);
     if new_targets && has_chosen_targets(g, id) {
         let keep = g.ask(
@@ -204,6 +204,33 @@ pub fn announce_unchanged_targets(g: &mut Game, copy: ObjectId, before: &[Entity
     }
 }
 
+/// Leaves of `cast`, how a spell was cast, what a copy of that spell has of it, or a card put
+/// onto the stack as one (Ertai's Meddling): the decisions made for the original and the costs
+/// paid, as though they had been paid for the copy (CR 707.10; the rulings of most effects that
+/// copy spells), but nothing about the casting, since a copy isn't cast:
+///
+/// - No mana was spent to cast it ("the amount of {B} spent on X" is 0), and it wasn't cast at
+///   any particular time ("any time a sorcery couldn't have been cast").
+/// - It didn't escape, which is to be cast from a graveyard (CR 702.138b), though the cost its
+///   original was cast for is one it was paid.
+/// - Nobody controlled anything "as they cast" it ("... or controlled a Dragon as you cast this
+///   spell"), though a card revealed as a cost was revealed for the copy too.
+pub(crate) fn not_cast(cast: &mut CastInfo) {
+    cast.was_cast = false;
+    cast.mana_spent.clear();
+    cast.mana_spent_snow = 0;
+    cast.mana_spent_snow_types.clear();
+    cast.mana_spent_on_x.clear();
+    cast.mana_sources.clear();
+    cast.instant_timing = false;
+    cast.main_phase = false;
+    let about_the_casting = [
+        crate::kw::escape::ESCAPE,
+        crate::kw::revealed_or_controlled::CONTROLLED,
+    ];
+    (cast.paid).retain(|p| !about_the_casting.contains(&p.as_str()));
+}
+
 /// `Event::Custom` name: a copy of an activated or triggered ability was put onto the
 /// stack (CR 707.10); `obj` is the copy, `player` its controller. (A copy of a spell is
 /// reported by `Event::SpellCopied`.)
@@ -244,22 +271,15 @@ pub fn copy_spell_quiet(g: &mut Game, spell: ObjectId, controller: PlayerId) -> 
     }
     copy.prev = None;
     copy.next = None;
+    // A copy of a face-down spell has its face-down characteristics as its copiable values (see
+    // `copy_changes`) but is face up, and so is the token it becomes (CR 707.2; register
+    // `a-copy-of-a-face-down-spell-is-face-up`).
+    copy.face_down = false;
     // Being a commander is a property of the card, not a copiable value (CR 903.3): a copy
     // of a commander spell isn't a commander, nor is the token it becomes.
     copy.is_commander = false;
     if let Some(si) = copy.stack.as_mut() {
-        // A copy isn't cast (CR 707.10), so no mana was spent to cast it (it copies
-        // decisions such as X and additional costs, not the payment: "the amount of {B}
-        // spent on X" is 0 for a copy), and it wasn't cast at any particular time (a copy
-        // of a spell cast "any time a sorcery couldn't have been cast" wasn't).
-        si.cast.was_cast = false;
-        si.cast.mana_spent.clear();
-        si.cast.mana_spent_snow = 0;
-        si.cast.mana_spent_snow_types.clear();
-        si.cast.mana_spent_on_x.clear();
-        si.cast.mana_sources.clear();
-        si.cast.instant_timing = false;
-        si.cast.main_phase = false;
+        not_cast(&mut si.cast);
         // A copy of an ability isn't activated (CR 707.10): the "for as long as" durations
         // of its effects start as it's put onto the stack (register
         // `copied-ability-duration-starts-as-the-copy-is-created`).
@@ -274,7 +294,8 @@ pub fn copy_spell_quiet(g: &mut Game, spell: ObjectId, controller: PlayerId) -> 
         g.saved_ctx.insert(id, ctx);
     }
     // Cards spliced onto the spell were choices made while casting it (CR 702.47).
-    crate::splice::copy_splices(g, spell, id);
+    crate::splice::copy_splices(g, id);
+    copy_changes(g, &orig, id);
     // A copy of a prepare spell is one too (CR 723.3d).
     crate::designations::spell_copied(g, spell, id);
     g.dirty = true;
@@ -297,6 +318,47 @@ pub fn copy_spell_quiet(g: &mut Game, spell: ObjectId, controller: PlayerId) -> 
     Some(id)
 }
 
+/// The copy `copy` of the spell `orig`, with its card and face, has its copiable values (CR
+/// 707.2, 707.3): where `orig` is itself a copy put onto the stack with exceptions, those are
+/// part of them (a copy of Fork's copy is red too, CR 707.9b), and where it's face down, they're
+/// what's listed for it (CR 708.2).
+fn copy_changes(g: &mut Game, orig: &GameObject, copy: ObjectId) {
+    use crate::game::Layer1;
+    let made = orig.copiable_changes.as_deref();
+    let effects = if orig.face_down || made.is_some_and(|m| m.is_copy) {
+        vec![Layer1::Copy {
+            values: Box::new(orig.copiable.clone()),
+            exceptions: vec![],
+        }]
+    } else if let Some(made) = made {
+        made.changes.clone()
+    } else {
+        return;
+    };
+    for layer1 in effects {
+        add_layer1(g, copy, layer1);
+    }
+}
+
+/// Adds a layer 1 effect of its own to the spell copy `copy`, which lasts for as long as it
+/// exists, as the token it becomes too.
+fn add_layer1(g: &mut Game, copy: ObjectId, layer1: crate::game::Layer1) {
+    let id = g.new_effect_id();
+    let timestamp = g.new_timestamp();
+    g.effects.push(crate::game::ContinuousEffect {
+        id,
+        source: Some(copy),
+        controller: g.obj(copy).controller,
+        timestamp,
+        duration: crate::ability::Duration::Permanent,
+        affected: crate::game::Affected::Objects(vec![copy]),
+        mods: vec![],
+        layer1: Some(layer1),
+        created_turn: g.turn.number,
+    });
+    g.dirty = true;
+}
+
 /// Undoes [`copy_spell_quiet`] for a copy that turns out not to be created (CR 707.10e: its
 /// specified target isn't a legal target for it): it leaves the stack with everything
 /// putting it there set up (keep this in step with `copy_spell_quiet`), and the events
@@ -317,35 +379,23 @@ pub(crate) fn uncreate_copy(g: &mut Game, copy: ObjectId, events_before: usize) 
 /// Makes `mods` exceptions of the copy effect that created the spell copy `copy`
 /// ("except the copy isn't legendary", CR 707.9b): a copy effect on it that copies its
 /// own copiable values with those exceptions, lasting for as long as it exists (a copy
-/// of a permanent spell keeps its copiable values as it becomes a token, CR 608.3f).
-pub fn add_copy_exceptions(
-    g: &mut Game,
-    copy: ObjectId,
-    controller: PlayerId,
-    mods: &[crate::ability::Modification],
-) {
+/// of a permanent spell keeps its copiable values as it becomes a token, CR 608.3f). A copy
+/// of a double-faced spell has them on both its faces (CR 707.10g).
+pub fn add_copy_exceptions(g: &mut Game, copy: ObjectId, mods: &[crate::ability::Modification]) {
+    use crate::game::Layer1;
     if mods.is_empty() {
         return;
     }
-    let values = g.obj(copy).copiable.clone();
-    let id = g.new_effect_id();
-    let timestamp = g.new_timestamp();
-    let created_turn = g.turn.number;
-    g.effects.push(crate::game::ContinuousEffect {
-        id,
-        source: Some(copy),
-        controller,
-        timestamp,
-        duration: crate::ability::Duration::Permanent,
-        affected: crate::game::Affected::Objects(vec![copy]),
-        mods: vec![],
-        layer1: Some(crate::game::Layer1::Copy {
-            values: Box::new(values),
-            exceptions: mods.to_vec(),
-        }),
-        created_turn,
-    });
-    g.dirty = true;
+    let exceptions = mods.to_vec();
+    let layer1 = if crate::copy_rules::has_values_of_its_faces(g, copy) {
+        Layer1::FaceExceptions(exceptions)
+    } else {
+        Layer1::Copy {
+            values: Box::new(g.obj(copy).copiable.clone()),
+            exceptions,
+        }
+    };
+    add_layer1(g, copy, layer1);
     g.recompute();
 }
 
@@ -502,11 +552,30 @@ pub fn has_chosen_targets(g: &Game, id: ObjectId) -> bool {
     })
 }
 
+/// Whether a copy exception gives the copy a characteristic-defining ability that defines both
+/// its power and its toughness ("except it has "This creature's power and toughness are each
+/// equal to ..."").
+fn adds_pt_cda(m: &crate::ability::Modification) -> bool {
+    use crate::ability::{AbilityKind, Modification, StaticEffect};
+    let Modification::AddAbility(a) = m else {
+        return false;
+    };
+    let AbilityKind::Static(s) = &a.kind else {
+        return false;
+    };
+    let StaticEffect::Continuous { mods, .. } = &s.effect else {
+        return false;
+    };
+    s.is_cda && (mods.iter()).any(|m| matches!(m, Modification::CdaPT(Some(_), Some(_))))
+}
+
 /// CR 707.9d: when a copy effect provides specific values for a characteristic (its
 /// exceptions set power and toughness, colors, or creature types) or doesn't copy it (the
 /// copy retains its own color), the copied object's characteristic-defining abilities that
 /// define that characteristic aren't copied, and for color neither is its color indicator.
-/// Exceptions that only add types ("in addition to its other types") don't count.
+/// Exceptions that only add types ("in addition to its other types") don't count. One that
+/// gives the copy an ability defining its power and toughness (Colossal Clone Master) provides
+/// them too (register `copy-exception-ability-defining-power-and-toughness`).
 pub fn drop_overridden_cdas(
     v: &mut crate::object::Characteristics,
     exceptions: &[crate::ability::Modification],
@@ -515,7 +584,7 @@ pub fn drop_overridden_cdas(
     use crate::keywords::KeywordKind;
     let sets_pt = exceptions
         .iter()
-        .any(|m| matches!(m, Modification::SetPT(Some(_), Some(_))));
+        .any(|m| matches!(m, Modification::SetPT(Some(_), Some(_))) || adds_pt_cda(m));
     let sets_color = exceptions
         .iter()
         .any(|m| matches!(m, Modification::SetColors(_) | Modification::KeepsOwnColor));

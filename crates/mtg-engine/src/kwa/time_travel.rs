@@ -46,16 +46,15 @@ pub fn time_travel(g: &mut Game, p: PlayerId, source: Option<ObjectId>) {
     let mut remove = Vec::new();
     for id in candidates(g, p) {
         let prompt = format!("Time travel: {}", g.describe(id));
-        match g.ask_option(
-            p,
-            source,
-            &prompt,
-            vec![
-                "Put a time counter on it".into(),
-                "Remove a time counter from it".into(),
-                "Neither".into(),
-            ],
-        ) {
+        // (Not one it can't have, CR 608.2d: Solemnity.)
+        let put = !crate::counter_rules::counters_prevented(g, id, counters::TIME);
+        let mut options = vec![
+            "Put a time counter on it".to_string(),
+            "Remove a time counter from it".into(),
+            "Neither".into(),
+        ];
+        options.drain(..usize::from(!put));
+        match g.ask_option(p, source, &prompt, options) + usize::from(!put) {
             0 => add.push(id),
             1 => remove.push(id),
             _ => {}

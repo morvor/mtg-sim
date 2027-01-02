@@ -106,6 +106,100 @@ fn invalid_answers_get_an_error_and_are_asked_again() {
 }
 
 #[test]
+fn a_payment_is_offered_by_what_it_costs() {
+    cr!("601.2g");
+    interp!("automatic-mana-payment");
+    let mut t = TestGame::new(2);
+    t.set_step(P0, mtg_engine::turn::Step::PrecombatMain);
+    t.battlefield(P0, "Caves of Koilos");
+    let pet = t.battlefield(P0, "Blood Pet");
+    let spell = t.hand(P0, "Disfigure");
+    // Its target, and then the payment.
+    let s = scripted(&[r#"{"indices": [0]}"#, r#"{"index": 1}"#]);
+    let agent = ProtocolAgent::new(P0, s.clone(), any_cards());
+    let other = mtg_engine::decision::PassiveAgent;
+    t.g.set_agents(vec![Box::new(agent), Box::new(other)]);
+    t.g.cast_spell(P0, spell, Default::default()).unwrap();
+    let seen = s.seen.lock().unwrap();
+    assert_eq!(seen.len(), 2);
+    let asked = &seen[1];
+    assert_eq!(asked.kind, "payment");
+    assert_eq!(asked.prompt, "Choose how to pay {B} for Disfigure");
+    let options = asked.options.iter();
+    let options: Vec<_> = options
+        .map(|o| (o.text.as_str(), o.life, o.takes.clone()))
+        .collect();
+    assert_eq!(
+        options,
+        [
+            ("1 damage from Caves of Koilos", Some(1), vec![]),
+            ("sacrifice Blood Pet", Some(0), vec![pet.0]),
+        ]
+    );
+    assert!(!t.on_battlefield(pet));
+    assert_eq!(t.life(P0), 20);
+}
+
+/// A transport that answers each request with the option whose text contains the next of some words.
+struct ByText {
+    words: VecDeque<&'static str>,
+    seen: Arc<Mutex<Vec<Request>>>,
+}
+
+impl Transport for ByText {
+    fn ask(&mut self, req: &Request) -> Result<Result<JsonAnswer, String>, Closed> {
+        self.seen.lock().unwrap().push(req.clone());
+        let Some(word) = self.words.pop_front() else {
+            return Err(Closed("script over".into()));
+        };
+        let option = req.options.iter().find(|o| o.text.contains(word));
+        let index = option.unwrap_or_else(|| panic!("{word}: {req:?}")).index;
+        Ok(JsonAnswer::parse(&match req.kind.as_str() {
+            "targets" => format!(r#"{{"indices": [{index}]}}"#),
+            _ => format!(r#"{{"index": {index}}}"#),
+        }))
+    }
+}
+
+/// Gut Shot ({R/P}) at Terror of the Peaks ("Spells your opponents cast that target this creature
+/// cost an additional 3 life to cast.") with Ashiok, Wicked Manipulator ("If you would pay life
+/// while your library has at least that many cards in it, exile that many cards from the top of
+/// your library instead.") and four cards in the library: the payment made first exiles cards.
+#[test]
+fn which_payment_of_life_is_made_first_is_asked_where_it_matters() {
+    cr!("119.4", "601.2h");
+    interp!("life-payments-of-a-cost-in-the-order-chosen");
+    for (first, left) in [("Pay 3 life first", (18, 1)), ("Pay 2 life first", (17, 2))] {
+        let mut t = TestGame::new(2);
+        t.set_step(P0, mtg_engine::turn::Step::PrecombatMain);
+        t.battlefield(P0, "Ashiok, Wicked Manipulator");
+        t.battlefield(P1, "Terror of the Peaks");
+        let n = t.library_size(P0) as u32;
+        t.g.mill(P0, n);
+        for _ in 0..4 {
+            t.library_top(P0, "Island");
+        }
+        let spell = t.hand(P0, "Gut Shot");
+        let seen: Arc<Mutex<Vec<Request>>> = Arc::default();
+        let by_text = ByText {
+            words: ["2 life", "Terror of the Peaks", first].into(),
+            seen: seen.clone(),
+        };
+        let agent = ProtocolAgent::new(P0, by_text, any_cards());
+        let other = mtg_engine::decision::PassiveAgent;
+        t.g.set_agents(vec![Box::new(agent), Box::new(other)]);
+        t.g.cast_spell(P0, spell, Default::default()).unwrap();
+        let seen = seen.lock().unwrap();
+        let asked = seen.last().unwrap();
+        assert_eq!((seen.len(), asked.kind.as_str()), (3, "choose_option"));
+        assert_eq!(asked.prompt, "Which payment of life do you make first?");
+        let options: Vec<&str> = asked.options.iter().map(|o| o.text.as_str()).collect();
+        assert_eq!(options, ["Pay 3 life first", "Pay 2 life first"]);
+        assert_eq!((t.life(P0), t.library_size(P0)), left);
+    }
+}
+
+#[test]
 fn too_many_invalid_answers_fall_back_to_the_default() {
     interp!("external-agent-invalid-answers");
     let t = TestGame::new(2);

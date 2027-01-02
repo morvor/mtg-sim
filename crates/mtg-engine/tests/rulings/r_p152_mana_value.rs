@@ -509,7 +509,7 @@ fn cemetery_desecrator_chooses_mode_and_target_after_exiling() {
     let n = t.asked().len();
     t.enter(P0, "Cemetery Desecrator");
     t.resolve_all();
-    let asked = &t.asked()[n..];
+    let asked = &t.offered_since(n);
     let exile_at = asked
         .iter()
         .position(|(_, d)| matches!(d, Decision::ChooseEntities { .. }))

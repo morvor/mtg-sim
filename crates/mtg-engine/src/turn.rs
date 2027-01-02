@@ -280,13 +280,21 @@ impl Game {
         }
         while self.result.is_none() {
             self.advance();
-            if self.turn.number > self.config.max_turns
-                || self.actions_taken > self.config.max_actions
-            {
+            if self.past_its_limits() {
                 self.draw_game();
             }
         }
         self.result.clone().unwrap()
+    }
+
+    /// Whether the game has passed one of the limits of its configuration, past which it's
+    /// declared a draw (register `simulation-limits`).
+    pub fn past_its_limits(&self) -> bool {
+        let c = &self.config;
+        self.turn.number > c.max_turns
+            || self.actions_taken > c.max_actions
+            || c.max_permanents
+                .is_some_and(|n| self.battlefield.len() > n as usize)
     }
 
     /// Begins a new turn for `active`.
@@ -343,6 +351,7 @@ impl Game {
         self.turn.attacked_players.clear();
         self.turn.first_draw_skipped = false;
         self.last_turn_history = std::mem::take(&mut self.history);
+        self.last_turn_history.played = ended.is_some();
         self.history.began_at = self.next_timestamp;
         let events = std::mem::take(&mut self.turn_events);
         self.game_events.extend(
@@ -357,6 +366,7 @@ impl Game {
         crate::turn_start::record(self);
         for p in self.active_players() {
             self.players[p.idx()].turns_taken += 1;
+            self.players[p.idx()].extra_turns_begun += u32::from(extra);
         }
         // Per-turn records start afresh (in Grand Melee, not those of players taking
         // another turn at the same time, CR 807.4).
@@ -557,6 +567,7 @@ impl Game {
             Action::Pass => self.pass_priority(p),
             Action::Concede => {
                 // CR 104.3a: a player can concede at any time.
+                self.end_mandatory_stretch();
                 self.player_loses(p);
                 self.turn.passes = 0;
                 if self.turn.priority == Some(p) {
@@ -564,10 +575,17 @@ impl Game {
                 }
             }
             other => {
+                let asked = self.choices_asked();
                 // CR 807.5b: with priority for several stacks, the player specifies the
                 // stack as they announce the spell or ability.
                 let chosen = crate::multiplayer::grand_melee::announce_stack(self, p, &other);
-                let done = self.perform_action(p, other).is_ok();
+                let done = self.perform_action(p, other.clone()).is_ok();
+                if done {
+                    self.end_mandatory_stretch();
+                    crate::shortcuts::record_choice(self, p, &other);
+                } else {
+                    self.reversed_choices(asked);
+                }
                 if let Some(c) = chosen {
                     crate::multiplayer::grand_melee::finish_announced(self, p, c, done);
                 }
@@ -583,7 +601,10 @@ impl Game {
                     self.turn.priority = Some(p);
                 } else {
                     // An agent that keeps proposing illegal actions passes.
-                    self.pass_priority(p);
+                    if !self.check_mandatory_loop() {
+                        crate::shortcuts::record_choice(self, p, &Action::Pass);
+                        self.pass_priority(p);
+                    }
                 }
             }
         }
@@ -878,7 +899,9 @@ impl Game {
                 .permanents()
                 .filter(|o| o.controller == active && o.tapped)
                 .map(|o| o.id)
-                .filter(|id| !self.doesnt_untap(*id))
+                // Nor one that "can't become untapped": no limit counts it, and nothing
+                // replaces what can't happen (CR 614.17c).
+                .filter(|id| !self.doesnt_untap(*id) && crate::draw_rules::could_untap(self, *id))
                 .collect();
             self.choose_untaps(active, &mut to_untap);
             self.limit_untaps(active, &mut to_untap);
@@ -1051,9 +1074,9 @@ impl Game {
                     excess as u32,
                     excess as u32,
                 );
-                for c in chosen {
-                    self.discard(active, c, None);
-                }
+                // At the same time (CR 514.1, 701.9a): their owner arranges them (CR 404.3).
+                let cards: Vec<_> = chosen.into_iter().map(|c| (active, c)).collect();
+                self.discard_together(&cards, None);
             }
         }
         // CR 514.2: remove damage; end "until end of turn" effects.

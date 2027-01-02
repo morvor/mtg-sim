@@ -1,13 +1,15 @@
 //! CR 601.2g-h, 602.2b, 605.3a: on random small boards, a cost can be paid exactly when some way of
-//! using the mana abilities there pays for it, where one of them costs mana (a filter: Izzet
+//! using the mana abilities there pays for it, where one or two of them cost mana (filters: Izzet
 //! Signet, Nykthos), permanents are sacrificed for mana, and the cost exiles cards from its
 //! player's graveyard, for a part of it or for delve: the card of a permanent sacrificed for its
-//! own mana may be one of them, also of one that paid the filter's cost. Mana that costs life and
-//! Phyrexian symbols compete for the same life. A cost that's offered is paid by default, and if
-//! a part of it lacks cards, with as few permanents sacrificed for their mana as it needs. What
-//! each permanent makes is written out by hand ([`ways`], [`filter`]) and every combination is
-//! tried; nothing of the engine's payment planner is used. MTG_FED_SEED and MTG_FED_BOARDS try
-//! other boards.
+//! own mana may be one of them, also of one that paid a filter's cost. Mana that costs life and
+//! Phyrexian symbols compete for the same life. A cost that's offered is paid by default, giving up
+//! as little for its mana as it needs, in the order of the register's `automatic-mana-payment`
+//! ([`Given`]). What each permanent makes is written out by hand ([`ways`], [`filter`]) and every
+//! combination is tried; nothing of the engine's payment planner is used. MTG_FED_SEED and
+//! MTG_FED_BOARDS try other boards: one of about 5,000 is known to give up more than it needs, or
+//! not to be offered, most of them for a Nykthos that counts what's sacrificed
+//! (`docs/agents/engine-gaps.md`, "Left by mana-payment-question").
 
 use crate::r105_util::card_from_text;
 use crate::r601_audit_common::*;
@@ -20,6 +22,8 @@ use mtg_engine::object::{CastMethod, Zone};
 use mtg_engine::testing::*;
 use mtg_engine::turn::Step;
 use mtg_engine::*;
+use std::cell::RefCell;
+use std::collections::HashSet;
 
 /// The types one mana can be, or that can pay one symbol: letters of "WUBRGC".
 type Types = &'static str;
@@ -54,6 +58,22 @@ fn gone(makes: &[Types]) -> Way {
         ..way(makes)
     }
 }
+
+/// What a payment gives up, the dearest first (register `automatic-mana-payment`): whether the
+/// player dies of it, how many permanents that aren't made for their mana, how much life, and how
+/// many that are.
+type Given = (bool, usize, i32, usize);
+
+/// Those neither creatures nor lands that do nothing but make mana by being sacrificed or exiled
+/// (register `made-for-its-mana`). Skull of Ramos can be tapped for it too.
+const MADE_FOR_MANA: [&str; 6] = [
+    "Lotus Petal",
+    "Ether",
+    "Black Lotus",
+    "Chromatic Star",
+    "Guild Globe",
+    "Kaleidostone",
+];
 
 /// The permanents on the boards.
 const SOURCES: [&str; 28] = [
@@ -111,11 +131,9 @@ fn ways(name: &str, tapped: bool) -> Vec<Way> {
         "Wastes" => tap(vec![way(&["C"])]),
         "Tundra" => tap(vec![way(&["WU"])]),
         "Birds of Paradise" => tap(vec![way(&[ANY])]),
-        // "{T}: Add one mana of any color." "{T}, Exert this creature: Add two mana of any one color."
-        "Oasis Ritualist" => {
-            let two = COLORS.iter().map(|c| way(&[c, c]));
-            tap(std::iter::once(way(&[ANY])).chain(two).collect())
-        }
+        // "{T}: Add one mana of any color." The payment never uses "{T}, Exert this creature: Add
+        // two mana of any one color." (register `never-exerted-for-mana-automatically`).
+        "Oasis Ritualist" => tap(vec![way(&[ANY])]),
         "Sol Ring" => tap(vec![way(&["C", "C"])]),
         "Simic Growth Chamber" => tap(vec![way(&["G", "U"])]),
         // "{T}, Pay 1 life: Add one mana of any color."
@@ -176,6 +194,10 @@ const FILTERS: [&str; 12] = [
     "Nykthos, Shrine to Nyx",
     "Crypt of Agadeem",
 ];
+
+/// How often Energy Refractor's ability is activated for one payment at most (the payment plans no
+/// more: register `repeatable-mana-abilities-planned-per-activation`).
+const AGAIN: usize = 3;
 
 /// What a filter's ability that costs mana adds.
 enum Makes {
@@ -526,62 +548,78 @@ impl Board {
             .sum()
     }
 
-    /// Whether some of the `ways` to use the mana abilities pays the cost, with at most one
-    /// filter.
+    /// Whether some of the `ways` to use the mana abilities pays the cost.
     fn payable(&self, ways: Ways) -> bool {
         let mut filters = self.filters().into_iter();
-        filters.any(|f| self.payable_with(f, ways))
+        filters.any(|f| self.payable_with(&f, ways))
     }
 
-    /// The filters a payment could use, `None` for one without.
-    fn filters(&self) -> Vec<Option<usize>> {
-        // (Energy Refractor's ability doesn't tap it.)
-        let usable = |i: &usize| {
-            let p = &self.perms[*i];
-            FILTERS.contains(&p.name) && (!p.tapped || p.name == "Energy Refractor")
-        };
-        let filters = (0..self.perms.len()).filter(usable).map(Some);
-        std::iter::once(None).chain(filters).collect()
+    /// The filters a payment could activate, in order, fewer first: each once, but for Energy
+    /// Refractor, whose ability doesn't tap it (up to [`AGAIN`] times).
+    fn filters(&self) -> Vec<Vec<usize>> {
+        let mut orders: Vec<Vec<usize>> = vec![vec![]];
+        let mut from = 0;
+        while from < orders.len() {
+            for i in 0..self.perms.len() {
+                let p = &self.perms[i];
+                let refractor = p.name == "Energy Refractor";
+                let times = orders[from].iter().filter(|f| **f == i).count();
+                let more = if refractor {
+                    times < AGAIN
+                } else {
+                    times == 0 && !p.tapped
+                };
+                if FILTERS.contains(&p.name) && more {
+                    orders.push([&orders[from][..], &[i]].concat());
+                }
+            }
+            from += 1;
+        }
+        orders
     }
 
-    /// Whether the graveyard has too few cards for the part of the cost that exiles some.
-    fn short_of_cards(&self) -> bool {
-        let (n, creatures) = self.exile;
-        let there = |c: &&&str| !creatures || creature(c);
-        self.graveyard.iter().filter(there).count() < n
+    /// Whether a payment could use several filters, or one of them more than once: "{2}: Add one
+    /// mana of any color."
+    fn several_filters(&self) -> bool {
+        self.filters().len() > 2 || self.perms.iter().any(|p| p.name == "Energy Refractor")
     }
 
-    fn payable_with(&self, f: Option<usize>, allowed: Ways) -> bool {
-        self.each_payable(f, allowed, &mut |_| false)
+    fn payable_with(&self, filters: &[usize], allowed: Ways) -> bool {
+        self.each_payable(filters, allowed, &mut |_| false)
     }
 
-    /// The fewest permanents that mana abilities of their own sacrifice in a payment the
-    /// engine plans, if there's one.
-    fn fewest_sacrificed(&self) -> Option<usize> {
-        let mut fewest: Option<usize> = None;
+    /// The least that mana abilities give up in a payment the engine plans, if there's one.
+    fn least_given(&self) -> Option<Given> {
+        let mut least: Option<Given> = None;
         for f in self.filters() {
-            self.each_payable(f, Ways::Planned, &mut |n| {
-                fewest = Some(fewest.map_or(n, |m| m.min(n)));
-                n > 0
+            self.each_payable(&f, Ways::Planned, &mut |n| {
+                least = Some(least.map_or(n, |m| m.min(n)));
+                n > Given::default()
             });
         }
-        fewest
+        least
     }
 
-    /// Tries every way to use the mana abilities with the filter `f`, if any; `more`, given how
-    /// many permanents one that pays sacrifices for their own mana, says whether to look on.
-    /// Whether one pays.
+    /// What giving up these permanents for their mana costs, with so much life.
+    fn given(&self, gone: impl Iterator<Item = usize>, life: i32) -> Given {
+        let (made, others): (Vec<usize>, Vec<usize>) =
+            gone.partition(|i| MADE_FOR_MANA.contains(&self.perms[*i].name));
+        let dead = life > 0 && life >= self.life;
+        (dead, others.len(), life, made.len())
+    }
+
+    /// Tries every way to use the mana abilities with `filters` in this order; `more`, given what
+    /// one that pays gives up, says whether to look on. Whether one pays.
     fn each_payable(
         &self,
-        f: Option<usize>,
+        filters: &[usize],
         allowed: Ways,
-        more: &mut dyn FnMut(usize) -> bool,
+        more: &mut dyn FnMut(Given) -> bool,
     ) -> bool {
-        let of_filter = f.map(|i| filter(self.perms[i].name));
         let all: Vec<Vec<Way>> = (0..self.perms.len())
             .map(|i| {
                 let p = &self.perms[i];
-                let mut v = if f == Some(i) {
+                let mut v = if filters.contains(&i) {
                     vec![]
                 } else {
                     ways(p.name, p.tapped)
@@ -605,15 +643,21 @@ impl Board {
                 v
             })
             .collect();
+        // (The most life that may be paid for symbols.)
+        let most = 2 * self.symbols.iter().filter(|s| s.or_life).count() as i32;
         let mut choice = vec![0; all.len()];
         let mut found = false;
         loop {
             let used: Vec<&Way> = all.iter().zip(&choice).map(|(w, c)| &w[*c]).collect();
-            if self.pays_with(f, of_filter.as_ref(), &used, allowed) {
+            let pays = |for_symbols: i32| self.pays_with(filters, &used, allowed, for_symbols);
+            if pays(most) {
                 found = true;
-                let by_filter = usize::from(of_filter.as_ref().is_some_and(|x| x.2));
-                let by_own = used.iter().filter(|w| w.fed || w.exiled).count();
-                if !more(by_own + by_filter) {
+                let by_filter = filters.iter().filter(|f| filter(self.perms[**f].name).2);
+                let by_own = (0..used.len()).filter(|i| used[*i].fed || used[*i].exiled);
+                let by_own = by_filter.copied().chain(by_own);
+                let for_symbols = (0..most).step_by(2).find(|l| pays(*l)).unwrap_or(most);
+                let life = used.iter().map(|w| w.life).sum::<i32>() + for_symbols;
+                if !more(self.given(by_own, life)) {
                     return true;
                 }
             }
@@ -625,22 +669,18 @@ impl Board {
         }
     }
 
-    fn pays_with(
-        &self,
-        f: Option<usize>,
-        of_filter: Option<&(Vec<Types>, Makes, bool)>,
-        used: &[&Way],
-        allowed: Ways,
-    ) -> bool {
+    /// Whether these ways to use them pay, with no more than so much life `for_symbols`.
+    fn pays_with(&self, filters: &[usize], used: &[&Way], allowed: Ways, for_symbols: i32) -> bool {
         let planned = allowed != Ways::All;
         let life = self.life - used.iter().map(|w| w.life).sum::<i32>();
         if life < 0 {
             return false;
         }
+        let life = life.min(for_symbols);
         // The cards there for the part that exiles some, and for delve.
         let fed = |i: usize| {
             let p = &self.perms[i];
-            let by_filter = f == Some(i) && of_filter.is_some_and(|x| x.2);
+            let by_filter = filters.contains(&i) && filter(p.name).2;
             let goes = match allowed {
                 Ways::All => used[i].gone && !used[i].exiled || by_filter,
                 Ways::Planned => used[i].fed,
@@ -666,36 +706,66 @@ impl Board {
         } else {
             0
         };
-        let mut units: Vec<(Types, Option<usize>)> = self.pool.iter().map(|t| (*t, None)).collect();
+        let mut units: Vec<Unit> = self.pool.iter().map(|t| (*t, None)).collect();
         for (i, w) in used.iter().enumerate() {
             units.extend(w.makes.iter().map(|t| (*t, Some(i))));
         }
-        let made = match of_filter {
-            Some((_, Makes::Of(v), _)) => v.iter().map(Vec::len).max().unwrap_or(0),
-            Some(_) => 20,
-            None => 0,
+        let made = |f: &usize| match filter(self.perms[*f].name).1 {
+            Makes::Of(v) => v.iter().map(Vec::len).max().unwrap_or(0),
+            _ => 20,
         };
+        let made: usize = filters.iter().map(made).sum();
         let least = self.symbols.iter().filter(|s| !s.or_life).count() + self.generic;
         if units.len() + made + cards < least {
             return false;
         }
-        let activated = f.is_some() || used.iter().any(|w| !w.makes.is_empty());
-        let end =
-            |units: Vec<Types>| finish(&self.symbols, self.generic, &units, life, cards, activated);
-        let Some((own, makes, _)) = of_filter else {
-            return end(units.into_iter().map(|u| u.0).collect());
+        let activated = !filters.is_empty() || used.iter().any(|w| !w.makes.is_empty());
+        let rest = Rest {
+            used,
+            planned,
+            pays: &|units| finish(&self.symbols, self.generic, units, life, cards, activated),
+            tried: RefCell::default(),
         };
+        self.pays_after(filters, units, &[], &rest)
+    }
+
+    /// Whether, `filters` activated in this order with `units` of mana, what's left then pays for
+    /// the `rest`. The permanents `before` made mana that paid for earlier ones.
+    fn pays_after(
+        &self,
+        filters: &[usize],
+        mut units: Vec<Unit>,
+        before: &[usize],
+        rest: &Rest,
+    ) -> bool {
+        units.sort();
+        // (Whose mana it is matters for the filters alone.)
+        let last = filters.is_empty();
+        let of = |u: &Unit| (u.0, if last { None } else { u.1 });
+        let state: State = (
+            filters.len(),
+            units.iter().map(of).collect(),
+            if last { vec![] } else { before.to_vec() },
+        );
+        if !rest.tried.borrow_mut().insert(state) {
+            return false;
+        }
+        let Some((&f, filters)) = filters.split_first() else {
+            return (rest.pays)(&units.iter().map(|u| u.0).collect::<Vec<_>>());
+        };
+        let (used, planned) = (rest.used, rest.planned);
+        let (own, makes, _) = filter(self.perms[f].name);
         // What pays the filter's cost, and whose mana that is.
         let mut found = false;
-        each_payment(own, &units, &mut vec![], &mut |rest, by| {
+        each_payment(&own, &units, &mut vec![], &mut |left, by| {
             if found {
                 return;
             }
-            let mut before: Vec<usize> = by.iter().flatten().copied().collect();
+            let mut before: Vec<usize> = before.to_vec();
+            before.extend(by.iter().flatten().filter(|i| used[**i].gone));
             before.sort();
             before.dedup();
-            before.retain(|&i| used[i].gone);
-            let options: Vec<Vec<Types>> = match makes {
+            let options: Vec<Vec<Types>> = match &makes {
                 Makes::Of(v) => v.clone(),
                 Makes::Devotion => COLORS
                     .iter()
@@ -715,9 +785,9 @@ impl Board {
                 }
             };
             found = options.iter().any(|o| {
-                let mut units: Vec<Types> = rest.iter().map(|u| u.0).collect();
-                units.extend(o);
-                end(units)
+                let mut units = left.to_vec();
+                units.extend(o.iter().map(|t| (*t, None)));
+                self.pays_after(filters, units, &before, rest)
             });
         });
         found
@@ -794,12 +864,29 @@ impl Board {
     }
 }
 
+/// A mana of one of these types, and the permanent it's of.
+type Unit = (Types, Option<usize>);
+
+/// How many filters are still to be activated, the mana there, and the permanents whose mana paid
+/// for the filters before.
+type State = (usize, Vec<Unit>, Vec<usize>);
+
+/// What the mana left once some filters are activated has to pay for ([`Board::pays_after`]).
+struct Rest<'a> {
+    used: &'a [&'a Way],
+    planned: bool,
+    /// Whether this mana pays for the rest of the cost.
+    pays: &'a dyn Fn(&[Types]) -> bool,
+    /// The states tried: none of them paid.
+    tried: RefCell<HashSet<State>>,
+}
+
 /// Each way to pay `own` with different ones of `units`: what's left, and whose those were.
 fn each_payment(
     own: &[Types],
-    units: &[(Types, Option<usize>)],
+    units: &[Unit],
     by: &mut Vec<Option<usize>>,
-    f: &mut dyn FnMut(&[(Types, Option<usize>)], &[Option<usize>]),
+    f: &mut dyn FnMut(&[Unit], &[Option<usize>]),
 ) {
     let Some((s, own)) = own.split_first() else {
         return f(units, by);
@@ -841,17 +928,27 @@ fn finish(
 }
 
 #[test]
-fn a_cost_is_offered_exactly_when_mana_one_filter_and_the_cards_fed_pay_for_it() {
+fn a_cost_is_offered_exactly_when_mana_filters_and_the_cards_fed_pay_for_it() {
     cr!("118.3", "601.2g", "601.2h", "602.2b", "605.3a", "702.66a");
     interp!("default-cost-helpers");
     interp!("automatic-mana-payment");
     let from_env = |k: &str| std::env::var(k).ok().and_then(|v| v.parse::<u64>().ok());
     let first = from_env("MTG_FED_SEED").unwrap_or(1);
     let boards = from_env("MTG_FED_BOARDS").unwrap_or(200);
+    // Those that need the card of what paid for the first of two filters; and to give up the least,
+    // two filters (also for delve: two Signets, or one and life for a symbol, or not to die of
+    // that), more permanents sacrificed than the fewest, or the card of one for delve though the cost
+    // could be paid without it (also with a filter).
+    let found = match from_env("MTG_FED_SEED") {
+        None => vec![
+            2002890, 2003907, 4002875, 27517, 24870, 31378, 4419, 1219, 1039, 1398,
+        ],
+        Some(_) => vec![],
+    };
     let (mut paid, mut more, mut not) = (0, 0, 0);
     let (mut filtered, mut fed, mut both) = (0, 0, 0);
     let mut wrong: Vec<String> = Vec::new();
-    for seed in first..first + boards {
+    for seed in found.into_iter().chain(first..first + boards) {
         let mut b = Board::random(seed);
         let on = format!("seed {seed}: {}", b.describe());
         let offered = b.offered();
@@ -860,7 +957,8 @@ fn a_cost_is_offered_exactly_when_mana_one_filter_and_the_cards_fed_pay_for_it()
         if planned && !offered {
             wrong.push(format!("missed: {on}"));
         }
-        if offered && !planned && !unplanned {
+        // (Where more than one use of a filter may pay, whether the cost is paid is seen below.)
+        if offered && !planned && !unplanned && !b.several_filters() {
             wrong.push(format!("can't be paid: {on}"));
         }
         not += (!offered && unplanned) as u32;
@@ -868,21 +966,19 @@ fn a_cost_is_offered_exactly_when_mana_one_filter_and_the_cards_fed_pay_for_it()
             continue;
         }
         let (without_filter, without_cards) =
-            (b.payable_with(None, Ways::Planned), b.payable(Ways::Unfed));
-        // Where the cards there don't do for the part that exiles some, as few permanents are
-        // sacrificed for their mana as a payment needs.
-        let fewest = (planned && !b.altar && !b.delve && b.short_of_cards())
-            .then(|| b.fewest_sacrificed())
-            .flatten();
+            (b.payable_with(&[], Ways::Planned), b.payable(Ways::Unfed));
+        // As little is given up for mana as a payment needs.
+        let least = (planned && !b.altar).then(|| b.least_given()).flatten();
         if let Err(e) = b.pay() {
             wrong.push(format!("not paid, {e}: {on}"));
             continue;
         }
         paid += 1;
         more += !planned as u32;
-        let sacrificed = b.perms.iter().filter(|x| !b.t.on_battlefield(x.id)).count();
-        if let Some(n) = fewest.filter(|n| sacrificed > *n) {
-            wrong.push(format!("{sacrificed} permanents sacrificed, not {n}: {on}"));
+        let gone = (0..b.perms.len()).filter(|i| !b.t.on_battlefield(b.perms[*i].id));
+        let given = b.given(gone, b.life - b.t.life(P0));
+        if let Some(n) = least.filter(|n| given > *n) {
+            wrong.push(format!("{given:?} given up, not {n:?}: {on}"));
         }
         if planned {
             filtered += !without_filter as u32;

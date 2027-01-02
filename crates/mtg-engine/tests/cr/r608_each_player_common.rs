@@ -99,6 +99,13 @@ pub fn watch<T: Send + 'static>(
             }
             self.inner.decide(g, p, d)
         }
+
+        fn only_choice(&mut self, g: &Game, p: PlayerId, d: &Decision) {
+            if (self.when)(d) {
+                self.seen.lock().unwrap().push((self.look)(g, p));
+            }
+            self.inner.only_choice(g, p, d);
+        }
     }
     let seen: Seen<T> = Default::default();
     let mut agents = t.g.agents.0.lock().unwrap();
@@ -135,7 +142,7 @@ pub fn known(g: &Game, p: PlayerId) -> Vec<(PlayerId, Option<Vec<ObjectId>>)> {
 /// The kinds and players of the decisions asked since `from`: ("yes", p) for a yes/no,
 /// ("choose", p) for a choice of objects, ("option", p) for "choose one".
 pub fn decisions_since(t: &TestGame, from: usize) -> Vec<(&'static str, PlayerId)> {
-    t.asked()[from..]
+    t.offered_since(from)
         .iter()
         .filter_map(|(p, d)| match d {
             Decision::YesNo { .. } => Some(("yes", *p)),

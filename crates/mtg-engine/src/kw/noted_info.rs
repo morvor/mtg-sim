@@ -26,7 +26,7 @@ use crate::eval::Ctx;
 use crate::events::Event;
 use crate::game::Game;
 use crate::keywords::KeywordKind;
-use crate::object::Zone;
+use crate::object::{ObjKind, Zone};
 use crate::types::*;
 use smol_str::SmolStr;
 
@@ -94,6 +94,7 @@ fn choose_and_note(g: &mut Game, p: PlayerId, src: ObjectId, ctx: &mut Ctx, opti
     }
     let link = crate::ability_grants::one_fresh_link(g);
     ctx.link = link;
+    ctx.choices_then = None;
     let i = g.ask_option(p, Some(src), "Note a creature type", options.clone());
     let t = SmolStr::new(&options[i.min(options.len() - 1)]);
     g.log(|g| format!("{} notes {t}", g.describe(src)));
@@ -184,7 +185,9 @@ impl KeywordRules for NotedInfo {
             return;
         };
         let new = *new;
-        if !g.is_live(new) || g.obj(new).is_token() {
+        // Not a token, nor a copy (a paradigm spell's copy exiled as it resolves): neither is
+        // a card.
+        if !g.is_live(new) || g.obj(new).kind != ObjKind::Card {
             return;
         }
         let noters: Vec<ObjectId> = g

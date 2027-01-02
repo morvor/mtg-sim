@@ -117,9 +117,9 @@ fn cant_attack_you_during_their_next_turn(l: &str, b: &mut Builder) -> Option<Ef
     }];
     if permanents {
         effects.push(Effect::AddRestriction {
-            restriction: Restriction::CantAttackPermanentsOf {
+            restriction: Restriction::CantAttackPermanents {
                 attackers,
-                controller: PlayerFilter::You,
+                what: Filter::Permanent.you_control(),
             },
             duration: Duration::EndOfTurn,
         });

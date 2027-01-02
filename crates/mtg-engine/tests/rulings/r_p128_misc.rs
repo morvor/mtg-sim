@@ -37,6 +37,10 @@ fn first_target_candidate(t: &mut TestGame, p: PlayerId) {
                 _ => self.0.decide(g, p, d),
             }
         }
+
+        fn only_choice(&mut self, g: &mtg_engine::game::Game, p: PlayerId, d: &Decision) {
+            self.0.only_choice(g, p, d);
+        }
     }
     let mut agents = t.g.agents.0.lock().unwrap();
     let inner = std::mem::replace(

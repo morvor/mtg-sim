@@ -17,7 +17,7 @@ use mtg_engine::*;
 /// The candidates offered by the most recent "choose entities" decision (the cards a
 /// search or a look at the top of a library lets the player take).
 pub fn last_offered(t: &TestGame) -> Vec<Entity> {
-    t.asked()
+    t.offered()
         .into_iter()
         .rev()
         .find_map(|(_, d)| match d {

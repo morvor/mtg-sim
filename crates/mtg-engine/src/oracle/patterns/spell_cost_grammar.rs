@@ -85,7 +85,10 @@ fn from_zones(z: &str) -> Option<Filter> {
         return Some(Filter::Or(vec![from_zones(a)?, from_zones(b)?]));
     }
     Some(match z {
-        "anywhere other than your hand" => Filter::not(zone(ZoneKind::Hand)),
+        "anywhere other than your hand" => Filter::not(Filter::and(vec![
+            zone(ZoneKind::Hand),
+            Filter::OwnedBy(PlayerRel::You),
+        ])),
         "exile" => zone(ZoneKind::Exile),
         "your hand" => Filter::and(vec![zone(ZoneKind::Hand), Filter::OwnedBy(PlayerRel::You)]),
         // A card in your graveyard is yours (CR 404.1).

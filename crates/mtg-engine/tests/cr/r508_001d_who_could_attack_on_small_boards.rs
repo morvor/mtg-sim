@@ -1,9 +1,11 @@
 //! CR 508.1c–d: on random small boards, the creatures the engine notes as able to attack when
 //! attackers are declared (Season of the Witch: "except for creatures that couldn't attack")
 //! are exactly those in some legal declaration that requires no cost, found here by trying
-//! every one.
+//! every one; once some creature attacks, those in some legal declaration with the attackers
+//! declared in which no other one requires a cost.
 
 use mtg_engine::combat::{attack_declaration_legal, attack_options, attack_requires_cost};
+use mtg_engine::decision::Answer;
 use mtg_engine::game::GameConfig;
 use mtg_engine::testing::*;
 use mtg_engine::turn::Step;
@@ -116,9 +118,10 @@ fn the_creatures_that_could_attack_are_those_in_some_legal_declaration() {
     let first = from_env("MTG_ATTACK_SEED").unwrap_or(1);
     let boards = from_env("MTG_ATTACK_BOARDS").unwrap_or(100);
     let (mut could, mut couldnt) = (0, 0);
-    // The last is a board on which a shorter search missed a creature.
-    for seed in (first..first + boards).chain([17_536]) {
-        let (mut t, on) = board(seed);
+    let (mut attacks, mut left_out) = (0, 0);
+    // The last two are boards on which shorter searches missed a creature.
+    for seed in (first..first + boards).chain([17_536, 901_616]) {
+        let (t, on) = board(seed);
         let options = attack_options(&t.g);
         let mut all: Vec<Vec<(ObjectId, Entity)>> = vec![vec![]];
         for (c, targets) in &options {
@@ -129,18 +132,51 @@ fn the_creatures_that_could_attack_are_those_in_some_legal_declaration() {
             let attacking: Vec<_> = attacking.collect();
             all.extend(attacking);
         }
-        let expected: BTreeSet<ObjectId> = all
+        all.retain(|d| attack_declaration_legal(&t.g, &options, d));
+        let free: BTreeSet<ObjectId> = all
             .iter()
             .filter(|d| !attack_requires_cost(&t.g, d))
-            .filter(|d| attack_declaration_legal(&t.g, &options, d))
             .flat_map(|d| d.iter().map(|(c, _)| *c))
             .collect();
-        t.advance_to(P0, Step::DeclareAttackers);
-        let noted: BTreeSet<ObjectId> = t.g.history.could_attack.iter().copied().collect();
-        assert_eq!(noted, expected, "{on}");
-        could += expected.len();
-        couldnt += options.len() - expected.len();
+        // No attack, if that's legal, and two others.
+        let mut r = Rng(seed.wrapping_mul(0x2545_f491_4f6c_dd1d) | 1);
+        let mut made: Vec<&Vec<(ObjectId, Entity)>> = all.iter().filter(|d| d.is_empty()).collect();
+        made.extend((0..2).map(|_| &all[r.below(all.len() as u64) as usize]));
+        for made in made {
+            let expected: BTreeSet<ObjectId> = if made.is_empty() {
+                free.clone()
+            } else {
+                let joined = all.iter().filter(|d| made.iter().all(|a| d.contains(a)));
+                let others = joined.map(|d| -> Vec<(ObjectId, Entity)> {
+                    d.iter().filter(|a| !made.contains(a)).copied().collect()
+                });
+                others
+                    .filter(|d| !attack_requires_cost(&t.g, d))
+                    .flatten()
+                    .chain(made.iter().copied())
+                    .map(|(c, _)| c)
+                    .collect()
+            };
+            let (mut t, _) = board(seed);
+            t.lands(P0, "Forest", 30);
+            t.answer(P0, DecisionKind::Attackers, Answer::Attackers(made.clone()));
+            t.advance_to(P0, Step::DeclareAttackers);
+            let declared = t.g.combat.as_ref().map(|c| c.declared_attackers.clone());
+            assert_eq!(declared.as_ref(), Some(made), "{on}");
+            let noted: BTreeSet<ObjectId> = t.g.history.could_attack.iter().copied().collect();
+            assert_eq!(noted, expected, "{on}, attacking with {made:?}");
+            if made.is_empty() {
+                could += expected.len();
+                couldnt += options.len() - expected.len();
+            } else {
+                attacks += 1;
+                left_out += free.difference(&expected).count();
+            }
+        }
     }
-    eprintln!("{boards} boards, {could} creatures that could attack, {couldnt} that couldn't");
-    assert!(could > 0 && couldnt > 0);
+    eprintln!(
+        "{boards} boards, {could} creatures that could attack, {couldnt} that couldn't; \
+         {attacks} attacks, {left_out} creatures that couldn't have joined them"
+    );
+    assert!(could > 0 && couldnt > 0 && left_out > 0);
 }

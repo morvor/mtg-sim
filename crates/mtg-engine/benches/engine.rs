@@ -304,5 +304,112 @@ fn combat(c: &mut Criterion) {
     g.finish();
 }
 
-criterion_group!(benches, full_game, recompute, mana, combat);
+/// A main phase with six lands, six creatures a side and a hand of eight cards, five of which
+/// can't be cast (three for want of mana, two for want of a target); with `reading`, four
+/// permanents whose abilities look at hands and graveyards besides, so that a card that seems
+/// impossible to cast is looked at again with the card gone from the hand (CR 601.2a, 601.2c).
+fn main_phase(reading: bool) -> TestGame {
+    let mut t = TestGame::new(2);
+    t.lands(P0, "Forest", 3);
+    t.lands(P0, "Swamp", 3);
+    t.lands(P1, "Plains", 6);
+    for name in [
+        "Grizzly Bears",
+        "Llanowar Elves",
+        "Craw Wurm",
+        "Typhoid Rats",
+        "Glorious Anthem",
+        "Rancor",
+    ] {
+        t.battlefield(P0, name);
+    }
+    for name in [
+        "Savannah Lions",
+        "Serra Angel",
+        "Watchwolf",
+        "Honor of the Pure",
+        "Raging Goblin",
+        "Signal Pest",
+    ] {
+        t.battlefield(P1, name);
+    }
+    if reading {
+        for name in ["Tarmogoyf", "Maro", "Nighthowler", "Wight of Precinct Six"] {
+            t.battlefield(P0, name);
+        }
+    }
+    for name in [
+        "Colossal Dreadmaw",
+        "Giant Growth",
+        "Grizzly Bears",
+        "Shivan Dragon",
+        "Serra Angel",
+        "Lightning Bolt",
+        "Naturalize",
+        "Raise Dead",
+    ] {
+        t.hand(P0, name);
+    }
+    for name in ["Forest", "Lightning Bolt", "Rancor"] {
+        t.graveyard(P0, name);
+    }
+    t.graveyard(P1, "Grizzly Bears");
+    t.advance_to(P0, Step::PrecombatMain);
+    t.g.recompute();
+    t
+}
+
+/// What a player can do in their main phase, worked out at every priority.
+fn legal_actions(c: &mut Criterion) {
+    let mut g = c.benchmark_group("legal_actions");
+    for (name, reading) in [("main_phase", false), ("main_phase_zones_read", true)] {
+        let mut t = main_phase(reading);
+        g.bench_function(name, |b| b.iter(|| black_box(t.g.legal_actions(P0)).len()));
+    }
+    g.finish();
+}
+
+/// The board as a Treasure is about to be created ("Strike It Rich") among `makers` Academy
+/// Manufactors, each making three tokens of one: 3^makers tokens at once.
+fn treasure_about_to_be_made(makers: usize) -> TestGame {
+    let mut t = TestGame::new(2);
+    for _ in 0..makers {
+        t.battlefield(P0, "Academy Manufactor");
+    }
+    t.lands(P0, "Mountain", 1);
+    let s = t.hand(P0, "Strike It Rich");
+    t.cast(P0, s).go();
+    t
+}
+
+/// Many tokens created by one effect.
+fn tokens(c: &mut Criterion) {
+    let mut g = c.benchmark_group("tokens");
+    g.sample_size(10);
+    for makers in [4, 5, 6, 7] {
+        let t = treasure_about_to_be_made(makers);
+        g.bench_function(format!("{}_at_once", 3u32.pow(makers as u32)), |b| {
+            b.iter_batched(
+                || t.g.clone(),
+                |mut game| {
+                    game.resolve_top();
+                    game.settle();
+                    game
+                },
+                BatchSize::LargeInput,
+            )
+        });
+    }
+    g.finish();
+}
+
+criterion_group!(
+    benches,
+    full_game,
+    recompute,
+    mana,
+    combat,
+    legal_actions,
+    tokens
+);
 criterion_main!(benches);

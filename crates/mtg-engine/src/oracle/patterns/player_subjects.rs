@@ -943,6 +943,49 @@ fn each_ones_own_rest(b: &mut Builder) -> Option<(usize, Sel)> {
     Some((named, all))
 }
 
+/// Whether `second`, the half of a sentence after its "and" or "then", is a verb whose
+/// subject is the player or players the first half is about ("they lose 2 life and draw a
+/// card for each creature you control", "target opponent may lose 2 life and draw ..."): it
+/// isn't an instruction to you, which is how it would be read on its own.
+pub(crate) fn theirs_too(first: &str, second: &str) -> bool {
+    const VERBS: &[&str] = &[
+        "create ",
+        "discard ",
+        "draw ",
+        "exile ",
+        "gain ",
+        "lose ",
+        "mill ",
+        "put ",
+        "reveal ",
+        "sacrifice ",
+        "scry ",
+        "search ",
+        "surveil ",
+    ];
+    const PLAYERS: &[&str] = &[
+        "they ",
+        "that player ",
+        "that opponent ",
+        "the player ",
+        "the chosen player ",
+        "target player ",
+        "target opponent ",
+        "an opponent ",
+        "each player ",
+        "each opponent ",
+        "each other player ",
+        "defending player ",
+        "enchanted player ",
+        "you and ",
+    ];
+    let about_players = |s: &str| PLAYERS.iter().any(|p| s.starts_with(p));
+    // The clause after a leading condition or duration ("if they do, they lose ...").
+    let clauses = first.match_indices(", ").map(|(at, _)| &first[at + 2..]);
+    VERBS.iter().any(|v| second.starts_with(v))
+        && std::iter::once(first).chain(clauses).any(about_players)
+}
+
 /// The instruction `pred` performed by `subj`.
 fn subject_effect(subj: Subject, pred: &str, b: &mut Builder) -> Option<Effect> {
     let with_hoisted = |e: Effect, hoisted: Option<Value>| match hoisted {
@@ -1307,6 +1350,29 @@ fn records_whether_done(e: &Effect) -> bool {
     }
 }
 
+/// The empty other branch of an "if they do, [instruction]" the effect ends with, right
+/// after the instruction that records whether they did.
+fn other_branch_of_if_they_do(e: &mut Effect) -> Option<&mut Effect> {
+    let Effect::Seq(v) = e else {
+        return None;
+    };
+    let n = v.len();
+    if matches!(v.last(), Some(Effect::Seq(_))) {
+        return other_branch_of_if_they_do(&mut v[n - 1]);
+    }
+    if n < 2 || !records_whether_done(&v[n - 2]) {
+        return None;
+    }
+    match &mut v[n - 1] {
+        Effect::If {
+            cond: Condition::PrevHappened,
+            otherwise,
+            ..
+        } if matches!(**otherwise, Effect::Noop) => Some(otherwise.as_mut()),
+        _ => None,
+    }
+}
+
 /// "If they do, [instruction]." / "If that player doesn't, [instruction]." after a
 /// player's optional instruction (or one that can fail): whether that player did it.
 fn if_they_do(l: &str, prev: &mut Effect, b: &mut Builder) -> bool {
@@ -1324,10 +1390,22 @@ fn if_they_do(l: &str, prev: &mut Effect, b: &mut Builder) -> bool {
     .find_map(|(p, d)| l.strip_prefix(p).map(|r| (r, *d))) else {
         return false;
     };
-    if matches!(b.it_player, PlayerRef::You)
-        || is_no_player_referent(&b.it_player)
-        || !records_whether_done(prev)
-    {
+    if matches!(b.it_player, PlayerRef::You) || is_no_player_referent(&b.it_player) {
+        return false;
+    }
+    // "If they do, [A]. If they don't, [B]." (Kuroki, Thief of Talents): both sentences
+    // are about the one choice, whatever [A] did (CR 608.2c), so [B] is the first
+    // sentence's other branch.
+    if !did {
+        if let Some(otherwise) = other_branch_of_if_they_do(prev) {
+            let Some(e) = parse_sentence(r, b) else {
+                return false;
+            };
+            *otherwise = e;
+            return true;
+        }
+    }
+    if !records_whether_done(prev) {
         return false;
     }
     // "If the player does, they may copy ~": "they" is that player.

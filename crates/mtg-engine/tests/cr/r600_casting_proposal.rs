@@ -401,6 +401,7 @@ fn permissions_check_the_alternative_characteristics_a_card_is_cast_with() {
 #[test]
 fn face_down_exiled_cards_can_be_cast_only_by_a_player_who_can_look_at_them() {
     cr!("601.3f");
+    interp!("face-down-exiled-card-played-only-by-who-may-look");
     let mut t = TestGame::new(2);
     t.lands(P0, "Forest", 4);
     // "You may cast spells from among cards in exile."
@@ -430,7 +431,8 @@ fn face_down_exiled_cards_can_be_cast_only_by_a_player_who_can_look_at_them() {
     assert!(t.cast(P0, down).try_go().is_err());
     t.cast(P0, up).go();
     t.resolve();
-    // An effect that lets its player look at and cast the card makes it castable.
+    // Nor is an effect's permission to cast that very card enough. One that lets its player look at
+    // the card too makes it castable.
     t.g.play_grants.push(mtg_engine::casting::PlayGrant {
         player: P0,
         object: down,
@@ -440,6 +442,8 @@ fn face_down_exiled_cards_can_be_cast_only_by_a_player_who_can_look_at_them() {
         turn: 1,
         terms: Default::default(),
     });
+    assert!(t.cast(P0, down).try_go().is_err());
+    mtg_engine::zones::allow_look(&mut t.g, P0, down);
     t.cast(P0, down).go();
     t.resolve();
     assert_eq!(t.named_on_battlefield("Grizzly Bears").len(), 2);

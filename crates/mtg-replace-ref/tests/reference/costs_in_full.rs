@@ -4,6 +4,8 @@
 use crate::cards_enter::*;
 use crate::common::*;
 use crate::cr614::devour;
+use crate::mimeoplasm::mimeoplasm;
+use crate::that_many::{dralnu, hit};
 
 fn sacrifice(filter: ObjFilter, count: u32) -> Template {
     Template::Sacrifice {
@@ -25,6 +27,13 @@ fn pay_life(n: u32) -> Template {
     Template::PayLife {
         player: PlayerExpr::You,
         amount: AmountExpr::Fixed(n),
+    }
+}
+
+fn sacrifice_that_many() -> Template {
+    Template::SacrificeThatMany {
+        player: PlayerExpr::You,
+        filter: ObjFilter::any(),
     }
 }
 
@@ -277,4 +286,180 @@ fn an_object_pays_for_one_part_of_a_cost() {
     assert_eq!(moved(&out), vec![21, 23, 20, 10]);
     let out = run(2, &there, Some(vec![Answer::Indices(vec![2, 3]), pick(1)]));
     assert_eq!(moved(&out), vec![22, 23, 21, 10]);
+}
+
+#[test]
+fn that_many_permanents_dont_include_one_that_cant_be_sacrificed() {
+    cr!("608.2d", "609.3", "614.17b");
+    // Dralnu, who can't be sacrificed, and two or three other permanents; 3 damage: "sacrifice
+    // that many permanents instead" is an instruction, followed as far as possible.
+    for relics in [2, 3] {
+        let mut s = dralnu(relics);
+        cant_be_sacrificed(&mut s, 10);
+        s.step(vec![hit(20, 3, true)]);
+        let out = s.run();
+        assert!(out.decisions.is_empty());
+        assert!(damage_dealt(&out).is_empty());
+        assert_eq!(moved(&out), (100..100 + relics).collect::<Vec<_>>());
+        assert_eq!(out.ignored.len(), usize::from(relics < 3));
+    }
+}
+
+#[test]
+fn that_many_permanents_as_a_cost() {
+    cr!("118.3", "118.12", "614.17b");
+    // A made-up creature that would enter with two counters: "sacrifice that many permanents
+    // instead. If you do, ...". One of the permanents can't be sacrificed.
+    for (optional, others) in [(false, 1), (false, 2), (true, 1), (true, 2)] {
+        let mut s = S::new(2);
+        s.bf(20, P0, chars("Suited", &[Artifact]));
+        cant_be_sacrificed(&mut s, 20);
+        for id in 21..21 + others {
+            s.bf(id, P0, chars("Relic", &[Artifact]));
+        }
+        s.add(10, P0, Zone::Stack, creature_chars("Hydra", 0, 0));
+        s.eff(if_you_do(1, 10, P0, optional, vec![sacrifice_that_many()]));
+        let mut ev = Event::resolve_permanent(10, P0);
+        if let Event::ZoneChange(z) = &mut ev {
+            z.enter.counters.insert("+1/+1".into(), 2);
+        }
+        s.step(vec![ev]);
+        let out = s.run();
+        let paid = others == 2;
+        assert_eq!(moved(&out), [vec![10], vec![21, 22, 10]][usize::from(paid)]);
+        assert_eq!(
+            zone_of(&out, 10),
+            [Zone::Graveyard, Zone::Battlefield][usize::from(paid)]
+        );
+        assert_eq!(out.decisions.len(), usize::from(optional && paid));
+        assert_eq!(out.ignored.len(), usize::from(!optional && !paid));
+    }
+}
+
+#[test]
+fn that_many_permanents_for_the_damage_prevented() {
+    cr!("615.5", "609.3");
+    // "Prevent 2 of that damage. If damage is prevented this way, sacrifice that many
+    // permanents": two of the three for 5 damage.
+    let mut s = S::new(2);
+    s.creature(10, P1, "Source", 5, 5);
+    for id in [20, 21, 22] {
+        s.bf(id, P0, chars("Relic", &[Artifact]));
+    }
+    s.eff(Effect::resolved(
+        1,
+        None,
+        P0,
+        Pattern::damage(ObjFilter::any(), RecipientFilter::player(PlayerRel::You)),
+        Action::Prevent {
+            amount: PreventAmount::Up(2),
+            then: vec![sacrifice_that_many()],
+        },
+    ));
+    s.step(vec![Event::damage(10, Target::Player(P0), 5)]);
+    let out = s.run();
+    assert_eq!(life(&out, P0), 17);
+    assert_eq!(moved(&out).len(), 2);
+}
+
+/// P0's effect on a creature 10 of P1's that would enter; P0 may have left the game.
+fn p0s_effect_on_p1s_creature(left: bool, action: Action) -> Outcome {
+    let mut s = S::new(3);
+    s.player(P0).left_game = left;
+    s.bf(20, P1, chars("Relic", &[Artifact]));
+    s.add(10, P1, Zone::Stack, creature_chars("Bear", 2, 2));
+    let enters = Pattern::enters(ObjFilter::typed(Creature));
+    s.eff(Effect::resolved(1, None, P0, enters, action));
+    s.step(vec![Event::resolve_permanent(10, P1)]);
+    s.run()
+}
+
+#[test]
+fn no_part_of_a_cost_for_a_player_who_has_left_is_paid() {
+    cr!("800.4f", "118.3", "118.12");
+    let by = |player: PlayerExpr| {
+        [
+            Template::Sacrifice {
+                player,
+                filter: ObjFilter::any(),
+                count: Some(1),
+            },
+            Template::PayLife {
+                player,
+                amount: AmountExpr::Fixed(2),
+            },
+        ]
+    };
+    let [p1_sacrifices, p1_pays] = by(PlayerExpr::EventPlayer);
+    let [_, you_pay] = by(PlayerExpr::You);
+    let if_paid = |optional, cost| Action::IfYouDo {
+        optional,
+        cost,
+        otherwise_to: Zone::Graveyard,
+    };
+    for left in [false, true] {
+        // "That player sacrifices a permanent and you pay 2 life": P1's part isn't paid either.
+        let cost = vec![p1_sacrifices.clone(), you_pay.clone()];
+        let out = p0s_effect_on_p1s_creature(left, if_paid(false, cost));
+        assert!(out.decisions.is_empty());
+        assert_eq!(life(&out, P0), if left { 20 } else { 18 });
+        assert_eq!(zone_of(&out, 20) == Zone::Battlefield, left);
+        assert_eq!(zone_of(&out, 10) == Zone::Battlefield, !left);
+        assert_eq!(out.ignored.len(), usize::from(left));
+        assert!(out.ignored.iter().all(|i| i.reason.contains("800.4f")));
+
+        // A mandatory cost only P1 pays is paid, whether or not the effect's controller left.
+        let cost = vec![p1_sacrifices.clone(), p1_pays.clone()];
+        let out = p0s_effect_on_p1s_creature(left, if_paid(false, cost.clone()));
+        assert_eq!(life(&out, P1), 18);
+        assert_eq!(moved(&out), vec![20, 10]);
+        assert_eq!(zone_of(&out, 10), Zone::Battlefield);
+
+        // An optional one is P0's choice, which nobody makes for them.
+        let out = p0s_effect_on_p1s_creature(left, if_paid(true, cost));
+        assert_eq!(out.decisions.len(), usize::from(!left));
+        assert_eq!(life(&out, P1), if left { 20 } else { 18 });
+
+        // "You may pay 2 life. If you don't, it enters tapped."
+        let cost = vec![you_pay.clone()];
+        let out = p0s_effect_on_p1s_creature(left, Action::EnterOptionalCost { cost });
+        assert_eq!(out.decisions.len(), usize::from(!left));
+        assert_eq!(life(&out, P0), if left { 20 } else { 18 });
+        assert_eq!(out.state.obj(10).unwrap().tapped, left);
+    }
+}
+
+#[test]
+fn a_card_that_cant_be_exiled_isnt_exiled_for_the_mimeoplasm() {
+    cr!("614.17b", "118.3", "118.12");
+    // Creature cards 20 and 21, and maybe 23, in graveyards; 20 can't be exiled.
+    for third in [false, true] {
+        let mut s = mimeoplasm();
+        if third {
+            s.add(23, P0, Zone::Graveyard, creature_chars("Wall", 0, 7));
+        }
+        s.restrict(Restriction {
+            id: 100,
+            name: "can't be exiled".into(),
+            source: None,
+            controller: P0,
+            origin: Origin::Resolved,
+            pattern: Pattern::ZoneChange {
+                object: ObjFilter::is(20),
+                from: vec![],
+                to: vec![Zone::Exile],
+                causes: vec![],
+                by: None,
+                object_in_from_zone: false,
+            },
+        });
+        let out = s.run();
+        assert_eq!(zone_of(&out, 20), Zone::Graveyard);
+        assert_eq!(
+            zone_of(&out, 21),
+            [Zone::Graveyard, Zone::Exile][usize::from(third)]
+        );
+        // Not offered with only one other card; else to exile them, and which to copy.
+        assert_eq!(out.decisions.len(), [0, 2][usize::from(third)]);
+    }
 }

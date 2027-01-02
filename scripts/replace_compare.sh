@@ -43,6 +43,12 @@ if [ -z "$TESTS_LOG" ]; then
 fi
 "$BIN" logs "$TESTS_LOG" | tee "$OUT/tests.txt" | tail -40
 if [ -z "${REPLACE_COMPARE_TESTS_LOG:-}" ]; then rm -rf "$TESTS_LOG"; fi
+echo "== damage on random boards"
+# (Other boards every day; the output names them.)
+FROM=$(($(date +%Y%m%d) * 100000))
+"$BIN" damage "$FROM" 20000 | tee "$OUT/damage.txt" | tail -40
+ORDERS=same
+"$BIN" damage "$FROM" 20000 --orders | tee "$OUT/damage-orders.txt" | tail -40 || ORDERS=different
 echo "== random decks"
 sim sim --random-decks --games "$GAMES"
 "$BIN" logs "$OUT/log-sim" --min-applied 2 | tee "$OUT/sim.txt" | tail -40
@@ -58,8 +64,9 @@ DECK=crates/mtg-replace-compare/decks/corpus.txt
 sim corpus --deck "$DECK" --deck "$DECK" --cards compiled --games "$GAMES"
 "$BIN" logs "$OUT/log-corpus" | tee "$OUT/corpus.txt" | tail -40
 rm -rf "$OUT/log-corpus"
-# Exit 1 when a source has a disagreement no registered reading explains (to triage).
-if grep -h "disagreements:" "$OUT"/scenarios.txt "$OUT"/tests.txt "$OUT"/sim.txt "$OUT"/pool-decks.txt "$OUT"/corpus.txt | grep -qv ", 0 to triage"; then
+# Exit 1 when a source has a disagreement no registered reading explains (to triage),
+# or when damage dealt in another order comes to something else.
+if [ "$ORDERS" = different ] || grep -h "disagreements:" "$OUT"/scenarios.txt "$OUT"/tests.txt "$OUT"/damage.txt "$OUT"/sim.txt "$OUT"/pool-decks.txt "$OUT"/corpus.txt | grep -qv ", 0 to triage"; then
     echo "disagreements to triage: see $OUT/*.txt"
     exit 1
 fi

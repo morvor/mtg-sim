@@ -672,6 +672,31 @@ fn put_one(l: &str, b: &mut Builder) -> Option<Effect> {
     })
 }
 
+/// "... on it if it's a creature", as part of one instruction that puts others too (Forge of
+/// Heroes): on it, if it is one as the instruction is performed.
+fn on_it_if(e: Effect) -> Effect {
+    if let Effect::If {
+        cond: Condition::SelMatches(it, f),
+        then,
+        otherwise,
+    } = &e
+    {
+        if let (Effect::AddCounters { what, kind, n }, Effect::Noop) = (&**then, &**otherwise) {
+            if format!("{what:?}") == format!("{it:?}") {
+                return Effect::AddCounters {
+                    what: Sel::All(Filter::and(vec![
+                        f.clone(),
+                        Filter::In(Box::new(what.clone())),
+                    ])),
+                    kind: kind.clone(),
+                    n: n.clone(),
+                };
+            }
+        }
+    }
+    e
+}
+
 /// "put [counters] on [holder], [counters] on [holder], and [counters] on [holder]":
 /// several puts in one instruction ("Put a +1/+1 counter on target creature, two +1/+1
 /// counters on another target creature, and three +1/+1 counters on a third target
@@ -711,7 +736,7 @@ fn put_counters(l: &str, b: &mut Builder) -> Option<Effect> {
     if let Some(e) = put_one(&format!("put {r}"), b) {
         return Some(e);
     }
-    // Split before a later "[counters] on": each part is a put of its own.
+    // Split before a later "[counters] on": one instruction still, with one verb.
     for sep in [", and ", " and ", ", "] {
         let mut from = 0;
         while let Some(i) = r[from..].find(sep).map(|i| i + from) {
@@ -725,7 +750,8 @@ fn put_counters(l: &str, b: &mut Builder) -> Option<Effect> {
                 if let Some(ec) = put_counters(&format!("put {c}"), b)
                     .or_else(|| crate::oracle::effects::parse_clause(&format!("put {c}"), b))
                 {
-                    return Some(Effect::seq(vec![ea, ec]));
+                    let parts = vec![on_it_if(ea), on_it_if(ec)];
+                    return Some(crate::trigger_timing::one_instruction(parts));
                 }
             }
             b.targets.truncate(saved.0);
@@ -1036,21 +1062,24 @@ fn while_it_has_counter(l: &str, b: &mut Builder) -> Option<Effect> {
         }
         (clause.to_string(), has_counter_on_it(c)?)
     };
+    // The words of a quoted ability stay as they are.
+    let (own, quoted) = clause.split_at(clause.find('"').unwrap_or(clause.len()));
     // The state the object is in ("is", "'s", "has") as an effect that begins now.
-    let clause = if let Some(r) = clause.strip_prefix("it's ") {
+    let own = if let Some(r) = own.strip_prefix("it's ") {
         format!("it becomes {r}")
     } else {
-        let (subject, rest) = clause
-            .split_once(" is ")
-            .map(|(s, r)| (s.to_string(), format!("becomes {r}")))
-            .unwrap_or_else(|| (String::new(), clause.clone()));
-        if subject.is_empty() {
-            clause.clone()
-        } else {
-            format!("{subject} {rest}")
+        match own.split_once(" is ") {
+            Some((subject, r)) => format!("{subject} becomes {r}"),
+            None => own.to_string(),
         }
     };
-    let clause = clause.replace(" and has ", " and gains ");
+    // "Each of those creatures has "At the beginning of your upkeep, ..."".
+    let own = match own.strip_suffix(" has ") {
+        Some(subject) if !quoted.is_empty() => format!("{subject} gains "),
+        _ => own,
+    };
+    let own = own.replace(" and has ", " and gains ");
+    let clause = format!("{own}{quoted}");
     let mut e = crate::oracle::effects::parse_clause(&format!("{clause} until end of turn"), b)?;
     if with_duration(&mut e, &Duration::WhileAffectedHasCounter(kind)) == 0 {
         return None;

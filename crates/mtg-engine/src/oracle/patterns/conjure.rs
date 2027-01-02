@@ -9,7 +9,7 @@ use crate::oracle::effects::Builder;
 use crate::oracle::phrases::*;
 
 /// "The Power Nine".
-const POWER_NINE: [&str; 9] = [
+pub(crate) const POWER_NINE: [&str; 9] = [
     "Ancestral Recall",
     "Black Lotus",
     "Mox Emerald",
@@ -65,6 +65,9 @@ fn conjure(l: &str, b: &mut Builder) -> Option<Effect> {
         return None;
     }
     let e = Effect::Custom(effect_name(count, zone, how, &names).into());
+    // "Conjure a card named ... onto the battlefield. It gains haste ...": "it" is the
+    // conjured card (`kw/conjure.rs` stores it), not the source.
+    b.it = Sel::Var(vars::IT);
     Some(if shuffle {
         Effect::Seq(vec![
             e,

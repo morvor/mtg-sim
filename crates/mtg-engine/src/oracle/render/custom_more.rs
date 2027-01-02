@@ -137,9 +137,6 @@ impl Renderer<'_> {
             "creature_died_under_an_opponents_control_this_turn" => {
                 "a creature died under an opponent's control this turn".into()
             }
-            "crime:you've committed a crime this turn" => {
-                "you've committed a crime this turn".into()
-            }
             "embalm:~ was embalmed" => format!("{} was embalmed", self.me()),
             "emerge:you're casting a spell with emerge" => {
                 "{opt:you're} casting a spell with emerge".into()
@@ -222,15 +219,6 @@ impl Renderer<'_> {
             "skip extra turns" => {
                 "if a player would begin an extra turn, that player skips that turn instead".into()
             }
-            "tap_total_power:Crew:toughness" => {
-                format!("{m} crews Vehicles using its toughness rather than its power")
-            }
-            "tap_total_power:Saddle:toughness" => {
-                format!("{m} saddles Mounts using its toughness rather than its power")
-            }
-            "tap_total_power:Station:toughness" => {
-                format!("{m} stations permanents using its toughness rather than its power")
-            }
             // "Enchanted creature can't attack, block, or crew Vehicles."
             "tap_total_power:Crew:attached can't" => {
                 let a = self.attached_noun();
@@ -250,7 +238,7 @@ impl Renderer<'_> {
         if let Some(m) = &c.mana {
             parts.push(format!("paying {m}"));
         }
-        for p in &c.parts {
+        for p in c.parts.iter().filter(|p| !matches!(p, CostPart::And)) {
             let s = self.cost_part(p);
             let (verb, rest) = s.split_once(' ').unwrap_or((s.as_str(), ""));
             let v = verb.to_lowercase();

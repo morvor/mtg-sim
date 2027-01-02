@@ -79,7 +79,7 @@ pub fn tapped_n(t: &TestGame, ids: &[ObjectId]) -> usize {
 
 /// The minimum and maximum of the most recent "choose entities" decision.
 pub fn last_bounds(t: &TestGame) -> (u32, u32) {
-    t.asked()
+    t.offered()
         .into_iter()
         .rev()
         .find_map(|(_, d)| match d {

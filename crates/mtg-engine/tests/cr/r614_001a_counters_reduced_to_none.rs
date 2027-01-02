@@ -32,6 +32,10 @@ fn picks_kind(t: &mut TestGame, p: PlayerId, kind: &'static str) {
                 _ => scripted,
             }
         }
+
+        fn only_choice(&mut self, g: &Game, p: PlayerId, d: &Decision) {
+            self.inner.only_choice(g, p, d);
+        }
     }
     let mut agents = t.g.agents.0.lock().unwrap();
     let inner = std::mem::replace(&mut agents[p.idx()], Box::new(PassiveAgent));

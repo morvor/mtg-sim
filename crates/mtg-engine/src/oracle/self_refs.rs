@@ -7,6 +7,7 @@
 //! - "Icingdeath, Frost Tongue" is another object's name, not the card's;
 //! - legendary characters are "he", "she", "him", "her" and "his" (Fblthp, Impossibly Lost:
 //!   "~'s owner shuffles him into their library");
+//! - "Captain Kirk" is Captain James T. Kirk: a title and the surname (CR 201.5c);
 //! - plural names take plural verbs and pronouns ("When The Fantastic Four enter", "if
 //!   they're not a token, create two tokens that are copies of them");
 //! - numbers with a thousands separator ("1,000 or more time counters").
@@ -91,6 +92,60 @@ pub fn thousands(s: &str) -> String {
         i += ch.len_utf8();
     }
     out
+}
+
+/// A title before a character's name ("General Kudro", "Dr. Crusher").
+pub fn is_title(w: &str) -> bool {
+    ABBREVIATED_TITLES.contains(&w)
+        || matches!(
+            w,
+            "General"
+                | "Captain"
+                | "Commander"
+                | "Lieutenant"
+                | "Ensign"
+                | "Lord"
+                | "Lady"
+                | "King"
+                | "Queen"
+                | "Sir"
+                | "Doctor"
+        )
+}
+
+/// Titles written with a period, which doesn't end a sentence.
+const ABBREVIATED_TITLES: [&str; 6] = ["Dr.", "Lt.", "Cmdr.", "Mr.", "Mrs.", "Ms."];
+
+/// Whether `s` ends in a title whose period belongs to it ("put a +1/+1 counter on Dr.").
+pub fn ends_in_abbreviated_title(s: &str) -> bool {
+    s.rsplit(|c: char| !is_word(c) && c != '.')
+        .next()
+        .is_some_and(|w| ABBREVIATED_TITLES.contains(&w))
+}
+
+/// The title and the surname a character's card calls itself by (CR 201.5c): "Captain Kirk"
+/// for Captain James T. Kirk, "Dr. McCoy" for Dr. Leonard "Bones" McCoy, "Ensign Kim" for
+/// Ensign Harry Kim, Operations. `None` when the name has no title, nothing between the
+/// title and the last word, or isn't a person's ("King Tiro of Meletis", "Captain
+/// America's Shield").
+pub fn title_and_surname(card_name: &str) -> Option<String> {
+    let name = card_name.split_once(',').map_or(card_name, |(n, _)| n);
+    let words: Vec<&str> = name.split(' ').collect();
+    let titles = words.iter().take_while(|w| is_title(w)).count();
+    let given = &words[titles..];
+    let person = given
+        .iter()
+        .all(|w| w.starts_with(|c: char| c.is_uppercase() || c == '"') && !w.ends_with("'s"));
+    let surname = given.last()?;
+    if titles == 0
+        || given.len() < 2
+        || !person
+        // A regnal number ("King Darien XLVIII").
+        || surname.len() > 1 && surname.chars().all(|c| "IVXLCDM".contains(c))
+    {
+        return None;
+    }
+    Some(format!("{} {surname}", words[..titles].join(" ")))
 }
 
 /// Words before a subtype that make it a subtype, not a name: "a Gideon planeswalker",
@@ -317,6 +372,54 @@ mod tests {
         assert_eq!(thousands("1, 2, or 3"), "1, 2, or 3");
         assert_eq!(thousands("{2},000"), "{2},000");
         assert_eq!(thousands("1,0000"), "1,0000");
+    }
+
+    #[test]
+    fn titles_and_surnames() {
+        for (name, short) in [
+            ("Captain James T. Kirk", Some("Captain Kirk")),
+            ("Dr. Leonard \"Bones\" McCoy", Some("Dr. McCoy")),
+            ("Ensign Harry Kim, Operations", Some("Ensign Kim")),
+            ("Lieutenant Hikaru Sulu", Some("Lieutenant Sulu")),
+            ("Captain Jean-Luc Picard", Some("Captain Picard")),
+            // Nothing to shorten, no title, or not a person's name.
+            ("Dr. McCoy, Surly Surgeon", None),
+            ("Lieutenant Commander Data", None),
+            ("Edgar Markov", None),
+            ("James T. Kirk", None),
+            ("King Tiro of Meletis", None),
+            ("King Darien XLVIII", None),
+            ("Captain America's Shield", None),
+            ("Commander Greven il-Vec", None),
+        ] {
+            assert_eq!(title_and_surname(name).as_deref(), short, "{name}");
+        }
+        // The whole word only, and not the start of another name.
+        assert_eq!(
+            replace_self_name(
+                "Captain Kirk's power is Captain Kirkland's. create Captain Kirk, Hero",
+                "Captain Kirk",
+                false
+            ),
+            "~'s power is Captain Kirkland's. create Captain Kirk, Hero"
+        );
+    }
+
+    #[test]
+    fn abbreviated_titles_dont_end_a_sentence() {
+        for (s, yes) in [
+            ("put a +1/+1 counter on Dr.", true),
+            ("Lt. Cmdr.", true),
+            ("Draw a card.", false),
+            ("Investigate twice, Mr.", true),
+            ("put them on the Xdr.", false),
+        ] {
+            assert_eq!(ends_in_abbreviated_title(s), yes, "{s}");
+        }
+        assert_eq!(
+            super::super::effects::split_sentences("Tap Dr. Crusher. Draw a card."),
+            ["Tap Dr. Crusher.", "Draw a card."]
+        );
     }
 
     #[test]

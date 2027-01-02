@@ -39,7 +39,10 @@ fn token_multiplier(l: &str, text: &str, _ctx: &CompileContext) -> Option<Vec<Ab
     let l = end(l);
     // "if an effect would create one or more tokens [under your control], it creates
     // twice that many of those tokens instead"
+    // (which tokens created as a cost aren't, CR 614.16).
+    let mut by_effect = false;
     let (kind, who, k) = if let Some(r) = l.strip_prefix("if an effect would create ") {
+        by_effect = true;
         let (what, r) = r.split_once(", it creates ")?;
         let (what, who) = match what.strip_suffix(" under your control") {
             Some(w) => (w, PlayerFilter::You),
@@ -68,6 +71,9 @@ fn token_multiplier(l: &str, text: &str, _ctx: &CompileContext) -> Option<Vec<Ab
         return None;
     };
     let event = match kind {
+        Filter::Any if by_effect => ReplacementEvent::CreateTokensByEffect(who),
+        // (No card says "if an effect would create one or more [kind] tokens".)
+        _ if by_effect => return None,
         Filter::Any => ReplacementEvent::CreateTokens(who),
         tokens => ReplacementEvent::CreateTokensMatching { who, tokens },
     };

@@ -715,7 +715,8 @@ fn thunderclap_drake_counts_casts_of_each_commander_and_copies_arent_cast() {
 
 #[test]
 fn forge_of_heroes_gives_both_counters_or_none() {
-    cr!("122.1", "903.3");
+    cr!("122.1", "603.2c", "903.3");
+    interp!("counters-of-several-kinds-put-at-once");
     ruling!(
         "Forge of Heroes",
         "If the target commander is somehow a creature and a planeswalker, most likely because it's Gideon, it receives both kinds of counters."
@@ -735,12 +736,16 @@ fn forge_of_heroes_gives_both_counters_or_none() {
     t.resolve_all();
     let loyalty = t.counters(gid, "loyalty");
     assert!(t.obj_now(gid).is_creature());
+    let one = t.battlefield(P0, "All Will Be One");
     activate_containing(&mut t, P0, forge, "Choose target commander")
         .expect("forge")
         .expect("on the stack");
-    t.resolve_all();
+    t.resolve();
+    t.settle();
     assert_eq!(t.counters(gid, "+1/+1"), 1);
     assert_eq!(t.counters(gid, "loyalty"), loyalty + 1);
+    // One "put", so "whenever you put one or more counters on a permanent" triggers once.
+    assert_eq!(crate::r_p189_common::triggers_of(&t, one), 1);
     // Arixmethes with slumber counters: a land.
     let mut t = commander_game(2);
     let forge = t.battlefield(P0, "Forge of Heroes");

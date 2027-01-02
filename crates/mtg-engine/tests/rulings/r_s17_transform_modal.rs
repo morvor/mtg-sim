@@ -177,7 +177,8 @@ fn a_card_put_onto_the_battlefield_qualifies_by_its_front_face_and_enters_front_
     t.answer_choose(P0, &[Entity::Object(pathway)]);
     t.cast(P0, spiral).go();
     t.resolve_all();
-    let offered: Vec<Entity> = t.asked()[from..]
+    let offered: Vec<Entity> = t
+        .offered_since(from)
         .iter()
         .filter_map(|(_, d)| match d {
             mtg_engine::decision::Decision::ChooseEntities { candidates, .. } => {

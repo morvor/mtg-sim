@@ -409,11 +409,13 @@ pub fn announce(
             CostChange::AdditionalCostChoice(options) => {
                 let pool = a.choosable(g, extra, paid, &options, &|n| paid_name(n, src));
                 let names: Vec<SmolStr> = options.iter().map(|(n, _)| n.clone()).collect();
-                let i = g.ask_option(
+                let default = a.default_of(g, extra, paid, &pool, &|n| paid_name(n, src));
+                let i = g.ask_option_or(
                     p,
                     Some(spell),
                     &format!("Choose an additional cost to pay ({from})"),
                     pool.iter().map(|(n, _)| n.to_string()).collect(),
+                    default,
                 );
                 if let Some((name, cost)) = pool.into_iter().nth(i) {
                     crate::casting::add_cost(extra, &cost);
@@ -444,10 +446,11 @@ impl KeywordRules for OfferedCosts {
             return Some(false);
         };
         let want = paid_name(cost, src);
-        // A spell on the stack, or one entering the battlefield as it resolves.
+        // A spell on the stack, or one entering the battlefield as it resolves. It was paid for a
+        // copy of the spell too (CR 707.10).
         let o = g.obj(id);
         let cast = o.stack.as_ref().map(|si| &si.cast).or(o.cast.as_deref());
-        Some(cast.is_some_and(|c| c.was_cast && c.paid.iter().any(|x| *x == want)))
+        Some(cast.is_some_and(|c| c.paid.iter().any(|x| *x == want)))
     }
 
     /// [`PAID_OFFERED_AMOUNT`]: how many times the spell `ctx.cast` describes (the one a

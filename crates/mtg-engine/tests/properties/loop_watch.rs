@@ -164,6 +164,7 @@ fn an_abilitys_debug_output_leaves_out_its_uid_only_inside_without_ability_uids(
         kind: AbilityKind,
         text: String,
         link: u16,
+        part: Option<mtg_engine::ability::CardPart>,
     }
     let compiled = &compile_artifact(
         "Wind Rod",
@@ -175,6 +176,7 @@ fn an_abilitys_debug_output_leaves_out_its_uid_only_inside_without_ability_uids(
         kind: a.kind.clone(),
         text: a.text.clone(),
         link: a.link,
+        part: a.part,
     };
     // The granted ability inside the activated one has a uid of its own.
     let derived_text = format!("{derived:?}");

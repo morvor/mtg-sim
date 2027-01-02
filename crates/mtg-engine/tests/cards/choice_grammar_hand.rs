@@ -17,7 +17,7 @@ fn compiles(name: &str) {
 
 /// The candidates of the first choice `p` was asked to make since `from`.
 fn first_choice(t: &TestGame, from: usize, p: PlayerId) -> Vec<Entity> {
-    t.asked()[from..]
+    t.offered_since(from)
         .iter()
         .find_map(|(q, d)| match d {
             Decision::ChooseEntities { candidates, .. } if *q == p => Some(candidates.clone()),

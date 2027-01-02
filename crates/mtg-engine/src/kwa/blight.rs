@@ -3,8 +3,8 @@
 //! * To blight N means to put N -1/-1 counters on a creature you control (CR 701.68a).
 //!   The creature is chosen as the instruction is performed.
 //! * A player who can't put N -1/-1 counters on a creature they control (usually because
-//!   they control no creatures) can't choose to blight, whether it's optional or a cost
-//!   (CR 701.68b).
+//!   they control no creatures, or because of Solemnity) can't choose to blight, whether it's
+//!   optional or a cost (CR 701.68b).
 //! * "The blighted creature" is the creature the player chose (CR 701.68c), stored in
 //!   [`kvars::BLIGHTED`].
 //! * A player "blights" once the process is complete, whatever events actually occurred
@@ -23,9 +23,17 @@ fn creatures(g: &Game, p: PlayerId) -> Vec<ObjectId> {
         .collect()
 }
 
+/// The creatures `p` controls that -1/-1 counters can be put on (CR 701.68b, 608.2d: "The player
+/// can't choose an option that's illegal or impossible").
+pub fn candidates(g: &Game, p: PlayerId) -> Vec<ObjectId> {
+    let mut out = creatures(g, p);
+    out.retain(|o| !crate::counter_rules::counters_prevented(g, *o, counters::MINUS1));
+    out
+}
+
 /// Whether `p` could put -1/-1 counters on a creature they control (CR 701.68b).
 pub fn can_blight(g: &Game, p: PlayerId) -> bool {
-    !creatures(g, p).is_empty()
+    !candidates(g, p).is_empty()
 }
 
 /// `p` blights N (CR 701.68a–d). Returns the blighted creature.
@@ -33,7 +41,11 @@ pub fn blight(g: &mut Game, p: PlayerId, n: u32, ctx: &mut Ctx) -> Option<Object
     if g.dirty {
         g.recompute();
     }
-    let cands = creatures(g, p);
+    let mut cands = candidates(g, p);
+    if cands.is_empty() {
+        // (An instruction to blight, not a choice to: one is chosen, and nothing put on it.)
+        cands = creatures(g, p);
+    }
     let chosen = match cands.as_slice() {
         [] => None,
         [one] => Some(*one),

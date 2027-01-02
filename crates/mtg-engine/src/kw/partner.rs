@@ -28,7 +28,7 @@ use crate::card::CardDef;
 use crate::deck::DeckProblem;
 use crate::game::Game;
 use crate::keywords::{Keyword, KeywordKind};
-use crate::object::{Characteristics, Zone};
+use crate::object::{Characteristics, FaceState, Zone};
 use crate::types::*;
 use smol_str::SmolStr;
 use std::sync::Arc;
@@ -230,8 +230,9 @@ pub fn can_be_commander(card: &CardDef, brawl: bool) -> bool {
             || (brawl && c.is(CardType::Planeswalker)))
 }
 
-/// A card's characteristics outside the game, as its deck is built: its front face's,
-/// with its own static abilities that function there applied — an ability that states
+/// A card's characteristics outside the game, as its deck is built: its front face's
+/// (CR 712.6a; a split card's two halves combined, 709.4; an adventurer card's normal ones,
+/// 716.4), with its own static abilities that function there applied — an ability that states
 /// the zones it doesn't function in works everywhere else, even outside the game (CR
 /// 113.6c: "As long as Grist isn't on the battlefield, it's a 1/1 Insect creature in
 /// addition to its other types"), as does one that says it functions anywhere. They're
@@ -239,13 +240,13 @@ pub fn can_be_commander(card: &CardDef, brawl: bool) -> bool {
 /// of an otherwise empty game. (Characteristic-defining abilities also function there,
 /// CR 113.6a, but define only colors, subtypes, power and toughness.)
 pub fn characteristics_outside_the_game(card: &CardDef) -> Characteristics {
-    let front = &card.front().chars;
+    let front = card.characteristics(FaceState::Front);
     let functions_outside = front.abilities.iter().any(|a| {
         matches!(&a.kind, AbilityKind::Static(s)
             if matches!(s.zone, FunctionZone::Anywhere | FunctionZone::AnywhereExcept(_)))
     });
     if !functions_outside {
-        return front.clone();
+        return front;
     }
     let mut g = Game::new(crate::game::GameConfig::default(), vec![vec![]], vec![]);
     let id = g.create_card_object(
@@ -382,31 +383,29 @@ pub fn commander_key(g: &Game, id: ObjectId) -> SmolStr {
 /// The key under which combat damage from the commander `id` is counted
 /// (`Player::commander_damage`, CR 903.10a: "by the same commander"): its
 /// [`commander_key`], unless another player also has a commander with its name (two
-/// decks led by the same legendary creature): then each is keyed by its card's first
-/// object as well, so that two players' commanders aren't added up as one.
+/// decks led by the same legendary creature): then each is keyed by its owner as well, so
+/// that two players' commanders aren't added up as one. (Not by its card's first object: the
+/// card may be one of those that represent a merged permanent, CR 903.3c, and later be a
+/// permanent by itself, the same commander throughout.)
 pub fn commander_damage_key(g: &Game, id: ObjectId) -> SmolStr {
     let key = commander_key(g, id);
     if key.contains(COPY_KEY) {
         return key;
     }
-    let o = g.obj(id);
+    let owner = g.obj(id).owner;
     let front = key.split(" // ").next().unwrap_or(&key);
     let shared = g
         .players
         .iter()
-        .any(|pl| pl.id != o.owner && pl.commander_names.iter().any(|n| *n == key || *n == front));
+        .any(|pl| pl.id != owner && pl.commander_names.iter().any(|n| *n == key || *n == front));
     if !shared {
         return key;
     }
-    let mut first = id;
-    while let Some(p) = g.obj(first).prev {
-        first = p;
-    }
-    SmolStr::new(format!("{key}{COPY_KEY}{}", first.0))
+    SmolStr::new(format!("{key}{COPY_KEY}{owner}"))
 }
 
-/// Separates a commander's name from the card it is in the key of one of two commanders
-/// with the same name (see [`commander_key`]).
+/// Separates a commander's name from the card it is, or from its owner, in the key of one of
+/// two commanders with the same name (see [`commander_key`], [`commander_damage_key`]).
 const COPY_KEY: char = '#';
 
 /// The commanders `p` owns in the command zone, which they may cast from there (CR 903.8).

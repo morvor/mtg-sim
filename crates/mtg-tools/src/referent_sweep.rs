@@ -38,11 +38,13 @@ use std::collections::{BTreeMap, HashSet};
 use std::io::Write;
 use std::sync::OnceLock;
 
-/// Every card the data has (each name once), compiled.
+/// Every card the data has, compiled, each name once: the card, where a token, an emblem or an
+/// art card has the same name.
 pub fn all_defs() -> Vec<CardDef> {
     let mut seen = HashSet::new();
-    mtg_data::cards()
-        .iter()
+    let (cards, others): (Vec<_>, Vec<_>) =
+        mtg_data::cards().iter().partition(|c| c.is_playable_card());
+    (cards.into_iter().chain(others))
         .filter(|c| seen.insert(c.name.to_lowercase()))
         .map(CardDef::from_scryfall)
         .collect()
@@ -1044,6 +1046,7 @@ fn zone_rows(a: &AbilityDef, kind: &'static str, zone: &str, base: &Row) -> Vec<
         (Some("Graveyard"), "GraveyardOrExile") | (Some("Exile"), "GraveyardOrExile") => {
             String::new()
         }
+        (Some("Command"), "BattlefieldOrCommand") => String::new(),
         (Some(_), "Anywhere") if explained.is_some() => String::new(),
         (Some(t), z) => format!("text-{t}-ast-{z}"),
     };

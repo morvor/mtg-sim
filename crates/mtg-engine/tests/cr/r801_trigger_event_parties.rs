@@ -6,7 +6,7 @@
 //! (`range-damage-received-events`), an ability that has left the stack, and the players
 //! of the events of coin flips, crimes and sacrifices.
 
-use super::r603_audit_common::supported;
+use super::r603_audit_common::{supported, triggers_of};
 use super::r703_common::run_effect;
 use super::r800_common::*;
 use mtg_engine::ability::*;
@@ -98,6 +98,37 @@ fn attacks_or_blocks_ignores_the_other_party_out_of_range() {
     go_to(&mut t, Step::DeclareAttackers);
     t.resolve_all();
     assert_eq!(t.life(P0), 25, "{}", t.dump_log());
+}
+
+#[test]
+fn during_an_opponents_turn_says_when_and_names_no_other_party() {
+    cr!("801.7", "603.2");
+    interp!("range-combat-conditions-combined");
+    // Range 1 at a table of five: P1 is within P0's range, P2 isn't. In the turn of either,
+    // P0 casts a spell ("Whenever you cast a spell during an opponent's turn, ...") and P1's
+    // creature blocks: both happen entirely within P0's range.
+    supported("Brineborn Cutthroat");
+    for active in [P0, P1, P2] {
+        let mut t = ranged(5, 1);
+        t.battlefield(P0, "Brineborn Cutthroat");
+        t.lands(P0, "Island", 1);
+        let opt = t.hand(P0, "Opt");
+        t.set_step(active, Step::PrecombatMain);
+        t.cast(P0, opt).go();
+        t.settle();
+        let n = triggers_of(&t, "Brineborn Cutthroat");
+        assert_eq!(n, usize::from(active != P0), "in {active}'s turn");
+    }
+    let mut t = ranged(5, 1);
+    let attacker = bear(&mut t, P2);
+    let blocker = bear(&mut t, P1);
+    p0_aura(&mut t, "blocks during an opponent's turn", 1, blocker);
+    t.set_step(P2, Step::BeginningOfCombat);
+    declare(&mut t, &[(attacker, Entity::Player(P1))]);
+    block(&mut t, P1, &[(blocker, attacker)]);
+    go_to(&mut t, Step::DeclareBlockers);
+    t.resolve_all();
+    assert_eq!(t.life(P0), 21, "{}", t.dump_log());
 }
 
 /// A Grizzly Bears for `p` (a second name for `bear`, which a local shadows).
@@ -845,5 +876,32 @@ fn losing_control_ignores_the_player_out_of_range_who_gained_it() {
         assert_eq!(t.obj_now(prize).controller, thief);
         t.resolve_all();
         assert_eq!(t.life(P0), 23, "{thief:?}: {}", t.dump_log());
+    }
+}
+
+#[test]
+fn being_attacked_ignores_an_attacker_out_of_range() {
+    cr!("801.7", "508.3b", "801.10");
+    interp!("range-combat-trigger-events");
+    supported("Curse of Opulence");
+    // P0's Curse is on P1, whom P2, out of P0's range, attacks: "Whenever enchanted player is
+    // attacked, create a Gold token. Each opponent attacking that player does the same." The
+    // condition names P1 alone. P2, whom the ability can't affect, makes no Gold.
+    // With a range of two seats P2 is within P0's, and does.
+    for (range, theirs) in [(1, 0), (2, 1)] {
+        let mut t = ranged(5, range);
+        let curse = t.battlefield(P0, "Curse of Opulence");
+        assert!(t.g.attach(curse, Entity::Player(P1)));
+        let bear = bear(&mut t, P2);
+        t.set_step(P2, Step::BeginningOfCombat);
+        declare(&mut t, &[(bear, Entity::Player(P1))]);
+        t.advance_to(P2, Step::DeclareAttackers);
+        t.settle();
+        t.resolve_all();
+        let gold = |p| {
+            let all = t.named_on_battlefield("Gold Token");
+            all.iter().filter(|o| t.obj(**o).controller == p).count()
+        };
+        assert_eq!((gold(P0), gold(P1), gold(P2)), (1, 0, theirs), "{range}");
     }
 }

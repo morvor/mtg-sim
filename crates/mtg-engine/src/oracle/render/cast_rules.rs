@@ -209,6 +209,27 @@ fn replace_from(line: &str, at: &str, tail: &str) -> Option<String> {
     Some(format!("{}{tail}", &line[..i]))
 }
 
+/// "If that spell would be put into your graveyard, exile it instead": from anywhere and
+/// however long it takes.
+fn exiled_instead(e: &Effect) -> bool {
+    let Effect::AddReplacement {
+        def,
+        duration: Duration::Permanent,
+        uses: None,
+    } = e
+    else {
+        return false;
+    };
+    let spell = |f: &Filter| matches!(f, Filter::In(s) if matches!(s.as_ref(), Sel::Var(v) if *v == vars::IT));
+    !def.optional
+        && matches!(&def.action, ReplacementAction::MoveInstead(d) if d.zone == ZoneKind::Exile)
+        && matches!(&def.event, ReplacementEvent::ZoneChange {
+            filter,
+            from: None,
+            to: Some(ZoneKind::Graveyard),
+        } if spell(filter))
+}
+
 impl Renderer<'_> {
     /// Abilities whose last instruction the casting patterns compiled from a paraphrase
     /// (`patterns/cast_other_type.rs`, `cast_from_zone_grants.rs`): the rest rendered as
@@ -264,6 +285,9 @@ impl Renderer<'_> {
                 if v.iter().any(|f| matches!(f, Filter::Custom(n) if n == crate::kw::other_type::OTHER_TYPE)))
         });
         if other_type {
+            if !matches!(&body.effect, Effect::Seq(v) if v.last().is_some_and(exiled_instead)) {
+                return None;
+            }
             let line = self.ability(a).replacen(
                 "card in your graveyard of the other type",
                 "card of the other type from your graveyard",
@@ -293,7 +317,9 @@ impl Renderer<'_> {
         };
         // Temporal Aperture.
         if terms.while_on_top {
+            let gaps = self.gaps.len();
             let line = self.ability(a);
+            self.gaps.truncate(gaps);
             let line = replace_from(
                 &line,
                 ". you may play it ",

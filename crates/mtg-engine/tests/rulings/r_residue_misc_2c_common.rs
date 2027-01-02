@@ -52,7 +52,7 @@ pub fn first_asked(t: &TestGame, from: usize, f: impl Fn(&(PlayerId, Decision)) 
 
 /// The prompt texts of the decisions asked since `from` (for debugging assertions).
 pub fn prompts_since(t: &TestGame, from: usize) -> Vec<String> {
-    t.asked()[from..]
+    t.offered_since(from)
         .iter()
         .map(|(p, d)| format!("{p:?}: {d:?}"))
         .collect()

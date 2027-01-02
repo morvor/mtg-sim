@@ -37,7 +37,10 @@ fn type_instead(filter: Filter, t: ManaType, text: &str) -> Ability {
     AbilityDef::new(
         AbilityKind::Static(StaticAbility::new(StaticEffect::Replacement(
             ReplacementDef {
-                event: ReplacementEvent::ProduceMana(filter),
+                event: ReplacementEvent::ProduceMana {
+                    who: PlayerRel::Any,
+                    filter,
+                },
                 action: ReplacementAction::ManaTypeInstead(t),
                 self_replacement: false,
                 optional: false,

@@ -234,6 +234,10 @@ impl Agent for CastAftermathFromGraveyard {
         }
         a
     }
+
+    fn only_choice(&mut self, g: &Game, p: PlayerId, d: &Decision) {
+        self.inner.only_choice(g, p, d);
+    }
 }
 
 /// P0 casts the first half of `name` from hand (with `targets`); the game then runs with

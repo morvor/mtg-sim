@@ -458,8 +458,9 @@ fn the_part_hardened_scales_adds_to_depends_on_when_its_applied() {
     interp!("entering-counter-modifiers-after-enters-with");
     // P0 has Hardened Scales and Master Biomancer; P1 has Vorinclex and pays tribute 1 for
     // P0's Fanatic of Xenagos. P0's part: 2, halved; P1's: 1, doubled. Scales adds one to
-    // P0's part once it has one (before the halving: 3 in all; after it: 4), or to P1's
-    // while that's the only one there is (2, doubled, and 1: 5).
+    // P0's part (before the halving: 3 in all; after it: 4), or to P1's (2, doubled, and 1:
+    // 5), P0 choosing once there are both; while there's only one of them, to that one, with
+    // no choice.
     let play = |a: &[usize]| {
         let mut t = TestGame::new(2);
         for c in ["Hardened Scales", "Master Biomancer"] {
@@ -473,7 +474,16 @@ fn the_part_hardened_scales_adds_to_depends_on_when_its_applied() {
         let f = cast_resolve(&mut t, P0, "Fanatic of Xenagos", &[]);
         let f = t.g.current(f);
         let n = plus_counters(&t, f);
-        (t, n)
+        let asked = t.asked().iter().any(|(p, d)| {
+            *p == P0
+                && matches!(d, mtg_engine::decision::Decision::ChooseEntities { candidates, .. }
+                    if *candidates == [Entity::Player(P0), Entity::Player(P1)])
+        });
+        (t, (asked, n))
     };
-    assert_eq!(outcomes(play).into_iter().collect::<Vec<_>>(), [3, 4, 5]);
+    // (Asked, P0's own part: the first one.)
+    assert_eq!(
+        outcomes(play).into_iter().collect::<Vec<_>>(),
+        [(false, 3), (false, 4), (false, 5), (true, 3), (true, 4)]
+    );
 }

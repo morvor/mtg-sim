@@ -556,3 +556,78 @@ fn a_sorcery_speed_spell_is_offered_only_its_own_turns_stack() {
         assert_eq!(t.g.stack.last(), Some(&t.g.current(s)), "{card}");
     }
 }
+
+/// P0's turn ends, and P1 waits to begin theirs: P4, three seats to their left, has the other
+/// marker (CR 807.4d). A trigger P1 controls then goes on the stack of P4's turn, not on that
+/// of the marker P1 waits with, for which nobody has priority; so nothing is lost as that
+/// marker is removed, and Emperor Crocodile's state trigger resolves.
+#[test]
+fn a_trigger_isnt_put_on_the_stack_of_a_marker_whose_holder_waits() {
+    cr!("807.4d", "807.4g", "807.5b", "603.8");
+    interp!("grand-melee-no-priority-for-a-waiting-markers-stack");
+    let mut t = gm(10);
+    let crocodile = t.battlefield(P1, "Emperor Crocodile");
+    let bears = t.battlefield(P1, "Grizzly Bears");
+    // P4's turn is made longer.
+    grand_melee::switch_to(&mut t.g, 1);
+    for _ in 0..3 {
+        t.g.add_extra_combat(true);
+    }
+    grand_melee::switch_to(&mut t.g, 0);
+    assert!(t.g.run_until(40_000, |g| holds_marker(g, P1)));
+    assert!(!taking_turn(&t.g, P1) && taking_turn(&t.g, P4));
+    grand_melee::switch_to(&mut t.g, 1);
+    // P1's other creature leaves: "When you control no other creatures, sacrifice ~."
+    t.g.destroy(bears, None);
+    t.settle();
+    let on_stack = |t: &TestGame| {
+        let sources = t.g.stack.iter().map(|s| trigger_source(&t.g, *s));
+        sources.filter(|s| *s == Some(crocodile)).count()
+    };
+    assert_eq!(on_stack(&t), 1, "on the stack of P4's turn");
+    // Seven players are left: the marker to P3's right, P1's, is removed at once.
+    for p in [P8, P9, P3] {
+        concede(&mut t, p);
+    }
+    assert_eq!(grand_melee::markers(&t.g).len(), 1);
+    assert_eq!(on_stack(&t), 1);
+    t.resolve_all();
+    assert!(t.in_graveyard(P1, "Emperor Crocodile"));
+}
+
+/// A player who leaves while another marker's turn is being played: their ability on that
+/// marker's stack and their spells on every stack go with them, and a spell they control but
+/// don't own is exiled.
+#[test]
+fn what_a_departed_player_has_on_every_stack_leaves_or_is_exiled() {
+    cr!("800.4a", "807.5");
+    let mut t = gm(10);
+    let warden = t.battlefield(P2, "Soul Warden");
+    // On the first marker's stack: P2's spell, and their ability.
+    let spell = t.custom(
+        P2,
+        super::r114_common::free_instant("Quick Thought"),
+        Zone::Hand(P2),
+    );
+    let spell = t.cast(P2, spell).go();
+    t.enter(P1, "Grizzly Bears");
+    t.settle();
+    assert_eq!(t.stack_len(), 2);
+    let ability = *t.g.stack.last().unwrap();
+    assert_eq!(trigger_source(&t.g, ability), Some(warden));
+    // P1's spell, which P2 controls.
+    let theirs = t.custom(
+        P1,
+        super::r114_common::free_instant("Slow Thought"),
+        Zone::Hand(P1),
+    );
+    let theirs = t.cast(P1, theirs).go();
+    t.g.objects[theirs.0 as usize].controller = P2;
+    t.g.objects[theirs.0 as usize].base_controller = P2;
+    // P2 leaves during P4's turn.
+    grand_melee::switch_to(&mut t.g, 1);
+    concede(&mut t, P2);
+    grand_melee::switch_to(&mut t.g, 0);
+    assert_eq!(t.g.stack, vec![], "{spell:?} {ability:?} {theirs:?}");
+    assert!(t.in_exile("Slow Thought"));
+}

@@ -218,8 +218,9 @@ fn huatli_divides_as_activated_and_x_zero_has_no_targets() {
     let ab = minus_x(&mut t, huatli, 2, &[obj(bears), obj(wurm)], &[1, 1])
         .expect("activated")
         .expect("on the stack");
-    // The division was asked while activating, with at least 1 for each target.
-    let divide = t.asked()[from..]
+    // The damage was divided while activating, with at least 1 for each target.
+    let divide = t
+        .offered_since(from)
         .iter()
         .find_map(|(_, d)| match d {
             Decision::Divide {
@@ -227,7 +228,7 @@ fn huatli_divides_as_activated_and_x_zero_has_no_targets() {
             } => Some((*total, *min_each)),
             _ => None,
         })
-        .expect("division asked as it's activated");
+        .expect("divided as it's activated");
     assert_eq!(divide, (2, 1));
     assert_eq!(t.g.current(ab), ab);
     t.resolve_all();

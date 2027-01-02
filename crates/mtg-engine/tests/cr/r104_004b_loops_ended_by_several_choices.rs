@@ -50,6 +50,10 @@ impl Agent for Picks {
         }
         self.inner.decide(g, p, d)
     }
+
+    fn only_choice(&mut self, g: &Game, p: PlayerId, d: &Decision) {
+        self.inner.only_choice(g, p, d);
+    }
 }
 
 fn picks(
@@ -74,41 +78,35 @@ const ONE_LESS: &str = "prevent 1 of that damage";
 const ONE_MORE: &str = "plus 1 instead";
 const DOUBLE: &str = "double that damage";
 
-/// P0 has Urza's Armor (1 less) and a Comeuppance, P1 Tomik (1 more) and two Comeuppances.
-/// P0's Forked Bolt deals its damage to P1 or, if `both`, 1 to P1 and 1 to P1's
-/// planeswalker; P1 has one Comeuppance prevent the damage to them and the other the damage
-/// to the planeswalker (so two chains begin), then always uses the first one.
+/// P0 has Urza's Armor (1 less) and a Comeuppance, P1 and P2 each a Tomik (1 more) and a
+/// Comeuppance. P0's Forked Bolt deals its damage to P1 or, if `both`, 1 to P1 and 1 to P2,
+/// so that each of them prevents their own and two chains begin. (One Comeuppance prevents all
+/// that would be dealt to a player and their planeswalkers at once.)
 /// Returns how often P0 was asked which effect to apply.
 fn forked(both: bool) -> (TestGame, usize) {
     supported("Urza's Armor");
     supported("Tomik, Izzet Sparkmage");
     supported("Forked Bolt");
-    let mut t = TestGame::new(2);
+    let p2 = PlayerId(2);
+    let mut t = TestGame::new(3);
     t.set_step(P0, Step::PrecombatMain);
     t.battlefield(P0, "Urza's Armor");
-    t.battlefield(P1, "Tomik, Izzet Sparkmage");
-    let jace = t.battlefield(P1, "Jace Beleren");
-    t.g.obj_mut(jace).counters.insert("loyalty".into(), 5);
-    cast_resolve(&mut t, P0, "Comeuppance", &[]);
-    cast_resolve(&mut t, P1, "Comeuppance", &[]);
-    cast_resolve(&mut t, P1, "Comeuppance", &[]);
+    for p in [P1, p2] {
+        t.battlefield(p, "Tomik, Izzet Sparkmage");
+    }
+    for p in [P0, P1, p2] {
+        cast_resolve(&mut t, p, "Comeuppance", &[]);
+    }
     let count = picks(&mut t, P0, |_, _| vec![ONE_MORE, COMEUPPANCE, ONE_LESS]);
-    picks(&mut t, P1, move |n, _| {
-        if both && n == 2 {
-            vec!["#2 Comeuppance (effect"]
-        } else {
-            vec![COMEUPPANCE]
-        }
-    });
     let mut targets = vec![Entity::Player(P1)];
     if both {
-        targets.push(Entity::Object(jace));
+        targets.push(Entity::Player(p2));
     }
     t.lands(P0, "Mountain", 1);
     let bolt = t.hand(P0, "Forked Bolt");
     t.cast(P0, bolt).targets(&targets).go();
     t.resolve_all();
-    assert_eq!(t.obj_now(jace).counters["loyalty"], 5);
+    assert_eq!((t.life(P1), t.life(p2)), (20, 20));
     let n = *count.lock().unwrap();
     (t, n)
 }

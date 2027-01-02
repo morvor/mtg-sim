@@ -279,6 +279,7 @@ fn spells_have_conspire(l: &str, text: &str, _ctx: &CompileContext) -> Option<Ve
     if !end(tail).is_empty() {
         return None;
     }
+    let f = crate::oracle::phrases::without_probe_card(f);
     let mut parts = vec![f, Filter::Spell, Filter::ControlledBy(PlayerRel::You)];
     parts.extend(from);
     let s = StaticAbility::new(StaticEffect::Continuous {
@@ -307,6 +308,7 @@ fn spells_have_prowl(l: &str, text: &str, _ctx: &CompileContext) -> Option<Vec<A
     if !end(tail).is_empty() {
         return None;
     }
+    let f = crate::oracle::phrases::without_probe_card(f);
     let s = StaticAbility::new(StaticEffect::Continuous {
         affected: Filter::and(vec![f, Filter::Spell, Filter::ControlledBy(PlayerRel::You)]),
         mods: vec![Modification::AddKeyword(

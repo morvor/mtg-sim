@@ -32,6 +32,13 @@ impl Agent for Spy {
         }
         self.inner.decide(g, p, d)
     }
+
+    fn only_choice(&mut self, g: &Game, p: PlayerId, d: &Decision) {
+        if !matches!(d, Decision::Priority { .. }) {
+            self.seen.lock().unwrap().push((self.probe)(g));
+        }
+        self.inner.only_choice(g, p, d);
+    }
 }
 
 fn spy(t: &mut TestGame, probe: impl Fn(&Game) -> bool + Send + 'static) -> Arc<Mutex<Vec<bool>>> {

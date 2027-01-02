@@ -14,7 +14,10 @@ use crate::oracle::CompileContext;
 fn from_zone(z: &str) -> Option<Filter> {
     let zone = |k: ZoneKind| Filter::Or(vec![Filter::InZone(k), Filter::CastFrom(k)]);
     Some(match z {
-        "anywhere other than your hand" => Filter::not(zone(ZoneKind::Hand)),
+        "anywhere other than your hand" => Filter::not(Filter::and(vec![
+            zone(ZoneKind::Hand),
+            Filter::OwnedBy(PlayerRel::You),
+        ])),
         "exile" => zone(ZoneKind::Exile),
         // A card in your graveyard is yours (CR 404.1: cards go to their owners'
         // graveyards); not a card cast from another player's graveyard.

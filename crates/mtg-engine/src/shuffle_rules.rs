@@ -132,9 +132,11 @@ pub fn perform(g: &mut Game, parts: &[Shuffling]) -> Vec<(Vec<ObjectId>, bool)> 
 /// many", "if you do", "it").
 pub fn record(g: &mut Game, moved: Vec<ObjectId>, started: bool, ctx: &mut Ctx) {
     crate::zones::note_moved_to_hidden(g, ctx, &moved, true);
-    let moved: Vec<Entity> = moved.into_iter().map(Entity::Object).collect();
     ctx.set_prev_value(moved.len() as i64);
     ctx.set_done(!moved.is_empty(), started);
+    // CR 713.8c, 731.3c: a melded or merged permanent became several cards.
+    let moved = crate::merge::found_moved(g, moved, ctx);
+    let moved: Vec<Entity> = moved.into_iter().map(Entity::Object).collect();
     ctx.prev_affected = moved.clone();
     ctx.set_var(vars::IT, moved);
 }

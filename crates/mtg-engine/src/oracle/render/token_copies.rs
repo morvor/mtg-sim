@@ -13,7 +13,11 @@ impl Renderer<'_> {
         let ReplacementEvent::Where { event, cond } = &def.event else {
             return None;
         };
-        let ReplacementEvent::CreateTokens(PlayerFilter::You) = event.as_ref() else {
+        let ReplacementEvent::TokensCreatedBy {
+            who: PlayerFilter::You,
+            tokens: Filter::Any,
+        } = event.as_ref()
+        else {
             return None;
         };
         let first = |c: &Condition| matches!(c, Condition::Custom(n) if n == FIRST_TOKENS);

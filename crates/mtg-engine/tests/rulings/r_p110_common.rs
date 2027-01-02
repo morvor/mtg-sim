@@ -25,7 +25,7 @@ pub fn obj(id: ObjectId) -> Entity {
 
 /// The players asked to choose permanents to sacrifice since decision `from`, in order.
 pub fn sacrifice_choosers(t: &TestGame, from: usize) -> Vec<PlayerId> {
-    t.asked()[from..]
+    t.offered_since(from)
         .iter()
         .filter_map(|(p, d)| match d {
             Decision::ChooseEntities { prompt, .. } if prompt.contains("sacrifice") => Some(*p),

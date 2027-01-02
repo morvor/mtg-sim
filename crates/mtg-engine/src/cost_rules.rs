@@ -7,6 +7,7 @@ use crate::decision::{Answer, Decision};
 use crate::eval::Ctx;
 use crate::game::Game;
 use crate::mana::{ManaCost, ManaSymbol};
+use crate::mana_abilities::Tapping;
 use crate::types::*;
 use smallvec::smallvec;
 use std::collections::{BTreeMap, VecDeque};
@@ -22,6 +23,7 @@ pub const REDUCTION_HALF_KEY: u16 = 0x7e00;
 pub fn unpayable() -> ManaCost {
     ManaCost {
         symbols: smallvec![ManaSymbol::Infinity],
+        x_reduced: 0,
     }
 }
 
@@ -321,6 +323,25 @@ fn life_instead(s: ManaSymbol, life_for: &[(Color, u32)]) -> Option<u32> {
     }
 }
 
+/// The life that may pay the mana symbol `s` rather than mana, and whether it's a Phyrexian symbol
+/// (CR 107.4f), not one an effect lets be paid so ([`life_instead`]).
+pub(crate) fn life_for_symbol(s: ManaSymbol, life_for: &[(Color, u32)]) -> Option<(u32, bool)> {
+    match payment_options(s) {
+        Some((_, true)) => Some((2, true)),
+        _ => life_instead(s, life_for).map(|n| (n, false)),
+    }
+}
+
+/// The mana symbol `s` with which only mana pays for it, if it's a Phyrexian one.
+pub(crate) fn paid_with_mana(s: ManaSymbol) -> ManaSymbol {
+    match s {
+        ManaSymbol::Phyrexian(c) => ManaSymbol::Colored(c),
+        ManaSymbol::PhyrexianHybrid(a, b) => ManaSymbol::Hybrid(a, b),
+        ManaSymbol::PhyrexianAny(a, b) => ManaSymbol::AnyType(a, b),
+        _ => s,
+    }
+}
+
 /// CR 601.2b, 602.2b: as a spell or activated ability is proposed — as its modes and the
 /// value of X are announced, before its targets — its controller announces whether they
 /// intend to pay 2 life or mana for each Phyrexian mana symbol of the cost that will be
@@ -353,7 +374,23 @@ pub(crate) fn announced_phyrexian(g: &Game, stack_obj: Option<ObjectId>, k: u16)
     phyrexian_announcement(g, stack_obj, k).map(|(_, way)| way)
 }
 
-/// The same with which symbol it is ([`phyrexian_colors`]).
+/// How many Phyrexian symbols of the cost of `stack_obj` were announced to be paid with 2
+/// life.
+pub(crate) fn announced_as_life(g: &Game, stack_obj: Option<ObjectId>) -> usize {
+    (0u16..)
+        .map_while(|k| phyrexian_announcement(g, stack_obj, k))
+        // (The last option: after the symbol's one or two colors.)
+        .filter(|(symbol, way)| *way == if symbol % 6 == 5 { 2 } else { 3 })
+        .count()
+}
+
+/// The life its controller announced they'd pay for Phyrexian symbols of the cost of `announced`
+/// ([`as_announced`]; [`crate::mana::SpendContext::life_announced`]).
+pub(crate) fn life_announced(g: &Game, announced: ObjectId) -> u32 {
+    2 * announced_as_life(g, Some(announced)) as u32
+}
+
+/// [`announced_phyrexian`], with which symbol it is ([`phyrexian_colors`]).
 fn phyrexian_announcement(g: &Game, stack_obj: Option<ObjectId>, k: u16) -> Option<(i64, usize)> {
     let v = g
         .obj(stack_obj?)
@@ -448,36 +485,18 @@ impl HeldLife {
     }
 }
 
-/// CR 118.13a–c: for each mana symbol of a cost that can be paid in more than one way
-/// (hybrid and Phyrexian symbols), the player chooses how they'll pay for it before
-/// paying. The cost is rewritten accordingly; paying 2 life for a Phyrexian symbol
-/// becomes a life payment. The first option leaves the choice to the automatic payment.
-pub fn choose_payment_ways(g: &mut Game, p: PlayerId, source: Option<ObjectId>, cost: &mut Cost) {
-    choose_payment_ways_for(g, p, source, None, cost);
-}
-
-/// [`choose_payment_ways`] for the cost of the spell or ability `announced` on the stack:
-/// its Phyrexian symbols are paid the way announced as it was proposed
-/// ([`announce_phyrexian`]). Returns how much of the cost's mana an effect lets be paid with
-/// life instead (K'rrik, Son of Yawgmoth: "It changes only how you may pay those costs."):
-/// that mana is still part of the total cost, unlike a Phyrexian symbol announced as 2 life.
-pub fn choose_payment_ways_for(
-    g: &mut Game,
-    p: PlayerId,
-    source: Option<ObjectId>,
+/// The ways announced for the Phyrexian symbols of the cost of `announced` as it was proposed
+/// (CR 601.2b), for those of them that `mana`, its total cost's, still has: by symbol
+/// ([`phyrexian_colors`]), in order. A colored cost reduction may have removed some since
+/// (`phyrexian-symbol-colored-reduction`): ones announced to be paid with mana
+/// ([`hold_announced`]), so the first announcements of mana payments for the same symbol are
+/// dropped and the rest apply to the remaining symbols in order. (A hybrid Phyrexian symbol
+/// announced as one of its colors is that color's since.)
+fn announced_ways(
+    g: &Game,
     announced: Option<ObjectId>,
-    cost: &mut Cost,
-) -> u32 {
-    let life_for = crate::payment_rules::life_for_mana(g, p);
-    let Some(mana) = cost.mana.as_mut() else {
-        return 0;
-    };
-    // The ways announced for the cost's Phyrexian symbols as the spell was proposed
-    // (CR 601.2b), by symbol, in order. A colored cost reduction may have removed some of
-    // those symbols since (`phyrexian-symbol-colored-reduction`): ones announced to be paid
-    // with mana ([`hold_announced`]), so the first announcements of mana payments for
-    // the same symbol are dropped and the rest apply to the remaining symbols in order. (A
-    // hybrid Phyrexian symbol announced as one of its colors is that color's since.)
+    mana: &ManaCost,
+) -> BTreeMap<i64, VecDeque<usize>> {
     let mut ways: BTreeMap<i64, VecDeque<usize>> = BTreeMap::new();
     for (symbol, way) in (0u16..).map_while(|k| phyrexian_announcement(g, announced, k)) {
         let (symbol, way) = with_announced_color(symbol, way);
@@ -496,6 +515,86 @@ pub fn choose_payment_ways_for(
             !gone
         });
     }
+    ways
+}
+
+/// `cost`, a total cost of the spell or ability `announced`, with its Phyrexian symbols as they
+/// were announced to be paid (CR 601.2b), to judge what can still be chosen for it: those for
+/// which life is paid as a payment of life, which leaves less for a target that asks for some
+/// too, and those paid with mana as that mana. Those left to the automatic payment stay as they
+/// are. (As it's paid: [`choose_payment_ways_for`].)
+pub(crate) fn as_announced(g: &Game, announced: ObjectId, mut cost: Cost) -> Cost {
+    let Some(mana) = cost.mana.as_mut() else {
+        return cost;
+    };
+    let mut ways = announced_ways(g, Some(announced), mana);
+    if ways.is_empty() {
+        return cost;
+    }
+    let mut life = 0;
+    let symbols = std::mem::take(&mut mana.symbols).into_iter();
+    let as_paid = symbols.filter_map(|s| {
+        let way = phyrexian_colors(s).and_then(|c| ways.get_mut(&c)?.pop_front());
+        let Some((way, (options, _))) = way.filter(|i| *i > 0).zip(payment_options(s)) else {
+            return Some(s);
+        };
+        match options.get(announced_way_as(s, way) - 1) {
+            Some(_) if matches!(s, ManaSymbol::PhyrexianAny(..)) => Some(paid_with_mana(s)),
+            Some(half) => Some(half_symbol(*half)),
+            None => {
+                life += 2;
+                None
+            }
+        }
+    });
+    mana.symbols = as_paid.collect();
+    if life > 0 {
+        cost.parts.push(CostPart::PayLife(Value::c(life)));
+    }
+    cost
+}
+
+/// CR 118.13a–c: for each mana symbol of a cost that can be paid in more than one way
+/// (hybrid and Phyrexian symbols), the player chooses how they'll pay for it before
+/// paying. The cost is rewritten accordingly; paying 2 life for a Phyrexian symbol
+/// becomes a life payment. The first option leaves the choice to the automatic payment.
+pub fn choose_payment_ways(
+    g: &mut Game,
+    p: PlayerId,
+    source: Option<ObjectId>,
+    cost: &mut Cost,
+) -> PaidWithLife {
+    choose_payment_ways_for(g, p, source, None, cost)
+}
+
+/// What a player chose to pay with life for the mana symbols of a cost
+/// ([`choose_payment_ways_for`]).
+#[derive(Clone, Copy, Default)]
+pub struct PaidWithLife {
+    /// The life, one payment among the cost's parts now
+    /// ([`crate::mana::SpendContext::life_announced`]).
+    pub life: u32,
+    /// How much of the cost's mana an effect lets be paid with life instead (K'rrik, Son of
+    /// Yawgmoth: "It changes only how you may pay those costs."): that mana is still part of the
+    /// total cost, unlike a Phyrexian symbol announced as 2 life.
+    pub mana: u32,
+}
+
+/// [`choose_payment_ways`] for the cost of the spell or ability `announced` on the stack:
+/// its Phyrexian symbols are paid the way announced as it was proposed
+/// ([`announce_phyrexian`]).
+pub fn choose_payment_ways_for(
+    g: &mut Game,
+    p: PlayerId,
+    source: Option<ObjectId>,
+    announced: Option<ObjectId>,
+    cost: &mut Cost,
+) -> PaidWithLife {
+    let life_for = crate::payment_rules::life_for_mana(g, p);
+    let Some(mana) = cost.mana.as_mut() else {
+        return PaidWithLife::default();
+    };
+    let mut ways = announced_ways(g, announced, mana);
     // Life paid for Phyrexian symbols (CR 107.4f), and for other symbols an effect lets
     // the player pay with life.
     let mut life = 0;
@@ -535,6 +634,20 @@ pub fn choose_payment_ways_for(
             }
             None => g.ask_option(p, source, &format!("How will you pay {s}?"), labels),
         };
+        // A Phyrexian symbol to be paid with mana is a cost of that mana, which an effect may
+        // let the player pay with life in its turn (K'rrik's ruling: "If you choose to pay {B}
+        // this way, K'rrik's ability allows you to pay life rather than pay that mana.").
+        if phyrexian && (1..=options.len()).contains(&pick) {
+            let half = half_symbol(options[pick - 1]);
+            if let (Half::Color(_), Some(n)) = (options[pick - 1], life_instead(half, &life_for)) {
+                let labels = payment_labels(half, &options[pick - 1..pick], Some(n));
+                if g.ask_option(p, source, &format!("How will you pay {half}?"), labels) == 2 {
+                    other_life += n;
+                    mana_as_life += 1;
+                    continue;
+                }
+            }
+        }
         if pick == 0 {
             out.push(s);
         } else if pick <= options.len() {
@@ -571,7 +684,10 @@ pub fn choose_payment_ways_for(
     if let (Some(s), true) = (source, life > 0) {
         crate::kw::compleated::record_phyrexian_life(g, s, (life / 2) as u32);
     }
-    mana_as_life
+    PaidWithLife {
+        life: life + other_life,
+        mana: mana_as_life,
+    }
 }
 
 /// The way `i` announced for the Phyrexian symbol `s` stands for (CR 601.2b) as an option
@@ -708,7 +824,7 @@ pub fn agrees_to_activate_mana_abilities(
         return true;
     };
     if crate::mana_abilities::pool_pays(g, p, m, spend)
-        || crate::mana_abilities::plan_payment(g, p, m, spend, Some(spell)).is_none()
+        || crate::mana_abilities::plan_payment_by(g, p, m, spend, Some(spell)).is_none()
     {
         return true;
     }
@@ -878,35 +994,112 @@ pub(crate) fn sacrifices_jointly_payable(
     (0..slots.len()).all(|i| augment(i, &slots, &mut owner, &mut std::collections::HashSet::new()))
 }
 
-/// "Untap a tapped [permanent] you control" in a cost that also has a mana payment: mana
-/// abilities are activated before the costs are paid (CR 601.2g–h, 602.2b), so an
-/// untapped permanent the filter matches can first be tapped for mana and then untapped
-/// for the cost (Halo Fountain rulings). The untapped candidates with a mana ability that
-/// taps them, which the payer could activate now.
-pub(crate) fn untap_candidates_tappable_for_mana(
-    g: &Game,
-    p: PlayerId,
-    filter: &Filter,
-    src: Option<ObjectId>,
-    ctx: &Ctx,
-) -> Vec<ObjectId> {
-    let sources = crate::mana_abilities::mana_sources(g, p, None);
-    g.objects_matching(filter, ctx)
-        .into_iter()
-        .filter(|o| {
-            let ob = g.obj(*o);
-            !ob.tapped
-                && Some(*o) != src
-                && crate::counter_rules::can_untap_for_cost(g, *o)
-                && sources.iter().any(|s| s.obj == *o && s.taps())
-        })
-        .collect()
+/// The part of a cost that takes `n` permanents that are tapped as it's paid, "Untap a tapped
+/// creature you control" (Halo Fountain) or "return a tapped creature you control to its owner's
+/// hand" (web-slinging, CR 702.188a; Urban Retreat): which ones, tapped or not.
+struct OfTapped {
+    n: usize,
+    /// Those that may pay for it, once they're tapped.
+    any: Vec<ObjectId>,
 }
 
-/// Whether the "Untap a tapped [permanent] you control" `part` of a cost with a mana
-/// payment could be paid, counting permanents that could be tapped for mana first (see
-/// [`untap_candidates_tappable_for_mana`]).
-pub(crate) fn untap_part_payable_with_mana(
+impl OfTapped {
+    /// (`untaps_src`: the cost has {Q}, so its source isn't untapped for another part.)
+    fn new(
+        g: &Game,
+        p: PlayerId,
+        part: &CostPart,
+        src: Option<ObjectId>,
+        untaps_src: bool,
+        ctx: &Ctx,
+    ) -> Option<Self> {
+        let (any, count) = match part {
+            CostPart::UntapTapped { filter, count } => {
+                let mut any = g.objects_matching(filter, ctx);
+                any.retain(|o| {
+                    !(untaps_src && Some(*o) == src)
+                        && crate::counter_rules::can_untap_for_cost(g, *o)
+                });
+                (any, count)
+            }
+            CostPart::ReturnToHand {
+                filter: Filter::And(of),
+                count,
+            } if of.iter().any(|f| matches!(f, Filter::Tapped)) => {
+                let rest = of.iter().filter(|f| !matches!(f, Filter::Tapped));
+                let mut any = g.objects_matching(&Filter::And(rest.cloned().collect()), ctx);
+                any.retain(|o| {
+                    g.obj(*o).controller == p && !crate::zones::changing_zones_with_entering(g, *o)
+                });
+                (any, count)
+            }
+            _ => return None,
+        };
+        let n = g.eval_value(count, ctx).max(0) as usize;
+        Some(OfTapped { n, any })
+    }
+
+    fn tapped(&self, g: &Game) -> Vec<ObjectId> {
+        let any = self.any.iter().copied();
+        any.filter(|o| g.obj(*o).tapped).collect()
+    }
+
+    /// How many tapped ones are missing.
+    fn short(&self, g: &Game) -> usize {
+        self.n.saturating_sub(self.tapped(g).len())
+    }
+
+    /// Whether there are enough once `also` are tapped too.
+    fn enough_with(&self, g: &Game, also: &[ObjectId]) -> bool {
+        let more = |o: &&ObjectId| also.contains(o) && !g.obj(**o).tapped;
+        self.short(g) <= self.any.iter().filter(more).count()
+    }
+
+    /// Those `p` could tap for mana first: mana abilities are activated before the costs are paid
+    /// (CR 601.2g-h, 602.2b), so a creature tapped for mana may then be untapped or returned
+    /// (Halo Fountain's and Spider-Sense's rulings). With how many of them could be tapped
+    /// together.
+    fn tappable(&self, g: &Game, p: PlayerId, src: Option<ObjectId>) -> (Vec<ObjectId>, usize) {
+        let untapped = self.any.iter().copied();
+        let untapped = untapped.filter(|o| Some(*o) != src && !g.obj(*o).tapped);
+        crate::mana_abilities::tappable_for_mana(g, p, untapped.collect())
+    }
+}
+
+/// Whether `part` takes tapped permanents ([`OfTapped`]).
+pub(crate) fn takes_tapped(part: &CostPart) -> bool {
+    match part {
+        CostPart::UntapTapped { .. } => true,
+        CostPart::ReturnToHand {
+            filter: Filter::And(of),
+            ..
+        } => of.iter().any(|f| matches!(f, Filter::Tapped)),
+        _ => false,
+    }
+}
+
+/// The permanents that may pay for the `part` of a cost with a mana payment that takes tapped
+/// ones ([`OfTapped`]): the tapped ones and, if they're too few, those that could be tapped for
+/// mana first. `None` for another part.
+pub(crate) fn tapped_for_part(
+    g: &Game,
+    p: PlayerId,
+    part: &CostPart,
+    src: Option<ObjectId>,
+    untaps_src: bool,
+    ctx: &Ctx,
+) -> Option<Vec<ObjectId>> {
+    let of = OfTapped::new(g, p, part, src, untaps_src, ctx)?;
+    let mut out = of.tapped(g);
+    if of.short(g) > 0 {
+        out.extend(of.tappable(g, p, src).0);
+    }
+    Some(out)
+}
+
+/// Whether the `part` of a cost with a mana payment, which takes tapped permanents
+/// ([`OfTapped`]), could be paid once mana abilities have tapped some.
+pub(crate) fn payable_once_tapped(
     g: &Game,
     p: PlayerId,
     part: &CostPart,
@@ -914,71 +1107,93 @@ pub(crate) fn untap_part_payable_with_mana(
     untaps_src: bool,
     ctx: &Ctx,
 ) -> bool {
-    let CostPart::UntapTapped { filter, count } = part else {
-        return false;
-    };
-    let n = g.eval_value(count, ctx).max(0) as usize;
-    let tapped = g
-        .objects_matching(filter, ctx)
-        .into_iter()
-        .filter(|o| {
-            g.obj(*o).tapped
-                && !(untaps_src && Some(*o) == src)
-                && crate::counter_rules::can_untap_for_cost(g, *o)
-        })
-        .count();
-    tapped + untap_candidates_tappable_for_mana(g, p, filter, src, ctx).len() >= n
+    OfTapped::new(g, p, part, src, untaps_src, ctx)
+        .is_some_and(|of| of.short(g) == 0 || of.tappable(g, p, src).1 >= of.short(g))
 }
 
-/// Before paying a cost with a mana payment and "Untap N tapped [permanents] you control"
-/// parts that the tapped permanents can't cover, taps untapped candidates for mana (the
-/// mana stays in the pool for the payment, CR 601.2g) until they can.
-pub(crate) fn tap_untap_candidates_for_mana(
+/// How a cost with a mana payment can be paid with a permanent tapped for mana first, given how
+/// things would be with it tapped ([`crate::mana_abilities::plan_tapping`]).
+type TapFirst<'a> = &'a dyn Fn(&Game, &Game, ObjectId) -> Option<Tapping>;
+
+/// Those of `cands` that can be tapped for mana first, each with `how`.
+fn tapped_first<'a>(
+    g: &'a Game,
+    cands: &'a [ObjectId],
+    how: TapFirst<'a>,
+) -> impl Iterator<Item = (ObjectId, Tapping)> + 'a {
+    cands.iter().filter_map(move |o| {
+        let mut then = g.clone();
+        then.obj_mut(*o).tapped = true;
+        Some((*o, how(g, &then, *o)?))
+    })
+}
+
+/// Whether a cost with a mana payment can be paid, given what a payment that keeps what its other
+/// parts take taps, if one is `planned` ([`crate::mana_abilities::tapped_by`]): if a part takes
+/// more tapped permanents than there are then ([`OfTapped`]), or those there are needed for the
+/// mana (a tapped Blood Pet to sacrifice), with one tapped for mana first.
+pub(crate) fn payable_tapping_first(
+    g: &Game,
+    p: PlayerId,
+    cost: &Cost,
+    src: Option<ObjectId>,
+    ctx: &Ctx,
+    planned: Option<Vec<ObjectId>>,
+    how: TapFirst,
+) -> bool {
+    let of = |part| OfTapped::new(g, p, part, src, cost.has_untap(), ctx);
+    let mut parts = cost.parts.iter().filter_map(of).peekable();
+    if parts.peek().is_none() {
+        return planned.is_some();
+    }
+    parts.all(|of| match &planned {
+        Some(taps) if of.enough_with(g, taps) => true,
+        // (Without enough tapped ones, a payment had to keep no more than some that can be tapped:
+        // there's none with one of those tapped first either.)
+        None if of.short(g) > 0 => false,
+        _ => {
+            let cands = of.tappable(g, p, src).0;
+            let first = tapped_first(g, &cands, how).next();
+            first.is_some()
+        }
+    })
+}
+
+/// Before paying a cost with a mana payment and a part that takes tapped permanents
+/// ([`OfTapped`]), taps others for mana (the mana stays in the pool for the payment, CR 601.2g)
+/// until there are enough, or one if there are but the payment needs them for their mana.
+pub(crate) fn tap_for_mana_first(
     g: &mut Game,
     p: PlayerId,
     cost: &Cost,
     src: Option<ObjectId>,
     ctx: &Ctx,
+    how: TapFirst,
 ) {
     let untaps_src = cost.has_untap();
     for part in &cost.parts {
-        let CostPart::UntapTapped { filter, count } = part else {
+        let Some(of) = OfTapped::new(g, p, part, src, untaps_src, ctx) else {
             continue;
         };
-        let n = g.eval_value(count, ctx).max(0) as usize;
-        let tapped = g
-            .objects_matching(filter, ctx)
-            .into_iter()
-            .filter(|o| {
-                g.obj(*o).tapped
-                    && !(untaps_src && Some(*o) == src)
-                    && crate::counter_rules::can_untap_for_cost(g, *o)
-            })
-            .count();
-        let short = n.saturating_sub(tapped);
-        if short == 0 {
-            continue;
-        }
-        let mut cands = untap_candidates_tappable_for_mana(g, p, filter, src, ctx);
+        let short = of.short(g).max(1);
+        let cands = of.tappable(g, p, src).0;
+        let mut cands: Vec<ObjectId> = tapped_first(g, &cands, how).map(|(o, _)| o).collect();
         // Which permanents to tap for mana is the payer's choice (the mana they make, and
         // any other effect of their mana abilities, can differ).
         if cands.len() > short {
             cands = g.ask_objects(
                 p,
                 src,
-                "Choose permanents to tap for mana and then untap for the cost",
+                "Choose permanents to tap for mana for the cost",
                 cands,
                 short as u32,
                 short as u32,
             );
         }
         for o in cands.into_iter().take(short) {
-            let uid = crate::mana_abilities::mana_sources(g, p, None)
-                .into_iter()
-                .find(|s| s.obj == o && s.taps())
-                .map(|s| s.ability.uid);
-            if let Some(uid) = uid {
-                let _ = g.activate_ability(p, o, uid);
+            let first = tapped_first(g, &[o], how).next();
+            if let Some((_, tapping)) = first {
+                tapping.activate(g, p);
             }
         }
     }

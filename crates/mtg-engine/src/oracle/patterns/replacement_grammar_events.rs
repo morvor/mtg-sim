@@ -24,6 +24,10 @@ fn player_subject(s: &str) -> Option<PlayerFilter> {
         "you" => PlayerFilter::You,
         "a player" | "each player" | "any player" => PlayerFilter::Any,
         "an opponent" | "each opponent" | "one of your opponents" => PlayerFilter::Opponent,
+        // An Aura's enchanted player (CR 303.4b).
+        "enchanted player" => {
+            PlayerFilter::Ref(Box::new(PlayerRef::ControllerOf(Box::new(Sel::AttachedTo))))
+        }
         _ => return None,
     })
 }
@@ -133,6 +137,11 @@ fn player_action(
     let s = s.strip_suffix('.').unwrap_or(s);
     if let Some(r) = s.strip_prefix("you may ") {
         let (a, _) = player_action(r, ev, ctx)?;
+        return Some((a, true));
+    }
+    // "instead you may ...": the same (Island Sanctuary's order of words).
+    if let Some(r) = s.strip_prefix("instead you may ") {
+        let (a, _) = player_action(&format!("instead {r}"), ev, ctx)?;
         return Some((a, true));
     }
     if let ReplacementEvent::DrawCards { .. } = ev.event {

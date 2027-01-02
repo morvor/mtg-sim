@@ -357,10 +357,9 @@ fn mana_change_static(l: &str, text: &str, _ctx: &CompileContext) -> Option<Vec<
     if plural || !end(rest).is_empty() {
         return None;
     }
-    // Only a permanent's controller can activate its mana abilities (CR 602.2).
-    let f = if you { f.you_control() } else { f };
+    let who = if you { PlayerRel::You } else { PlayerRel::Any };
     let def = ReplacementDef {
-        event: ReplacementEvent::ProduceMana(f),
+        event: ReplacementEvent::ProduceMana { who, filter: f },
         action: ReplacementAction::ManaChange(change),
         self_replacement: false,
         optional: false,
@@ -391,7 +390,10 @@ fn mana_change_target(l: &str, b: &mut Builder) -> Option<Effect> {
     }
     Some(Effect::AddReplacement {
         def: ReplacementDef {
-            event: ReplacementEvent::ProduceMana(Filter::In(Box::new(sel))),
+            event: ReplacementEvent::ProduceMana {
+                who: PlayerRel::Any,
+                filter: Filter::In(Box::new(sel)),
+            },
             action: ReplacementAction::ManaChange(change),
             self_replacement: false,
             optional: false,
@@ -566,6 +568,11 @@ fn amount_of_chosen_color(l: &str, prev: &mut Effect, b: &mut Builder) -> bool {
             kind: ChoiceKind::Color,
         }
     ) {
+        return false;
+    }
+    // The amount is determined before the color is chosen, so it can't depend on it ("the
+    // number of permanents you control of that color").
+    if r.contains("that color") || r.contains("chosen color") {
         return false;
     }
     let saved = b.targets.len();

@@ -11,12 +11,14 @@
 //! "Flip [this permanent]" is the custom effect [`crate::merge::FLIP`], compiled in
 //! `oracle/patterns/r730_flip.rs`.
 
-use crate::card::Layout;
+use crate::ability::{Ability, CardPart};
+use crate::card::{CardDef, Layout, PrintedCard};
 use crate::events::Event;
 use crate::game::Game;
 use crate::object::{Characteristics, FaceState, Zone};
 use crate::types::*;
 use smol_str::SmolStr;
+use std::sync::Arc;
 
 /// `Event::Custom` name: a permanent flipped (`obj`).
 pub const FLIPPED: &str = "flipped";
@@ -24,7 +26,7 @@ pub const FLIPPED: &str = "flipped";
 /// The flip card whose characteristics the permanent `id` has: its own card, or the flip
 /// card it's a copy of (a Dimir Doppelganger that became a copy of Jushi Apprentice can
 /// flip: CR 110.5c, 707.3).
-fn flip_card_of(g: &Game, id: ObjectId) -> Option<std::sync::Arc<crate::card::CardDef>> {
+fn flip_card_of(g: &Game, id: ObjectId) -> Option<Arc<CardDef>> {
     let o = g.obj(id);
     let c = o
         .chars
@@ -35,17 +37,41 @@ fn flip_card_of(g: &Game, id: ObjectId) -> Option<std::sync::Arc<crate::card::Ca
     (c.layout == Layout::Flip && c.faces.len() > 1).then_some(c)
 }
 
-/// Whether `id` is a permanent with a flip card's characteristics (its own, or copied)
-/// that hasn't flipped yet, and isn't phased out (it can't be affected, CR 702.26b).
+/// Whether `id` is a permanent with a flip card's characteristics (its own, or copied), or the
+/// abilities of one under its topmost component (CR 731.2h), that hasn't flipped yet, and isn't
+/// phased out (it can't be affected, CR 702.26b).
 pub fn can_flip(g: &Game, id: ObjectId) -> bool {
     let o = g.obj(id);
+    let under = |a: &Ability| a.part == Some(CardPart::Flipped);
     g.is_live(id)
         && o.zone == Zone::Battlefield
         && !o.phased_out
         && !o.face_down
         && !o.flipped
-        && o.face == FaceState::Front
-        && flip_card_of(g, id).is_some()
+        && (flip_card_of(g, id).is_some() || o.copiable.abilities.iter().any(under))
+}
+
+/// The abilities a permanent has from a component with the characteristics `c` under its topmost
+/// one (CR 702.140e). Those of both sides of a flip card: the permanent uses one side or the other
+/// as it's flipped or not (CR 731.2h), and so does a copy of it (CR 707.3;
+/// [`crate::card_parts`]).
+pub(crate) fn abilities_under(c: Characteristics) -> Vec<Ability> {
+    let mut abilities = c.abilities;
+    let Some(PrintedCard(card)) = c.printed.filter(|p| p.0.layout == Layout::Flip) else {
+        return abilities;
+    };
+    for (side, part) in card
+        .faces
+        .iter()
+        .zip([CardPart::Unflipped, CardPart::Flipped])
+    {
+        // (It has those of the side in use, from a copy effect or its own.)
+        if !abilities.iter().any(|a| a.part == Some(part)) {
+            let others = side.chars.abilities.iter().filter(|a| a.part == Some(part));
+            abilities.extend(others.cloned());
+        }
+    }
+    abilities
 }
 
 /// The copiable values a flipped permanent gets from a copy effect copying `values`
@@ -80,6 +106,31 @@ pub fn unflipped_copy_values(values: &Characteristics) -> Option<Characteristics
     Some(c)
 }
 
+/// The copiable values `values` are those of a copy "except ..." of a flip card: `copied`
+/// gives the copy's values from those copied, and the exceptions are part of them whichever
+/// side of the card the copy uses (CR 707.9b, 710.1c), so an object copying it has them on both
+/// sides too (CR 707.3; see [`flipped_copy_values`], [`unflipped_copy_values`]). Does nothing
+/// for another card.
+pub fn except_both_sides(
+    values: &mut Characteristics,
+    copied: impl Fn(Characteristics) -> Characteristics,
+) {
+    let Some(PrintedCard(card)) = &values.printed else {
+        return;
+    };
+    if card.layout != Layout::Flip || card.faces.len() < 2 {
+        return;
+    }
+    let mut both = CardDef::clone(card);
+    for (i, side) in [FaceState::Front, FaceState::Flipped]
+        .into_iter()
+        .enumerate()
+    {
+        both.faces[i].chars = copied(card.characteristics(side));
+    }
+    values.printed = Some(PrintedCard(Arc::new(both)));
+}
+
 /// Flips the permanent `id` (CR 710): it keeps being the same object with the flipped
 /// status, and has its alternative characteristics from now on. Returns false if it
 /// can't flip (not a flip card, or already flipped: CR 710.4). A permanent that's a copy
@@ -87,10 +138,14 @@ pub fn unflipped_copy_values(values: &Characteristics) -> Option<Characteristics
 /// ([`flipped_copy_values`]), and it keeps it as it copies other objects (CR 110.5c).
 pub fn flip(g: &mut Game, id: ObjectId) -> bool {
     if crate::merge::is_merged(g, id) {
-        // CR 731.2h: a merged permanent flips its flip-card components.
-        if g.obj(id).flipped || !crate::merge::flip(g, id) {
+        // CR 731.2h: a merged permanent flips its flip-card components. One that has a flip
+        // card's characteristics from a copy effect (a Clone copying one, with a creature
+        // merged under it) flips like any copy of a flip card.
+        let copy = can_flip(g, id);
+        if g.obj(id).flipped || !(crate::merge::flip(g, id) || copy) {
             return false;
         }
+        g.dirty = true;
     } else {
         if !can_flip(g, id) {
             return false;
@@ -117,3 +172,23 @@ pub fn flip(g: &mut Game, id: ObjectId) -> bool {
     });
     true
 }
+
+/// "You may flip it" (Callow Jushi) isn't offered for a permanent that can't flip: one that has left
+/// the battlefield by then or phased out, or has flipped already (CR 608.2d, 710.4).
+struct OnlyIfItCanFlip;
+
+impl crate::kw::KeywordRules for OnlyIfItCanFlip {
+    fn kinds(&self) -> &'static [crate::keywords::KeywordKind] {
+        &[]
+    }
+
+    fn custom_effect_possible(&self, g: &Game, name: &str, ctx: &crate::eval::Ctx) -> Option<bool> {
+        let able = |id: ObjectId| {
+            let merged = crate::merge::has_flipping_component(g, id) && !g.obj(id).flipped;
+            merged || can_flip(g, id)
+        };
+        (name == crate::merge::FLIP).then(|| ctx.source.is_some_and(able))
+    }
+}
+
+inventory::submit! { crate::kw::KeywordRegistration(&OnlyIfItCanFlip) }

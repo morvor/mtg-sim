@@ -12,7 +12,7 @@ use super::FollowupPattern;
 use crate::ability::*;
 use crate::mana::{ManaRestriction, SpendFilter};
 use crate::oracle::effects::Builder;
-use crate::oracle::phrases::{end, parse_object_phrase};
+use crate::oracle::phrases::{end, parse_object_phrase, without_probe_card};
 
 /// "from your graveyard", "from exile", "from a graveyard", "from your hand", "from
 /// anywhere other than your hand".
@@ -59,7 +59,7 @@ fn spells_from(s: &str) -> Option<Filter> {
             if !end(rest).trim().is_empty() {
                 return None;
             }
-            Some(f)
+            Some(without_probe_card(f))
         }
     };
     Some(match quality {

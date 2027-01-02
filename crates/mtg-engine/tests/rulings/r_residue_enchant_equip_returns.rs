@@ -29,7 +29,7 @@ fn into_upkeep(t: &mut TestGame, p: PlayerId) {
 
 /// The candidates of every `ChooseEntities` decision asked since `from`.
 fn chosen_among(t: &TestGame, from: usize) -> Vec<Vec<Entity>> {
-    t.asked()[from..]
+    t.offered_since(from)
         .iter()
         .filter_map(|(_, d)| match d {
             Decision::ChooseEntities { candidates, .. } => Some(candidates.clone()),
@@ -407,6 +407,7 @@ fn flickerform_on_a_token_leaves_the_auras_in_exile() {
 #[test]
 fn flickerform_bestowed_auras_return_as_creatures() {
     cr!("400.7", "303.4h", "610.3c");
+    rulesguru!(604);
     ruling!(
         "Flickerform",
         "If the enchanted creature was enchanted by any Auras with bestow or any Licids, those cards will return to the battlefield unattached as creatures."
@@ -659,7 +660,8 @@ fn nettlevine_blight_is_controlled_by_the_enchanted_permanents_controller() {
         t.dump_log()
     );
     assert_eq!(t.obj_now(blight).controller, P0);
-    let asked: Vec<(PlayerId, Vec<Entity>)> = t.asked()[from..]
+    let asked: Vec<(PlayerId, Vec<Entity>)> = t
+        .offered_since(from)
         .iter()
         .filter_map(|(p, d)| match d {
             Decision::ChooseEntities { candidates, .. } => Some((*p, candidates.clone())),

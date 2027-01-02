@@ -23,7 +23,7 @@
 //! `phyrexian-symbol-colored-reduction` says, a hybrid one announced as a color as a symbol
 //! of that color alone (`cost_rules::hold_announced`).
 
-use crate::ability::{Cost, CostPart};
+use crate::ability::{Cost, CostPart, Value};
 use crate::cost_rules::{half_symbol, halves, payment_labels};
 use crate::game::Game;
 use crate::mana::{ManaCost, ManaSymbol};
@@ -385,6 +385,149 @@ pub(crate) fn reduced(
     })
 }
 
+/// [`reduced`] for a cost with a reduction that "can't reduce the mana in that cost to less
+/// than one mana" (Training Grounds). 2 life announced for a Phyrexian symbol isn't mana (CR
+/// 601.2b, 107.4f): {1}{R/P} costs {R}, or {1} and 2 life, never 2 life alone. So when that
+/// minimum is reached by paying life for every Phyrexian symbol left open (none being
+/// announced as mana), the ways with one of them paid with mana come first, then the one with
+/// all of them paid with life, as `cast_rules::raised_to_minimum` does for a minimum total
+/// cost. (`cost`: without the symbols announced as life, `cost_rules::hold_announced`.)
+pub(crate) fn reduced_to_one_mana(
+    g: &Game,
+    stack_obj: Option<ObjectId>,
+    cost: &Cost,
+    reduce: &dyn Fn(&Cost) -> Vec<(Cost, u32)>,
+) -> Reduced {
+    let usual = reduced(g, stack_obj, cost, reduce);
+    let mut open: Vec<ManaSymbol> = cost
+        .mana
+        .iter()
+        .flat_map(|m| m.symbols.iter().copied())
+        .filter(|s| s.is_phyrexian())
+        .collect();
+    let as_mana = (0u16..)
+        .map_while(|k| crate::cost_rules::announced_phyrexian(g, stack_obj, k))
+        .filter(|way| *way > 0)
+        .count();
+    // (Those announced as life aren't in `cost`; one announced as mana is one mana at least.)
+    if open.is_empty() || as_mana > crate::cost_rules::announced_as_life(g, stack_obj) {
+        return usual;
+    }
+    let mut life = cost.clone();
+    if let Some(m) = life.mana.as_mut() {
+        m.symbols.retain(|s| !s.is_phyrexian());
+    }
+    life.parts.push(CostPart::PayLife(Value::c(
+        open.len().saturating_mul(2) as i32
+    )));
+    crate::costs_export::uncaptured(|| {
+        let life = reduced(g, stack_obj, &life, reduce);
+        // Whether the mana left is the same either way: the minimum doesn't matter then.
+        let mana = |r: &Reduced| -> Vec<(u32, Vec<ManaSymbol>)> {
+            let mana = |w: &HalfWay| {
+                let (generic, mut symbols) = canonical(&w.cost);
+                symbols.retain(|s| !s.is_phyrexian());
+                (generic, symbols)
+            };
+            r.ways.iter().map(mana).collect()
+        };
+        if mana(&life) == mana(&usual) {
+            return usual;
+        }
+        open.sort_unstable();
+        open.dedup();
+        let with_mana = open.into_iter().map(|s| {
+            let mut c = cost.clone();
+            let symbols = c.mana.iter_mut().flat_map(|m| m.symbols.iter_mut());
+            for x in symbols.filter(|x| **x == s).take(1) {
+                *x = match s {
+                    ManaSymbol::PhyrexianHybrid(a, b) => ManaSymbol::Hybrid(a, b),
+                    ManaSymbol::PhyrexianAny(a, b) => ManaSymbol::AnyType(a, b),
+                    s => s.colors().iter().next().map_or(s, ManaSymbol::Colored),
+                };
+            }
+            reduced(g, stack_obj, &c, reduce)
+        });
+        let mut all = Reduced {
+            ways: vec![],
+            unannounced: usual.unannounced,
+        };
+        let mut halves = 0;
+        for r in with_mana.chain([life]) {
+            let most = r.ways.iter().map(|w| w.halves).max().unwrap_or(0);
+            all.ways.extend(r.ways.into_iter().map(|w| HalfWay {
+                halves: halves + w.halves,
+                ..w
+            }));
+            halves += most + 1;
+        }
+        all
+    })
+}
+
+/// What a reduction by `n` generic mana can leave of `cost`, a cost that isn't a spell's or an
+/// ability's total cost ("pay its mana cost reduced by {2}", "Its foretell cost is equal to
+/// its mana cost reduced by {2}"), as [`reduced`] does for those: the player pays its
+/// monocolored hybrid symbols with the halves they choose, and the reduction takes from one
+/// only if that's {2} (CR 118.7a, 118.13b). At least one cost. Its symbols stay hybrid where
+/// both halves can still be paid, and a cost that never lets the player pay less than another
+/// is left out: {2/R}{2/R}{2/R} reduced by {2} is {2/R}{2/R}, {2/W}{2/U} is {2/U} or {2/W},
+/// and {2/R}{2/R} reduced by {1} is {1}{2/R}. The reduction can also take from what an {X}
+/// stands for (CR 107.4b): {X}{2/R} reduced by {2} is {X}, or {R} with X = 2.
+pub(crate) fn generic_reduced(cost: &ManaCost, n: u32) -> Vec<ManaCost> {
+    let two = |s: &&ManaSymbol| matches!(s, ManaSymbol::TwoHybrid(_));
+    let symbols = |m: &ManaCost| m.symbols.iter().filter(two).count();
+    let beyond = n.saturating_sub(cost.generic_amount());
+    // How many of the symbols the rest of the reduction takes from.
+    let most = (beyond.div_ceil(2) as usize).min(symbols(cost));
+    let fewest = if cost.has_x() { 0 } else { most };
+    let mut ways = with_generic_halves(cost);
+    ways.retain(|w| (fewest..=most).contains(&(symbols(cost) - symbols(w))));
+    ways.sort_by_key(symbols);
+    for w in &mut ways {
+        w.reduce_generic(n);
+    }
+    ways
+}
+
+/// Reduces `cost` by `n` generic mana, a monocolored hybrid symbol of it too: the first of
+/// the costs [`generic_reduced`] finds (there's only one unless the symbols the reduction
+/// could take have different colors).
+pub(crate) fn reduce_generic(cost: &mut ManaCost, n: u32) {
+    if n > 0 {
+        *cost = generic_reduced(cost, n).swap_remove(0);
+    }
+}
+
+/// `cost` with its monocolored hybrid symbols ({2/W}) paid with either half, and with some or
+/// all of them paid with {2}, generic mana (CR 107.4e) that something other than mana may pay
+/// then (improvise, delve, assist): the fewest of them first, `cost` itself being the first.
+pub(crate) fn with_generic_halves(cost: &ManaCost) -> Vec<ManaCost> {
+    let mut ways = vec![cost.clone()];
+    let mut last = 0;
+    // (Each way of the last round with one more symbol paid with {2}.)
+    while last < ways.len() {
+        let round = last..ways.len();
+        last = ways.len();
+        for n in round {
+            for i in 0..ways[n].symbols.len() {
+                if !matches!(ways[n].symbols[i], ManaSymbol::TwoHybrid(_)) {
+                    continue;
+                }
+                let mut way = ways[n].clone();
+                way.symbols.remove(i);
+                way.add(&ManaCost::generic(2));
+                let way = Cost::mana(way);
+                let seen = |x: &ManaCost| canonical(&Cost::mana(x.clone())) == canonical(&way);
+                if !ways[last..].iter().any(seen) {
+                    ways.extend(way.mana);
+                }
+            }
+        }
+    }
+    ways
+}
+
 /// More mana of each kind than cost reductions are checked against (see [`reduced`]).
 const PLENTY: u32 = 4;
 
@@ -422,23 +565,22 @@ pub(crate) fn announce(
 }
 
 /// The halves left to the automatic payment, settled as the total cost is determined: those
-/// of the first of `ways` that can be paid (`payable`), with the mana that may be spent on it
-/// (`true`: with the restrictions on how mana may be spent, CR 106.6, that a check whether
-/// something could be cast or activated leaves out). If none can, those of the first that check
-/// accepts (`false`), or of the first of all. Returns the total costs they allow, one for
-/// each order of the reductions that makes a different one (with how much of its generic mana
-/// X still represents).
+/// of the first of `ways` that can be paid, as the first of `payable` says that says so of one:
+/// the strictest first (with the restrictions on how mana may be spent, CR 106.6), the check
+/// whether something could be cast or activated, which leaves some of that out, last. If none can,
+/// those of the first of all. Returns the total costs they allow, one for each order of the
+/// reductions that makes a different one (with how much of its generic mana X still represents).
 pub(crate) fn settle(
     ways: Vec<HalfWay>,
-    payable: impl Fn(&HalfWay, bool) -> bool,
+    payable: &[&dyn Fn(&HalfWay) -> bool],
 ) -> Vec<(Cost, u32)> {
     let halves = |w: &HalfWay| w.halves;
     let first = halves(&ways[0]);
     let settled = match ways.iter().all(|w| w.halves == first) {
         true => first,
-        false => [true, false]
-            .into_iter()
-            .find_map(|restrictions| ways.iter().find(|w| payable(w, restrictions)))
+        false => payable
+            .iter()
+            .find_map(|payable| ways.iter().find(|w| payable(w)))
             .map_or(first, halves),
     };
     ways.into_iter()

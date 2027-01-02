@@ -429,10 +429,10 @@ pub fn planeswalk(g: &mut Game, p: PlayerId) -> Option<ObjectId> {
     planeswalk_to(g, p, 1).into_iter().next()
 }
 
-/// Planeswalks to the top `n` plane cards of `p`'s planar deck at once (CR 901.11c: more
-/// than one plane can be face up; "simultaneously planeswalk to both of them"). With
-/// `n` > 1, cards are revealed from the top until `n` plane cards are revealed; the other
-/// revealed cards go to the bottom of the planar deck.
+/// Planeswalks to the top `n` plane cards of `p`'s planar deck at once (Spatial Merging:
+/// "Simultaneously planeswalk to both of them"). With `n` > 1, cards are revealed (CR
+/// 701.20a) from the top until `n` plane cards are revealed; the other revealed cards go
+/// to the bottom of the planar deck.
 pub fn planeswalk_to(g: &mut Game, p: PlayerId, n: usize) -> Vec<ObjectId> {
     if !is_planechase(g) || !may_planeswalk(g, p) {
         return vec![];
@@ -484,16 +484,19 @@ fn planeswalk_away_and_to(
     } else {
         // Reveal until `n` plane cards are revealed; the rest go to the bottom.
         let mut others: Vec<ObjectId> = Vec::new();
+        let mut revealed: Vec<ObjectId> = Vec::new();
         for id in planar_deck(g, p) {
             if to.len() >= n {
                 break;
             }
+            revealed.push(id);
             if card_is(g.obj(id), CardType::Plane) {
                 to.push(id);
             } else {
                 others.push(id);
             }
         }
+        crate::reveal::reveal(g, p, &revealed, None);
         for id in &to {
             crate::variants::turn_face_up_in_command(g, *id);
             if is_grand_melee(g) {
@@ -593,11 +596,9 @@ pub fn perform_special_action(
     Some(Ok(()))
 }
 
-/// Whether a rule effect with the custom restriction `name` applies.
-fn rule_applies(g: &Game, name: &str) -> bool {
-    g.rule_effects
-        .iter()
-        .any(|e| matches!(&e.restriction, Restriction::Custom(n) if n.as_str() == name))
+/// Whether an effect with the custom restriction `rule` applies as `p` rolls the planar die.
+fn rule_applies(g: &Game, p: PlayerId, rule: &str) -> bool {
+    crate::prohibitions::customs_on(g, &[p]).any(|(name, ..)| name == rule)
 }
 
 /// Rolls the planar die (CR 901.9a–c): on the chaos symbol, chaos ensues; on the
@@ -606,7 +607,7 @@ fn rule_applies(g: &Game, name: &str) -> bool {
 pub fn roll_planar_die(g: &mut Game, p: PlayerId) -> PlanarFace {
     let rolled = face_for(crate::dice::roll_planar_natural(g, p));
     // "Each blank roll of the planar die is a {CHAOS} roll" (Chaotic Aether).
-    let face = if rolled == PlanarFace::Blank && rule_applies(g, BLANK_ROLLS_ARE_CHAOS) {
+    let face = if rolled == PlanarFace::Blank && rule_applies(g, p, BLANK_ROLLS_ARE_CHAOS) {
         PlanarFace::Chaos
     } else {
         rolled
@@ -670,7 +671,7 @@ fn is_planeswalking_ability(a: &Ability) -> bool {
 /// effect says that chaos ensues instead of planeswalking as a result of rolling the
 /// planar die (Fixed Point in Time).
 pub fn planeswalking_ability_resolves(g: &mut Game, p: PlayerId) {
-    if rule_applies(g, PLANESWALK_ROLLS_ARE_CHAOS) {
+    if rule_applies(g, p, PLANESWALK_ROLLS_ARE_CHAOS) {
         chaos_ensues(g, p);
         return;
     }

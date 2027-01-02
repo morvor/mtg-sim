@@ -75,6 +75,10 @@ pub fn prefer_replacement(t: &mut TestGame, p: PlayerId, needle: &'static str) {
             }
             self.inner.decide(g, p, d)
         }
+
+        fn only_choice(&mut self, g: &mtg_engine::game::Game, p: PlayerId, d: &Decision) {
+            self.inner.only_choice(g, p, d);
+        }
     }
     let mut agents = t.g.agents.0.lock().unwrap();
     let inner = std::mem::replace(&mut agents[p.idx()], Box::new(PassiveAgent));

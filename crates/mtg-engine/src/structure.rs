@@ -98,7 +98,7 @@ pub fn kind_label(a: &AbilityDef) -> &'static str {
 fn skipped_field(container: &str, field: &str) -> bool {
     matches!(
         (container, field),
-        ("AbilityDef", "uid") | ("AbilityDef", "text") | ("Mode", "text") | ("TargetSpec", "text")
+        ("AbilityDef", "uid" | "text" | "part") | ("Mode", "text") | ("TargetSpec", "text")
     )
 }
 
@@ -274,6 +274,7 @@ impl<'a, 'b> ser::Serializer for &'a mut Fp<'b> {
         self.serialize_str(v.encode_utf8(&mut [0u8; 4]))
     }
     fn serialize_str(self, v: &str) -> R {
+        let v = crate::kw::once_each_turn_cast::as_printed(v);
         match abstract_str(self.names, self.ctx.last().copied(), v) {
             Some(p) => self.out.push_str(p),
             None => {

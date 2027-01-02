@@ -46,7 +46,7 @@ tiers.
 | `sba.rs` | State-based actions (CR 704) and the settle loop (CR 117.5) |
 | `stack.rs` | Targets (CR 115), modes, resolution (CR 608), countering |
 | `casting.rs` | Casting (CR 601), activation (CR 602/605/606), costs (CR 118), legal actions, land play |
-| `mana.rs`, `mana_abilities.rs`, `mana_abilities/filters.rs` | Mana, costs, pools, payment solver, auto-tapping; payments with a mana ability that itself costs mana |
+| `mana.rs`, `mana_abilities.rs`, `mana_abilities/` | Mana, costs, pools, payment solver, auto-tapping; `filters.rs`: payments with a mana ability that itself costs mana; `price.rs`: what a payment costs beside tapped permanents, the cheapest first; `payments.rs`: which one the player is asked for (`Decision::ChoosePayment`), each seen by making it on a copy of the game (`as_made.rs`) |
 | `combat.rs` | Combat (CR 506–511), evasion, requirements/restrictions, damage assignment |
 | `turn.rs` | Turn structure, steps, priority loop, main game loop |
 | `keyword_impls.rs` | Hook points for keywords + a few built-in keyword expansions |
@@ -56,13 +56,13 @@ tiers.
 | `card.rs` | `CardDef` from Scryfall, `CardDb`, `card("Name")` |
 | `card_tiers.rs` | Card tiers (unsupported < compiled < round-trip < verified), the `docs/verified-cards.tsv` loader, the strict-mode deck check |
 | `testing.rs` | `TestGame` harness + `ScriptedAgent` |
-| `properties/` | Metamorphic properties of whole games (seat symmetry, snapshots, rollback, determinism; `docs/PROPERTIES.md`), tested by `tests/properties/` |
+| `properties/` | Metamorphic properties of whole games (seat symmetry, snapshots, rollback, determinism; copies, payments, combat damage, layer order; `docs/PROPERTIES.md`; legal actions and hidden cards shown: `mtg-api`'s `exact.rs`, `shown.rs`), tested by `tests/properties/` |
 | `agents.rs` | `RandomAgent` |
 | `cards/` | **Hand-written card abilities**, a staging area being emptied by compiling them (`ManualAbility`, one file per card; policy in `cards/mod.rs`) |
 | `kwa/` | **Keyword action registry** (CR 701): one file per action; see also `keyword_actions*.rs` |
 | `decision.rs`, `events.rs`, `types.rs`, `keywords.rs` | `Agent` trait and `Decision`/`Answer`; game events; basic vocabulary (ids, colors, types); the `Keyword` enum |
-| Rule topics | `zones.rs` (CR 400–408), `target_rules.rs` (115), `special_actions.rs` (116), `cost_rules.rs`, `spell_costs.rs`, `cost_choices.rs`, `next_spell.rs` (118, 601.2), `life_totals.rs` (119), `excess_damage.rs` (120), `draw_rules.rs` (121), `counter_rules.rs` (122), `stickers.rs` (123), `names.rs` (201), `mana_value.rs` (202.3), `game_terms.rs` (700), `piles.rs` (700.3), `apnap.rs` (101.4), `as_though.rs` (609.4), `prevention.rs` (609.7, 615), `until.rs` (610.3), `skip.rs` (614.10), `copy.rs`, `copy_rules.rs` (707), `shortcuts.rs` (733), `modal_history.rs` |
-| Keyword-action rules (CR 701) | `create_rules.rs`, `discard_rules.rs`, `exchange.rs`, `mill_rules.rs`, `reveal.rs`, `scry_rules.rs`, `search_rules.rs`, `shuffle_rules.rs`, `transform_rules.rs`, `behold.rs`; `dice.rs` (coins and dice, 705–706); `splice.rs` (702.47) |
+| Rule topics | `zones.rs` (CR 400–408), `target_rules.rs` (115), `special_actions.rs` (116), `cost_rules.rs`, `spell_costs.rs`, `cost_choices.rs`, `next_spell.rs` (118, 601.2), `cast_faces.rs` (a card's faces with the abilities granted to them, 601.3e), `life_totals.rs` (119), `excess_damage.rs` (120), `draw_rules.rs` (121), `counter_rules.rs` (122), `stickers.rs` (123), `names.rs` (201), `mana_value.rs` (202.3), `game_terms.rs` (700), `piles.rs` (700.3), `apnap.rs` (101.4), `as_though.rs` (609.4), `prevention.rs` (609.7, 615), `until.rs` (610.3), `skip.rs` (614.10), `copy.rs`, `copy_rules.rs` (707), `shortcuts.rs` (733), `modal_history.rs` |
+| Keyword-action rules (CR 701) | `create_rules.rs`, `discard_rules.rs`, `exchange.rs`, `mill_rules.rs`, `reveal.rs`, `scry_rules.rs`, `search_rules.rs`, `shuffle_rules.rs`, `transform_rules.rs`, `behold.rs`; `dice.rs` (coins and dice, 705–706), `random_acts.rs` (discards, targets and modes at random); `splice.rs` (702.47) |
 | Card and permanent kinds | `attach.rs`, `battle.rs` (310), `dfc.rs`, `flip.rs` (710), `adventure.rs` (716, 721), `classes.rs` (717), `attraction_cards.rs` (718), `cases.rs` (720), `rooms.rs` (709.5), `merge.rs` (731), `saga.rs` (715), `dungeons.rs` (309), `facedown.rs` (708), `tokens.rs`, `tokens_predefined.rs` (111, 114), `radiation.rs` (729), `monarch_initiative.rs` (726–727), `designations.rs`, `text_change.rs` |
 | Game flow | `start.rs`, `opening_hand.rs`, `mulligan.rs` (103), `game_end.rs` (104), `restart.rs` (728), `turn_structure.rs` (500–505), `untap_choice.rs`, `untap_limits.rs` (502.3), `end_turn.rs` (725), `player_control.rs` (724), `subgame.rs` (730), `library.rs`, `choices.rs` |
 | Formats and variants | `deck.rs` (100.2), `match_play.rs` (100.6), `ante.rs` (407), `multiplayer/` (800–811), `teams.rs` (805), `casual.rs` (900–905), `planechase.rs` (901), `commander_rules.rs` (903), `draft.rs` (905), `variants.rs` |
@@ -145,6 +145,7 @@ Acquisitions and Deal Broker). Don't implement those; note anything new you run 
 - Tests playing out a RulesGuru question cite its id, `rulesguru!(1234);`, and never its text (`docs/rulesguru/README.md`).
 - Bugs that other Magic programs (XMage, Forge) had are indexed in `docs/other-engines/index.tsv`, each with the test that checks the
   situation here (`docs/other-engines/README.md`; `cargo test -p mtg-data` checks the rows). Never copy their code or texts.
+- What people of Wizards' rules team answered on Bluesky is indexed in `docs/wizards-answers/index.tsv`, each with the test or register entry it bears on (`docs/wizards-answers/README.md`): strong evidence, not rulings. Cite a post by link and date, never copy it.
 - A note of Wizards' release notes that Scryfall doesn't have as a ruling is cited by card and id, `release_note!("Card", "1a2b3c4d");`, never by its text
   (`docs/release-notes/README.md`; `scripts/release_notes.py` lists them). Once Scryfall has it, `ruling!` replaces it.
 - Rules that have genuinely no engine-testable behavior (purely informational text,
@@ -175,6 +176,7 @@ cargo run --release -p mtg-tools -- rulings-coverage --card "Tarmogoyf"
 cargo run --release -p mtg-tools -- rulesguru-coverage   # RulesGuru's questions by status and batch (docs/rulesguru/README.md)
 cargo run --release -p mtg-tools -- unsupported --limit 50 --filter "enters"
 cargo run --release -p mtg-tools -- roundtrip --probe --limit 50   # round-trip mismatches likeliest to be misreadings first (docs/ROUNDTRIP.md, "The probe"; --known: its recall)
+cargo run --release -p mtg-tools -- roundtrip --mutate --sample 500 --seed 1   # changed compiled forms the round trip wouldn't notice (docs/ROUNDTRIP.md, "The mutations")
 rm -rf target/structlog && MTG_STRUCTURE_LOG=$PWD/target/structlog cargo test --workspace
 cargo run --release -p mtg-tools -- structure-coverage --write docs/STRUCTURE_COVERAGE.md   # structures no test exercises
 cargo run --release -p mtg-tools -- structure-coverage --card "Fetid Heath" --show-fingerprints
@@ -190,6 +192,8 @@ scripts/new-set.sh
 scripts/new-set.sh --offline
 python3 -I scripts/arena_grp_map.py   # Arena's card ids by printing, from Scryfall, into data/cache/arena-grp-map.tsv
 cargo run --release -p mtg-tools -- arena-replay data/cache/arena-logs/<dir>/<log> --grp-map data/cache/arena-grp-map.tsv --every-state   # compare with MTG Arena logs (docs/agents/reports/arena-logs-1.md, arena-logs-2.md)
+cargo run --release -p mtg-tools -- arena-replay data/cache/arena-logs/<dir>/<log> --grp-map data/cache/arena-grp-map.tsv --grp-map data/cache/17lands/cards.csv --grp-map data/cache/17lands/abilities.csv --every-state   # the same with 17lands' ids: tokens, abilities by text (docs/17lands/README.md)
+cargo run --release -p mtg-tools -- lands17 data/cache/17lands/replay/*.csv.gz --report target/lands17   # costs, triggers, combats and quiet turns' outcomes of 17lands' public replay data, per card (docs/agents/reports/seventeen-lands-1.md)
 cargo run --release -p mtg-tools -- layers-diff --stress --games 50 --jobs 2   # layer system vs the clean-room reference crates/mtg-layers-ref (its README: how to run)
 cargo run --release -p mtg-tools -- combat-diff --scenarios --games 50 --jobs 2   # combat vs the clean-room reference crates/mtg-combat-ref (its README: how to run)
 cargo run --release -p mtg-tools -- costs-diff --scenarios --games 200 --jobs 2   # casting/activation costs and payments vs crates/mtg-costs-ref (its README: how to run)
@@ -198,6 +202,8 @@ cargo run --release -p mtg-tools -- settle-diff --stress --games 50 --jobs 2   #
 MTG_SETTLE_SNAPSHOT=$PWD/target/settle-snap cargo test -p mtg-engine && cargo run --release -p mtg-tools -- settle-diff --snapshots target/settle-snap
 cargo run --release -p mtg-tools -- stack-diff --scenarios --games 50 --jobs 2   # targets and resolution vs crates/mtg-stack-ref (its README)
 MTG_STACK_SNAPSHOT=$PWD/target/stack-snap cargo test -p mtg-engine && cargo run --release -p mtg-tools -- stack-diff --snapshots target/stack-snap && rm -rf target/stack-snap
+cargo run --release -p mtg-tools -- card-votes --forge <checkout> --mtgish <file> --parun <checkout> --phase <file> --summary   # where two unrelated projects' card data disagree with our compiled cards (docs/card-votes/README.md)
+cargo run --release -p mtg-tools -- xmage-tests <checkout> --jobs 4 --index   # play XMage's own tests, from a checkout outside this repository (docs/xmage-tests/README.md)
 # Regenerate docs/verified-cards.tsv and docs/CARD_COVERAGE.md (before each milestone, after a
 # new card set or CR update). The sweep takes ~2.5 hours with 3 threads, so run it in four
 # chunks (one command each, ~40 min; they cover 34,000 cards, the pool is 32,672) and run

@@ -22,21 +22,23 @@ use crate::types::*;
 /// The words of "choose left or right".
 pub const DIRECTIONS: [&str; 2] = ["left", "right"];
 
+/// The direction among `choices`, if one was chosen.
+pub(crate) fn chosen_side(choices: &crate::object::Choices) -> Option<SeatSide> {
+    match choices.text.as_deref() {
+        Some("left") => Some(SeatSide::Left),
+        Some("right") => Some(SeatSide::Right),
+        _ => None,
+    }
+}
+
 /// `side` resolved for `source`: `Some(true)` for left, `Some(false)` for right, `None`
 /// if it's the chosen direction and none was chosen.
 pub fn resolve_side(g: &Game, side: SeatSide, source: Option<ObjectId>) -> Option<bool> {
-    match side {
-        SeatSide::Left => Some(true),
-        SeatSide::Right => Some(false),
-        SeatSide::Chosen => {
-            let o = g.try_obj(source?)?;
-            match o.choices.text.as_deref() {
-                Some("left") => Some(true),
-                Some("right") => Some(false),
-                _ => None,
-            }
-        }
-    }
+    let side = match side {
+        SeatSide::Chosen => chosen_side(&g.try_obj(source?)?.choices)?,
+        side => side,
+    };
+    Some(side == SeatSide::Left)
 }
 
 /// The players still in the game in seating order, starting with `p` and going around
@@ -95,7 +97,12 @@ pub fn seat_of(
 /// planeswalkers; all of them apply (Pramikon, Mystic Barrier and Teyo rulings: if they
 /// disagree on the direction, in a game of three or more players no one can attack).
 pub fn attack_allowed(g: &Game, attacker: PlayerId, defender: PlayerId, battle: bool) -> bool {
-    g.all_restrictions().iter().all(|(src, _, r, _)| match r {
+    // (A player out of range of the one whose effect it is isn't affected: CR 801.10.)
+    let affected = |by: PlayerId, src: Option<ObjectId>| {
+        crate::multiplayer::range::sees_player(g, by, src, attacker)
+    };
+    g.all_restrictions().iter().all(|(src, by, r, _)| match r {
+        Restriction::AttackOnlyNearestOpponent { .. } if !affected(*by, *src) => true,
         Restriction::AttackOnlyNearestOpponent { side } => match resolve_side(g, *side, *src) {
             Some(left) => !battle && nearest_opponent(g, attacker, left) == Some(defender),
             None => true,

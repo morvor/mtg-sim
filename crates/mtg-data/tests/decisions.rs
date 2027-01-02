@@ -123,6 +123,9 @@ fn sources_coordinator_and_unstated_attributions() {
         "Decided by the sources (Nov 20, work item ruling-conflicts-13). As it begins.",
         "Decided by the WotC Seasinger ruling (2007-09-16), applied generally.",
         "Decided by the rulings (the user, Nov 20, pointing to the first: \"If ...\"). LKI.",
+        "Settled from outside sources, Dec 24 (Cranial Insertion 3577): it ends",
+        "Settled from outside sources, Dec 24. Before, decided by the user, Dec 3",
+        "Settled from outside sources in the review of work item rulesguru-1, Dec 24: yes.",
     ] {
         assert_eq!(who(d), Decider::Sources, "{d}");
     }
@@ -373,6 +376,17 @@ fn low_confidence_marks_are_found() {
         "",
     );
     assert_eq!(decisions::low_confidence(&e, &ids())[0].0, "not very sure");
+    // A doubt quoted from a source that the sentence links to is that source's, in each
+    // sentence of the quotation; the user's own beside a link isn't.
+    let names = |why: &str| -> Vec<&str> {
+        let e = entry("Decided by the user, Nov 12. Yes.", why);
+        let marks = decisions::low_confidence(&e, &ids());
+        marks.into_iter().map(|(m, _)| m).collect()
+    };
+    let source = "A ruling says so. A rules manager, Feb 2 (https://example.org/1): \"I'm not sure. Yes, for now.\"";
+    assert_eq!(names(source), Vec::<&str>::new());
+    let user = " The user, unsure of it, had read https://example.org/2 (\"Yes.\").";
+    assert_eq!(names(&format!("{source}{user}")), vec!["unsure"]);
 }
 
 #[test]

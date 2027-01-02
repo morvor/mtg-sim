@@ -11,7 +11,7 @@
 use super::StaticPattern;
 use crate::ability::*;
 use crate::mana::ManaType;
-use crate::oracle::phrases::{end, parse_object_phrase};
+use crate::oracle::phrases::{end, parse_object_phrase, without_probe_card};
 use crate::oracle::CompileContext;
 
 /// "mana", "white mana", "blue mana", "colorless mana": the mana that may be spent so
@@ -43,7 +43,7 @@ fn spells(s: &str) -> Option<Filter> {
     if !end(tail).trim().is_empty() {
         return None;
     }
-    Some(f)
+    Some(without_probe_card(f))
 }
 
 /// What the mana may be spent for: "to cast [spells]", "to pay the activation costs of

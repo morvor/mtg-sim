@@ -98,6 +98,8 @@ pub enum From {
     EachOpponentGraveyard,
     /// "from that player's graveyard" (the player a triggered ability is about).
     TriggerPlayerGraveyard,
+    /// "from outside the game" (CR 400.11b): the cards the player owns there.
+    Outside,
 }
 
 /// A parsed permission phrase.
@@ -171,6 +173,25 @@ impl Perm {
         let Some(c) = &self.cond_text else {
             return Some(terms);
         };
+        // "Whenever you cast your first spell each turn, ... You may cast it without paying
+        // its mana cost if it's a spell with lesser mana value." (Rashmi, Eternities
+        // Crafter): lesser than the spell that triggered the ability.
+        if c == "it's a spell with lesser mana value" {
+            if self.duration.is_some()
+                || !crate::oracle::raw_text()
+                    .to_lowercase()
+                    .starts_with("whenever you cast ")
+            {
+                return None;
+            }
+            let triggering = Value::ManaValueOf(Box::new(Sel::TriggerSpell));
+            let q = Filter::ManaValue(Cmp::Lt, Box::new(triggering));
+            terms.what = Some(match terms.what.take() {
+                Some(w) => Filter::and(vec![w, q]),
+                None => q,
+            });
+            return Some(terms);
+        }
         if let Some(q) = c.strip_prefix("it's ").filter(|q| {
             q.ends_with(" spell")
                 || q.ends_with(" spells")
@@ -184,6 +205,21 @@ impl Perm {
             terms.what = Some(match terms.what.take() {
                 Some(w) => Filter::and(vec![w, f]),
                 None => f,
+            });
+            return Some(terms);
+        }
+        // "... if that spell's mana value is 8 or less" (Breaching Dragonstorm), "... if the
+        // spell's mana value is less than the number of Mountains you control" (Solstice
+        // Revelations): a quality of the spell cast as the effect resolves (CR 601.3e), not
+        // of the card.
+        if let Some(r) = of_that_spell(c) {
+            if self.duration.is_some() {
+                return None;
+            }
+            let q = spell_mana_value(r, ctx)?;
+            terms.what = Some(match terms.what.take() {
+                Some(w) => Filter::and(vec![w, q]),
+                None => q,
             });
             return Some(terms);
         }
@@ -238,6 +274,46 @@ impl Perm {
         });
         Some(terms)
     }
+}
+
+/// "that spell's mana value is [comparison]" in a condition on casting a card: the
+/// comparison.
+fn of_that_spell(c: &str) -> Option<&str> {
+    ["that spell's mana value is ", "the spell's mana value is "]
+        .iter()
+        .find_map(|p| c.strip_prefix(p))
+}
+
+/// Whether the condition of "cast [a card] if [condition]" is a quality of the spell, which a
+/// face of the card may have though the card doesn't, or the other way round (an Adventure, a
+/// half of a split card, CR 601.3e): "if it's an instant spell with mana value 2 or less",
+/// "if that spell's mana value is 4 or less".
+pub(crate) fn is_about_the_spell(c: &str) -> bool {
+    of_that_spell(c).is_some()
+        || (c.starts_with("it's ") && (c.ends_with(" spell") || c.contains(" spell with ")))
+}
+
+/// "8 or less", "less than the number of Mountains you control", "equal to or less than [an
+/// amount]": the mana value of a spell cast as an effect resolves, compared with an amount
+/// that doesn't name the spell or a target.
+fn spell_mana_value(r: &str, ctx: &CompileContext) -> Option<Filter> {
+    let compared = [
+        ("equal to or less than ", Cmp::Le),
+        ("less than or equal to ", Cmp::Le),
+        ("less than ", Cmp::Lt),
+    ]
+    .iter()
+    .find_map(|(p, cmp)| r.strip_prefix(p).map(|v| (*cmp, v)));
+    let Some((cmp, v)) = compared else {
+        let (n, rest) = parse_number(r)?;
+        return (rest.trim() == "or less").then(|| Filter::ManaValue(Cmp::Le, Box::new(n)));
+    };
+    if v.split(' ').any(|w| matches!(w, "it" | "its")) {
+        return None;
+    }
+    let mut b = Builder::new(ctx);
+    let (v, rest) = crate::oracle::statics::parse_value_phrase(v, &mut b)?;
+    (end(&rest).is_empty() && b.targets.is_empty()).then(|| Filter::ManaValue(cmp, Box::new(v)))
 }
 
 /// Leading phrases: durations, turn limits, conditions on turns.
@@ -367,7 +443,7 @@ const LEADS: &[Lead] = &[
             return false;
         }
         p.terms.condition = Some(Condition::And(vec![
-            Condition::NotYourTurn,
+            Condition::opponents_turn(),
             Condition::Phase(PhaseCond::EndStep),
         ]));
         true
@@ -718,6 +794,7 @@ fn strip_from<'a>(s: &'a str, p: &mut Perm) -> Option<(From, &'a str)> {
             From::TriggerPlayerGraveyard,
         ),
         (" from any graveyard", From::AnyGraveyard),
+        (" from outside the game", From::Outside),
         (" from exile", From::Exile),
         (" from the top of your library", From::LibraryTop),
         (" from your hand", From::Hand),
@@ -1413,6 +1490,8 @@ pub fn moved(e: &Effect) -> Moved {
             rest_to,
             ..
         } if super::card_flow_dig::is_in_place(rest_to) => Moved::Cards(ZoneKind::Library),
+        // "Draw three cards and reveal them.": the cards drawn, in the hand.
+        Effect::DigStep(s) if super::dig_grammar::reveals_drawn(s) => Moved::Cards(ZoneKind::Hand),
         // "Choose one of them" (`card_flow_choose_one_of_them`): the chosen card is
         // stored as "it".
         Effect::ForEach {
@@ -1559,7 +1638,7 @@ pub fn to_effect(p: &Perm, zone: Option<ZoneKind>, ctx: &CompileContext) -> Opti
             }
             return Some(Effect::AddPlayerEffect {
                 who: PlayerRef::You,
-                effect: PlayerModification::FlashPermission(what.clone()),
+                effect: PlayerModification::FlashPermission(flash_spells(what)),
                 duration: d.clone(),
             });
         }
@@ -1671,7 +1750,11 @@ fn each_player_effect(p: &Perm, zone: ZoneKind, ctx: &CompileContext) -> Option<
         effect: Box::new(grant),
     }];
     if p.no_hand {
-        let hand = Filter::InZone(ZoneKind::Hand);
+        // "Their hand": that of the player the restriction is checked for.
+        let hand = Filter::and(vec![
+            Filter::InZone(ZoneKind::Hand),
+            Filter::OwnedBy(PlayerRel::Iterated),
+        ]);
         v.push(Effect::AddRestriction {
             restriction: Restriction::CantCast {
                 who: PlayerFilter::Any,
@@ -1707,6 +1790,19 @@ fn each_player_exiled_own(e: &Effect) -> bool {
     }
 }
 
+/// The spells of a timing permission ("You may cast noncreature spells as though they had
+/// flash"): any that a player could cast, whether they're cards or not (a prepared permanent's
+/// controller casts a copy of a card from exile, CR 723.3c). A land can't be cast (CR 305.9).
+fn flash_spells(what: &Filter) -> Filter {
+    let nonland =
+        |f: &Filter| matches!(f, Filter::Not(x) if matches!(**x, Filter::Type(CardType::Land)));
+    let parts = match crate::oracle::phrases::without_probe_card(what.clone()) {
+        Filter::And(v) => v,
+        f => vec![f],
+    };
+    Filter::and(parts.into_iter().filter(|f| !nonland(f)).collect())
+}
+
 /// Whether the phrase only lets spells be cast as though they had flash ("You may cast
 /// noncreature spells as though they had flash", CR 601.3b): no zone, cost or other term.
 fn flash_only(p: &Perm, terms: &PlayTerms) -> bool {
@@ -1737,6 +1833,7 @@ fn class_cast_now(p: &Perm, what: Filter, single: bool, terms: &PlayTerms) -> Op
         || terms.extra_cost.is_some()
         || terms.spend_as_any_color
         || terms.condition.is_some()
+        || terms.what.is_some()
     {
         return None;
     }
@@ -1910,7 +2007,11 @@ fn referent_effect(
             let whole = limit.is_none() && quality.is_none();
             // The cards are remembered (for "put the rest ...", once some are cast).
             let among = if whole { it.clone() } else { Sel::Var(AMONG) };
-            let mut parts = vec![Filter::In(Box::new(among)), Filter::InZone(zone)];
+            // Cards milled or discarded are found wherever they went instead, if that's a
+            // public zone (CR 400.7j, 701.17c).
+            let there = (zone != ZoneKind::Graveyard).then_some(Filter::InZone(zone));
+            let mut parts = vec![Filter::In(Box::new(among))];
+            parts.extend(there.clone());
             if cast_only {
                 parts.push(Filter::Not(Box::new(Filter::Type(CardType::Land))));
             }
@@ -1921,11 +2022,13 @@ fn referent_effect(
             // if it's an instant spell": each of them that would be such a spell.
             let what = if whole {
                 match &spell_quality {
-                    Some(q) => Sel::All(Filter::and(vec![
-                        Filter::In(Box::new(it.clone())),
-                        Filter::InZone(zone),
-                        q.clone(),
-                    ])),
+                    Some(q) => Sel::All(Filter::and(
+                        [Filter::In(Box::new(it.clone()))]
+                            .into_iter()
+                            .chain(there)
+                            .chain([q.clone()])
+                            .collect(),
+                    )),
                     None => it.clone(),
                 }
             } else {
@@ -2062,6 +2165,7 @@ fn class_permission_from(
             )
         }
         From::Exile => (ZoneKind::Exile, false, what),
+        From::Outside => (ZoneKind::Outside, false, what),
         From::LibraryTop => (ZoneKind::Library, true, what),
         From::Hand => (ZoneKind::Hand, false, what),
         From::Linked { owned } => {
@@ -2226,7 +2330,7 @@ pub fn to_statics(p: &Perm, text: &str, ctx: &CompileContext) -> Option<Vec<Abil
             Obj::Class {
                 what,
                 single: false,
-            } => (what.clone(), FunctionZone::Battlefield),
+            } => (flash_spells(what), FunctionZone::Battlefield),
             _ => return None,
         };
         if mentions_x(&what) || terms.condition.is_some() {
@@ -2437,7 +2541,15 @@ pub(crate) fn followup(l: &str, prev: &mut Effect, b: &mut Builder) -> bool {
     };
     // Only when the earlier instructions left the chosen card where it is: a target card
     // the previous instruction moved is a new object (CR 400.7) that "it" now means.
-    let e = if matches!(moved(prev), Moved::Unchanged) {
+    // Or when they chose among the cards moved before ("choose a nonland card exiled this
+    // way", Author of Shadows).
+    let chosen_last = match (&*prev, &b.it) {
+        (Effect::Seq(v), Sel::Var(it)) => {
+            matches!(v.last(), Some(Effect::Store { var, sel: Sel::Choose { .. } }) if var == it)
+        }
+        _ => false,
+    };
+    let e = if chosen_last || matches!(moved(prev), Moved::Unchanged) {
         let Some(e) = super::choice_grammar_objects::permission_for_chosen(e, Some(prev), b) else {
             return false;
         };
@@ -2574,7 +2686,7 @@ pub fn effect(l: &str, b: &mut Builder) -> Option<Effect> {
         }
         return Some(Effect::CastCard {
             who: PlayerRef::You,
-            what: Sel::This,
+            what: crate::oracle::effects::in_your_graveyard(Sel::This),
             free: p.free,
             optional: true,
         });
@@ -2928,6 +3040,7 @@ fn statics(l: &str, text: &str, ctx: &CompileContext) -> Option<Vec<Ability>> {
         }
         // "If you cast a creature spell this way, it gains haste until end of turn.",
         // "When you cast an Equipment spell this way, ..." (see `played_this_way`).
+        let second = &super::permission_riders::named_by_the_permission(first, second);
         let mut extra = None;
         let (spells, lands) = (p.spells, p.lands);
         if !static_rider(second, &mut p)
@@ -3078,6 +3191,7 @@ fn next_spell_flash(l: &str, _b: &mut Builder) -> Option<Effect> {
                 Filter::Custom(crate::next_spell::CARD_YOU_PLAY.into()),
             ])
         } else {
+            let f = crate::oracle::phrases::without_probe_card(f);
             Filter::and(vec![f, Filter::Spell])
         }
     };

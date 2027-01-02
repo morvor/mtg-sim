@@ -125,7 +125,7 @@ pub fn target_bounds(t: &TestGame) -> (u32, u32) {
 
 /// Who made the last "choose entities" decision, and how many had to and could be chosen.
 pub fn last_choice(t: &TestGame) -> (PlayerId, u32, u32) {
-    t.asked()
+    t.offered()
         .into_iter()
         .rev()
         .find_map(|(p, d)| match d {

@@ -2,8 +2,8 @@
 //! puts counters on two different objects, the verb shared by both halves ("Put a +1/+1
 //! counter on each creature you control and a loyalty counter on each other planeswalker
 //! you control." — Ajani, the Greathearted; "put a +1/+1 counter on it and a +1/+1
-//! counter on up to one other target attacking creature" — Trygon Prime). Each half is
-//! carried out as its own "put" instruction, in order.
+//! counter on up to one other target attacking creature" — Trygon Prime). The counters of
+//! both halves are put at the same time (`trigger_timing::puts_counters_together`).
 
 use super::EffectPattern;
 use crate::ability::*;

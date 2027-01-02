@@ -492,3 +492,77 @@ fn convoke_from_two_sources_is_redundant() {
     t.resolve_all();
     assert_eq!(t.named_on_battlefield("Juggernaut").len(), 1);
 }
+
+/// Tapping a creature may pay generic mana while life pays the Phyrexian symbols of the creature's
+/// color (CR 107.4f), or {B} with K'rrik, Son of Yawgmoth: with one black creature and no mana,
+/// Dismember ({1}{B/P}{B/P}) is cast for the creature and 4 life. Before the review of work item
+/// property-tests-3 the creatures were counted for as many colored symbols as possible, which left
+/// {1}, and the spell wasn't offered.
+#[test]
+fn a_creature_may_pay_generic_mana_where_life_pays_the_colored_symbols() {
+    cr!("702.51a", "107.4f", "119.4", "601.2b", "601.2h");
+    ruling!(
+        "Wand of the Worldsoul",
+        "Tapping a creature you control will still pay for only {1} or one mana of that creature's color."
+    );
+    let rats = "Typhoid Rats";
+    let mage = "Snapcaster Mage";
+    let bears = "Grizzly Bears";
+    let krrik = "K'rrik, Son of Yawgmoth";
+    // The spell, the creatures and how many Wastes there are, the life before and after, and X.
+    type Board<'a> = (&'a str, &'a [&'a str], usize, i32, Option<i32>, i32);
+    let boards: [Board; 9] = [
+        ("Dismember", &[rats], 0, 20, Some(16), 0),
+        // One pays {1} and the other {B/P}: 2 life for the other symbol.
+        ("Dismember", &[rats, rats], 0, 3, Some(1), 0),
+        ("Dismember", &[rats], 1, 3, Some(1), 0),
+        // A red creature can't pay {B/P}, and 3 life don't pay both.
+        ("Dismember", &["Goblin Piker"], 1, 3, None, 0),
+        ("Dismember", &[rats], 0, 3, None, 0),
+        ("Tezzeret's Gambit", &[mage, mage, mage], 0, 20, Some(18), 0),
+        // Corrosive Gale {X}{G/P}.
+        ("Corrosive Gale", &[bears], 0, 20, Some(18), 1),
+        ("Corrosive Gale", &[bears, bears], 1, 20, Some(18), 3),
+        // Lethal Scheme {2}{B}{B}: K'rrik and the Rats pay {2}.
+        ("Lethal Scheme", &[krrik, rats], 0, 20, Some(16), 0),
+    ];
+    for (name, creatures, wastes, life, after, x) in boards {
+        assert_supported(name);
+        let what = format!("{name} with {creatures:?}, {wastes} Wastes and {life} life");
+        let mut t = TestGame::new(2);
+        let giant = t.battlefield(P1, "Hill Giant");
+        if name != "Lethal Scheme" {
+            // "{T}: The next spell you cast this turn has convoke."
+            let wand = t.battlefield(P0, "Wand of the Worldsoul");
+            t.activate(P0, wand, 1, &[]).unwrap();
+            t.resolve_all();
+        }
+        for c in creatures {
+            t.battlefield(P0, c);
+        }
+        t.lands(P0, "Wastes", wastes);
+        t.g.players[P0.idx()].life = life;
+        let card = t.hand(P0, name);
+        let offered =
+            t.g.legal_actions(P0)
+                .iter()
+                .any(|a| matches!(a, Action::Cast { card: c, .. } if *c == card));
+        assert_eq!(offered, after.is_some(), "{what}: offered");
+        let mut cast = t.cast(P0, card);
+        if matches!(name, "Dismember" | "Lethal Scheme") {
+            cast = cast.target(giant);
+        }
+        let cast = cast.try_go();
+        let Some(after) = after else {
+            assert!(cast.is_err(), "{what}");
+            continue;
+        };
+        let spell = cast.unwrap_or_else(|e| panic!("{what}: {e:?}"));
+        assert_eq!(t.life(P0), after, "{what}");
+        let tapped = |o: &&ObjectId| t.g.obj(**o).tapped;
+        let mine = t.g.permanents_controlled_by(P0);
+        assert_eq!(mine.iter().filter(tapped).count(), mine.len(), "{what}");
+        let stack = t.g.obj(spell).stack.as_ref().unwrap();
+        assert_eq!(stack.x.unwrap_or(0), x, "{what}");
+    }
+}

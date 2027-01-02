@@ -33,6 +33,9 @@ const NOUNS: &[&str] = &[
     "aura",
     "vehicle",
     "battle",
+    "artifact-creature",
+    "enchantment-creature",
+    "land-creature",
 ];
 
 /// What starts a noun phrase that names a new object.

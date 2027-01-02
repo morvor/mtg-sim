@@ -35,7 +35,8 @@ fn lookback_triggers(r: &str) -> Option<(TriggerCond, Sel, PlayerRef)> {
 fn sacrifice_that(l: &str, b: &mut Builder) -> Option<Effect> {
     match l {
         "sacrifice that permanent" | "sacrifice it" | "sacrifice that creature" => {
-            let what = sacrificed_referent(b);
+            let what = super::pronoun_groups::named_object(&l["sacrifice ".len()..], b)
+                .unwrap_or_else(|| sacrificed_referent(b));
             let sac = Effect::SacrificeObjects { what: what.clone() };
             Some(match what {
                 // "Sacrifice ~" already checks that you control it.

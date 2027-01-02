@@ -131,7 +131,8 @@ pub fn count(g: &Game, f: &Filter, ctx: &Ctx) -> Option<i64> {
     if !countable(f) {
         return None;
     }
-    let objs = g.objects_matching(f, ctx);
+    let mut objs = g.objects_matching(f, ctx);
+    objs.extend(crate::multiplayer::departed::objects(g, f, ctx));
     Some(crate::names::distinct_name_count(objs.iter().map(|o| &g.obj(*o).chars)) as i64)
 }
 

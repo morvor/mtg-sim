@@ -64,6 +64,9 @@ impl Renderer<'_> {
         } else {
             those
         };
+        if effect_only && by.is_some() {
+            return self.gap("counters put by a player's effect");
+        }
         let (subj, verb, doer) = if effect_only {
             ("an effect".to_string(), "put", "it puts".to_string())
         } else {

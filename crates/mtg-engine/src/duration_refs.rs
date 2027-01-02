@@ -51,13 +51,31 @@ fn bind_filter(g: &mut Game, f: &Filter, ctx: &mut Ctx) -> Filter {
     }
 }
 
+/// Whether a filter asks what an object is attached to.
+fn is_about_attachment(f: &Filter) -> bool {
+    match f {
+        Filter::AttachedTo(_) => true,
+        Filter::And(v) => v.iter().any(is_about_attachment),
+        _ => false,
+    }
+}
+
 fn bind_cond(g: &mut Game, c: &Condition, ctx: &mut Ctx) -> Condition {
     match c {
         Condition::And(v) => Condition::And(v.iter().map(|c| bind_cond(g, c, ctx)).collect()),
         Condition::Or(v) => Condition::Or(v.iter().map(|c| bind_cond(g, c, ctx)).collect()),
         Condition::Not(c) => Condition::Not(Box::new(bind_cond(g, c, ctx))),
         Condition::SelMatches(s, f) => {
-            Condition::SelMatches(bind_sel(g, s, ctx), bind_filter(g, f, ctx))
+            let s = match s {
+                // "for as long as this Equipment remains attached to it" (Assimilation Aegis,
+                // Blade of Shared Souls): the Equipment is fixed like the others, since what's
+                // known of it once it has left is still attached (CR 400.7).
+                Sel::This if is_about_attachment(f) => {
+                    Sel::All(Filter::Objects(ctx.source.into_iter().collect()))
+                }
+                s => bind_sel(g, s, ctx),
+            };
+            Condition::SelMatches(s, bind_filter(g, f, ctx))
         }
         Condition::SelNonEmpty(s) => Condition::SelNonEmpty(bind_sel(g, s, ctx)),
         Condition::Compare(a, cmp, b) => {

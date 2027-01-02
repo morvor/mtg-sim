@@ -24,7 +24,7 @@ pub fn is_choose(d: &Decision) -> bool {
 
 /// The players asked to choose objects since decision `from`, in order.
 pub fn choosers_since(t: &TestGame, from: usize) -> Vec<PlayerId> {
-    t.asked()[from..]
+    t.offered_since(from)
         .iter()
         .filter(|(_, d)| is_choose(d))
         .map(|(p, _)| *p)

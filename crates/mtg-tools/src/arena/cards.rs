@@ -8,20 +8,33 @@
 //!    cards; `{"arena_only_cards": {"<id>": {"resolves_to": ...}}}`; or a flat
 //!    `{"<id>": "name"}` object).
 //! 2. Scryfall's `arena_id` in the Oracle bulk file (one printing per Oracle card).
-//! 3. Inferred within the logs read: objects whose `name` (a localized-title id) equals
-//!    that of an object mapped by 1 or 2 have the same card name (other printings of the
+//! 3. 17lands' `cards.csv`, given as a `--grp-map` file too (told by its header; not in this
+//!    repository, see `docs/17lands/README.md`): cards, also those Scryfall has no id for, the
+//!    second faces and halves of cards, and tokens. Where it names another card than 1 or 2,
+//!    it wins and the id is counted ([`CardMap::disputed`]): cards Arena has changed (`A-`
+//!    before the name), whose ids Scryfall gives to the printed cards, and three ids that
+//!    Scryfall has wrong (`docs/17lands/index.tsv`).
+//! 4. Inferred within the logs read: objects whose `name` (a localized-title id) equals
+//!    that of an object mapped by 1 to 3 have the same card name (other printings of the
 //!    card); a basic land (supertype Basic, type Land, one basic land type) is that basic.
+//!
+//! 17lands' `abilities.csv`, another `--grp-map` file, gives the texts of Arena's ability ids.
 
 use super::state::obj;
+use crate::lands17::ids::{self, Ids, LandsCard};
+use crate::lands17::texts;
+use mtg_engine::ability::Ability;
 use serde_json::Value;
 use std::collections::{BTreeMap, BTreeSet, HashMap};
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 
 /// How an id was mapped.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum Via {
     GrpMap,
     Scryfall,
+    /// 17lands' `cards.csv`.
+    Lands17,
     TitleId,
     BasicLand,
     /// The back face of a double-faced card, by its other face's id (`othersideGrpId`).
@@ -33,7 +46,13 @@ pub enum Via {
     /// Such a token that something has changed, from the characteristics it was seen with
     /// when nothing had.
     KnownToken,
+    /// A token with other abilities, from Arena's characteristics and the texts of its
+    /// abilities in 17lands' `abilities.csv`.
+    Described,
 }
+
+/// An ability's text as our compiler reads it, by Arena's id.
+type Compiled = HashMap<u32, Option<Arc<Vec<Ability>>>>;
 
 #[derive(Default)]
 pub struct CardMap {
@@ -53,6 +72,11 @@ pub struct CardMap {
     /// Token id → the token as it was seen with nothing changing it; `None` when two
     /// sightings differ (a token created with a power and toughness of its own).
     pub tokens: BTreeMap<u32, Option<Arc<Value>>>,
+    /// 17lands' `cards.csv`.
+    pub lands: BTreeMap<u32, LandsCard>,
+    /// 17lands' `abilities.csv`: Arena's ability ids and their texts.
+    pub abilities: BTreeMap<u32, String>,
+    compiled: Mutex<Compiled>,
 }
 
 impl CardMap {
@@ -68,7 +92,47 @@ impl CardMap {
         m
     }
 
-    /// Loads a `--grp-map` file (TSV or JSON). Returns the number of entries read.
+    /// Loads a `--grp-map` file (TSV or JSON, or 17lands' `cards.csv` or `abilities.csv`).
+    /// Returns what was read.
+    pub fn load(&mut self, path: &std::path::Path) -> Result<String, String> {
+        Ok(match ids::load(path)? {
+            Some(Ids::Cards(c)) => {
+                let (n, tokens) = (c.len(), c.values().filter(|c| c.token).count());
+                self.lands.extend(c);
+                format!("{n} ids, {tokens} of them tokens")
+            }
+            Some(Ids::Abilities(a)) => {
+                let n = a.len();
+                self.abilities.extend(a);
+                format!("{n} ability texts")
+            }
+            None => format!("{} ids", self.load_extra(path)?),
+        })
+    }
+
+    /// The ids `cards.csv` and the maps before it give to different cards, with both names.
+    pub fn disputed(&self) -> Vec<(u32, String, String)> {
+        (self.lands.iter())
+            .filter_map(|(id, l)| {
+                let (n, _) = self.before(*id)?;
+                (!same_card(n, &l.name)).then(|| (*id, n.to_string(), l.name.clone()))
+            })
+            .collect()
+    }
+
+    /// An ability id's text compiled for an object that has it, if our compiler reads all
+    /// of it.
+    pub fn ability(&self, id: u32) -> Option<Arc<Vec<Ability>>> {
+        let text = self.abilities.get(&id)?;
+        if let Some(a) = self.compiled.lock().unwrap().get(&id) {
+            return a.clone();
+        }
+        let a = texts::compile(text, "CARDNAME", &texts::creature()).map(Arc::new);
+        self.compiled.lock().unwrap().insert(id, a.clone());
+        a
+    }
+
+    /// Loads a TSV or JSON `--grp-map` file. Returns the number of entries read.
     pub fn load_extra(&mut self, path: &std::path::Path) -> Result<usize, String> {
         let text = std::fs::read_to_string(path).map_err(|e| format!("{}: {e}", path.display()))?;
         let n0 = self.extra.len();
@@ -144,7 +208,8 @@ impl CardMap {
     /// have one (Arena numbers a set's cards together), `a..b` when they differ. `None`
     /// without a map with sets.
     pub fn set_of(&self, grp: u32) -> Option<String> {
-        if let Some(s) = self.sets.get(&grp) {
+        let own = self.sets.get(&grp);
+        if let Some(s) = own.or_else(|| Some(&self.lands.get(&grp)?.set)) {
             return Some(s.clone());
         }
         let below = self.sets.range(..grp).next_back().map(|(_, s)| s.as_str());
@@ -156,12 +221,31 @@ impl CardMap {
         }
     }
 
-    /// A directly mapped id (1, 2).
-    pub fn direct(&self, grp: u32) -> Option<(&str, Via)> {
+    /// An id in the maps before 17lands' (1, 2).
+    fn before(&self, grp: u32) -> Option<(&str, Via)> {
         if let Some(n) = self.extra.get(&grp) {
+            // A reversible printing, with the same card on both sides, is called "X // X".
+            let n = match n.split_once(" // ") {
+                Some((a, b)) if a == b => a,
+                _ => n,
+            };
             return Some((n, Via::GrpMap));
         }
         self.scryfall.get(&grp).map(|n| (n.as_str(), Via::Scryfall))
+    }
+
+    /// A directly mapped id (1 to 3).
+    pub fn direct(&self, grp: u32) -> Option<(&str, Via)> {
+        let before = self.before(grp);
+        let Some(l) = self.lands.get(&grp) else {
+            return before;
+        };
+        if before.is_some_and(|(n, _)| same_card(n, &l.name)) {
+            return before;
+        }
+        // A token only by the name of a card it copies; other tokens are told by what the
+        // record says of them.
+        (!l.token || l.copies_a_card()).then_some((l.name.as_str(), Via::Lands17))
     }
 
     /// Notes an object's title id (every record's objects, before [`CardMap::infer`]).
@@ -228,8 +312,11 @@ impl CardMap {
     /// other face's as `othersideGrpId`, and Scryfall's `arena_id` is the front face's.
     pub fn resolve(&self, o: &Value) -> Option<(String, Via)> {
         if let Some(g) = obj::grp(o) {
-            if let Some(r) = self.by_id(g) {
-                return Some(r);
+            match self.by_id(g) {
+                // `cards.csv` names the face or half the id is of.
+                Some((n, Via::Lands17)) => return Some(whole_card(n)),
+                Some(r) => return Some(r),
+                None => {}
             }
         }
         if let Some(n) = basic_land(o) {
@@ -237,6 +324,33 @@ impl CardMap {
         }
         let other = obj::u(o, "othersideGrpId")?;
         self.by_id(other).map(|(n, _)| (n, Via::OtherFace))
+    }
+}
+
+/// Whether a name of `cards.csv` is of the card that another map names: a card's own face or
+/// half is no difference, nor are letters outside ASCII, case or punctuation.
+fn same_card(ours: &str, theirs: &str) -> bool {
+    let plain = |s: &str| -> String {
+        (s.chars().filter(|c| c.is_ascii_alphanumeric()))
+            .map(|c| c.to_ascii_lowercase())
+            .collect()
+    };
+    ours == theirs
+        || plain(ours) == plain(theirs)
+        || ours.split(" // ").any(|f| plain(f) == plain(theirs))
+}
+
+/// The card a name of `cards.csv` is of: the name is a double-faced card's back face's, or a
+/// half's or Adventure's, for an id of its own.
+fn whole_card(name: String) -> (String, Via) {
+    let Some(c) = mtg_data::cards().by_name(&name) else {
+        return (name, Via::Lands17);
+    };
+    let back = c.faces().get(1).is_some_and(|f| f.name == name);
+    let double = mtg_engine::card::Layout::from_scryfall(&c.layout).is_double_faced_or_meld();
+    match back && double {
+        true => (c.name.clone(), Via::OtherFace),
+        false => (c.name.clone(), Via::Lands17),
     }
 }
 

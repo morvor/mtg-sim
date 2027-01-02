@@ -6,9 +6,9 @@
 //! Each instance is paid separately and its trigger looks only at the payment made for it
 //! (CR 702.175b): the `i`th offspring ability of a spell (counting from 1) is recorded as
 //! `"offspring#i"` in `CastInfo::paid`, and the `i`th "Offspring" triggered ability of the
-//! permanent checks that name. The permanent sees how the spell it was cast as was paid
-//! for (CR 400.7d); a token copy of it wasn't cast, so its own offspring abilities don't
-//! trigger.
+//! permanent checks that name. The permanent sees how the spell that became it was paid for
+//! (CR 400.7d), a copy of a spell too: the cost counts as paid for the copy (CR 707.10). No
+//! spell became a token copy of the permanent, so its own offspring abilities don't trigger.
 
 use super::{KeywordRegistration, KeywordRules};
 use crate::ability::*;
@@ -108,9 +108,10 @@ impl KeywordRules for Offspring {
             return Some(false);
         };
         let paid = cost_name(i);
+        // (Also for the token that a copy of the spell becomes, CR 707.10.)
         Some(
             g.cast_info(ctx)
-                .is_some_and(|c| c.was_cast && c.paid.iter().any(|p| *p == paid)),
+                .is_some_and(|c| c.paid.iter().any(|p| *p == paid)),
         )
     }
 }

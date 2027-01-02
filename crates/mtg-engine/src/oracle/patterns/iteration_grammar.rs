@@ -1078,7 +1078,7 @@ fn for_each_object(l: &str, b: &mut Builder) -> Option<Effect> {
 }
 
 /// Whether the effect mentions the variable.
-fn mentions_var(e: &Effect, v: Var) -> bool {
+pub(super) fn mentions_var(e: &Effect, v: Var) -> bool {
     serde_json::to_string(e).is_ok_and(|j| j.contains(&format!("{{\"Var\":{v}}}")))
 }
 

@@ -50,11 +50,77 @@ pub fn attach_each(what: Filter, to: Filter, optional: bool) -> Effect {
     }
 }
 
+/// `Effect::Custom` name prefix: attach each permanent in [`ATTACHING`] to a player of the
+/// controller's choice, followed by the kind of player ("opponent" or "player").
+pub const ATTACH_TO_PLAYER: &str = "attach each to a player:";
+
+/// "For each [what], attach it to an opponent of your choice" (The Unluckiest
+/// Planeswalker): the ability's controller chooses for each Aura, whoever controls it, an
+/// opponent it could legally enchant (CR 303.4a, 701.3a); then all of them move at the same
+/// time (CR 608.2f). The choices aren't targets. An Aura no opponent could be enchanted by
+/// stays where it is (CR 701.3b).
+pub fn attach_each_to_player(what: Filter, to: PlayerFilter) -> Option<Effect> {
+    let to = match to {
+        PlayerFilter::Opponent => "opponent",
+        PlayerFilter::Any => "player",
+        _ => return None,
+    };
+    Some(Effect::Seq(vec![
+        Effect::Store {
+            var: ATTACHING,
+            sel: Sel::All(Filter::and(vec![
+                what,
+                Filter::InZone(ZoneKind::Battlefield),
+            ])),
+        },
+        Effect::Custom(format!("{ATTACH_TO_PLAYER}{to}").into()),
+    ]))
+}
+
+fn attach_to_chosen_players(g: &mut Game, opponents: bool, ctx: &mut Ctx) {
+    let auras: Vec<ObjectId> = ctx
+        .vars
+        .get(&ATTACHING)
+        .map(|v| v.iter().filter_map(|e| e.object()).collect())
+        .unwrap_or_default();
+    let mut moves = Vec::new();
+    for aura in g.all_present(auras) {
+        let legal: Vec<Entity> = g
+            .apnap()
+            .into_iter()
+            .filter(|p| !opponents || g.are_opponents(ctx.controller, *p))
+            .map(Entity::Player)
+            .filter(|p| crate::attach::can_attach(g, aura, *p))
+            .collect();
+        let chosen = if legal.len() > 1 {
+            let prompt = format!("Choose a player to attach {} to", g.describe(aura));
+            g.ask_entities(ctx.controller, Some(aura), &prompt, legal.clone(), 1, 1)
+                .into_iter()
+                .find(|c| legal.contains(c))
+        } else {
+            None
+        };
+        if let Some(p) = chosen.or(legal.first().copied()) {
+            moves.push((aura, p));
+        }
+    }
+    let attached = g.attach_together(moves);
+    ctx.prev_happened = !attached.is_empty();
+}
+
 pub struct AttachEach;
 
 impl KeywordRules for AttachEach {
     fn kinds(&self) -> &'static [KeywordKind] {
         &[]
+    }
+
+    fn custom_effect(&self, g: &mut Game, name: &str, ctx: &mut Ctx) -> bool {
+        let Some(to) = name.strip_prefix(ATTACH_TO_PLAYER) else {
+            return false;
+        };
+        attach_to_chosen_players(g, to == "opponent", ctx);
+        true
     }
 
     fn custom_filter(&self, g: &Game, name: &str, id: ObjectId, ctx: &Ctx) -> Option<bool> {

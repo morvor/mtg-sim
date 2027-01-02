@@ -145,32 +145,33 @@ fn each_blocking_creature_determines_its_own_attacking_player() {
 }
 
 #[test]
-fn norns_decree_draws_for_the_attacking_player_its_controller_chooses() {
-    cr!("805.10c");
+fn norns_decree_draws_for_the_player_whose_attack_made_it_trigger() {
+    cr!("508.3d", "805.10a", "805.10c");
     interp!("attacking-player-with-shared-team-turns");
     // Norn's Decree: "Whenever a player attacks, if one or more players being attacked are
-    // poisoned, the attacking player draws a card." No blocking creature: P2 chooses
-    // which attacking player draws.
-    for chosen in [P0, P1] {
+    // poisoned, the attacking player draws a card." It triggers for each teammate who
+    // attacks, and each trigger is about that one: P2 chooses nothing.
+    for (p0, p1) in [(false, true), (true, false), (true, true)] {
         let mut t = thg();
         t.battlefield(P2, "Norn's Decree");
-        let bears = t.battlefield(P1, "Grizzly Bears");
         t.g.add_counters(Entity::Player(P2), "poison", 1, None);
+        let mut decl = Vec::new();
+        for (p, attacks) in [(P0, p0), (P1, p1)] {
+            let bears = t.battlefield(p, "Grizzly Bears");
+            if attacks {
+                decl.push((bears, Entity::Player(P2)));
+            }
+        }
         t.set_step(P0, Step::BeginningOfCombat);
         let hands = (t.hand_size(P0), t.hand_size(P1));
-        declare(&mut t, &[(bears, Entity::Player(P2))]);
-        t.answer_choose(P2, &[Entity::Player(chosen)]);
+        declare(&mut t, &decl);
         go_to(&mut t, Step::DeclareAttackers);
         t.resolve_all();
+        assert_eq!(entity_choices(&t, P2), 0);
         assert_eq!(
-            last_entity_candidates(&t, P2),
-            vec![Entity::Player(P0), Entity::Player(P1)]
+            (t.hand_size(P0), t.hand_size(P1)),
+            (hands.0 + usize::from(p0), hands.1 + usize::from(p1))
         );
-        let drew = (
-            t.hand_size(P0) as i64 - hands.0 as i64,
-            t.hand_size(P1) as i64 - hands.1 as i64,
-        );
-        assert_eq!(drew, if chosen == P0 { (1, 0) } else { (0, 1) });
     }
 }
 

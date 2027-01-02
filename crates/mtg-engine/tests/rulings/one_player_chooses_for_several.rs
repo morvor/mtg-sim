@@ -2,11 +2,10 @@
 //! creature card they revealed", "for each of those tokens, you may attach an Equipment you
 //! control to it"): every choice is made first, without what's already picked, then the
 //! actions happen at once (CR 608.2f; `simultaneous.rs`; register
-//! `choices-for-each-player-made-in-turn`). Tempt with Immortality's repetitions still go one
-//! after another.
+//! `choices-for-each-player-made-in-turn`), the tempting offers' repetitions included.
 
 use crate::r_p067_common::{mana, o};
-use crate::r_s01_common::{asked_since, supported, tokens, watch};
+use crate::r_s01_common::{asked_since, custom_card, supported, tokens, watch};
 use crate::r_s06_common::attached_to;
 use mtg_engine::decision::{Answer, Decision};
 use mtg_engine::game::Game;
@@ -393,24 +392,24 @@ fn buzzcrushers_lands_are_all_chosen_before_any_is_destroyed() {
 }
 
 #[test]
-fn tempt_with_immortality_returns_your_cards_one_after_another() {
-    cr!("608.2c", "707.5");
+fn tempt_with_immortality_returns_your_extra_cards_together() {
+    cr!("608.2f", "707.5");
     interp!("choices-for-each-player-made-in-turn");
     ruling!(
         "Tempt with Immortality",
         "Then, the effect happens again for you a number of times equal to the number of opponents who accepted."
     );
     supported("Tempt with Immortality");
-    // The Clone returned for the second opponent who accepted may enter as a copy of the
-    // Giant returned for the first.
+    // The Clone returned for the second opponent who accepted enters with the Giant returned
+    // for the first, so it can't copy it.
     let mut t = TestGame::new(3);
     let first = t.graveyard(P0, "Grizzly Bears");
     let giant = t.graveyard(P0, "Hill Giant");
     let clone = t.graveyard(P0, "Clone");
-    for p in [P1, P2] {
-        t.graveyard(p, "Gray Ogre");
+    let ogres = [P1, P2].map(|p| {
         t.answer_yes(p, true);
-    }
+        t.graveyard(p, "Gray Ogre")
+    });
     let lions = t.battlefield(P1, "Savannah Lions");
     for c in [first, giant, clone, lions] {
         t.answer_choose(P0, &[o(c)]);
@@ -421,17 +420,61 @@ fn tempt_with_immortality_returns_your_cards_one_after_another() {
     mana(&mut t, P0, ManaType::B, 5);
     t.cast(P0, spell).go();
     t.resolve_all();
-    for c in [first, giant, clone].map(|c| t.g.current(c)) {
+    let [first, giant, clone] = [first, giant, clone].map(|c| t.g.current(c));
+    for c in [first, giant, clone] {
         assert!(t.on_battlefield(c), "{}", t.dump_log());
     }
-    // What the Clone may copy includes the Giant that returned just before it.
-    let last = asked_since(&t, from)
+    let chosen: Vec<Vec<Entity>> = asked_since(&t, from)
         .into_iter()
         .filter_map(|(p, d)| match d {
             Decision::ChooseEntities { candidates, .. } if p == P0 => Some(candidates),
             _ => None,
         })
-        .next_back()
-        .expect("what to copy");
-    assert!(last.contains(&o(t.g.current(giant))), "{last:?}");
+        .collect();
+    // What the Clone may copy: the creatures there before both returned, the opponents'
+    // among them, not the Giant returning with it.
+    let last = chosen.last().expect("what to copy");
+    for c in [first, lions, t.g.current(ogres[0]), t.g.current(ogres[1])] {
+        assert!(last.contains(&o(c)), "{last:?}");
+    }
+    assert!(!last.contains(&o(giant)), "{last:?}");
+}
+
+#[test]
+fn tempt_with_discoverys_extra_lands_are_found_first_then_enter_together() {
+    cr!("608.2f", "701.23h", "603.2c");
+    interp!("tempt-with-discoverys-extra-lands-in-one-search");
+    ruling!(
+        "Tempt with Discovery",
+        "Then, the effect happens again for you a number of times equal to the number of opponents who accepted."
+    );
+    supported("Tempt with Discovery");
+    let mut t = TestGame::new(3);
+    t.custom(
+        P0,
+        custom_card(
+            "Homeland Watch",
+            "Enchantment",
+            "{1}",
+            None,
+            "Whenever one or more lands you control enter, you gain 1 life.",
+        ),
+        Zone::Battlefield,
+    );
+    let mine: Vec<ObjectId> = (0..4).map(|_| t.library_top(P0, "Mountain")).collect();
+    for p in [P1, P2] {
+        t.library_top(p, "Forest");
+        t.answer_yes(p, true);
+    }
+    for c in &mine[..3] {
+        t.answer_choose(P0, &[o(*c)]);
+    }
+    let spell = t.hand(P0, "Tempt with Discovery");
+    mana(&mut t, P0, ManaType::G, 4);
+    t.cast(P0, spell).go();
+    t.resolve_all();
+    let entered = |c: &ObjectId| t.on_battlefield(t.g.current(*c));
+    assert_eq!(mine.iter().filter(|c| entered(c)).count(), 3);
+    // The first land alone, then the two for the opponents who searched, together.
+    assert_eq!(t.life(P0), 22, "{}", t.dump_log());
 }

@@ -343,6 +343,55 @@ fn could_produce_exotic_orchard_examples() {
     assert_eq!(pool_count(&t, P1, G), 1);
 }
 
+/// Many lands that could each produce what the others could. (Every order in which they can refer
+/// to one another was tried: eight Gond Gates took longer than a game.)
+#[test]
+fn many_lands_could_produce_what_others_could() {
+    cr!("106.7");
+    ruling!(
+        "Reflecting Pool",
+        "Multiple Reflecting Pools won’t help each other produce mana."
+    );
+    ruling!(
+        "Exotic Orchard",
+        "won't help each other unless some other land allows one of them to actually produce some type of mana"
+    );
+    let start = std::time::Instant::now();
+    let mut t = TestGame::new(2);
+    // Gond Gate: "{T}: Add {C}." and "{T}: Add one mana of any color that a Gate you control could
+    // produce."
+    let lands = [
+        (P0, "Gond Gate"),
+        (P0, "Reflecting Pool"),
+        (P1, "Exotic Orchard"),
+    ];
+    let lands = lands.map(|(p, name)| [(); 12].map(|_| t.battlefield(p, name)));
+    let could = |t: &TestGame| {
+        lands.each_ref().map(|of| {
+            let types = of.map(|land| {
+                let mut v = mtg_engine::mana_abilities::could_produce(&t.g, land);
+                v.sort();
+                v
+            });
+            assert!(types.iter().all(|v| *v == types[0]));
+            types[0].clone()
+        })
+    };
+    // Colorless isn't a color, but a type.
+    t.settle();
+    assert_eq!(could(&t), [vec![C], vec![C], vec![]]);
+    // Azorius Guildgate: "{T}: Add {W} or {U}."
+    t.battlefield(P0, "Azorius Guildgate");
+    t.settle();
+    assert_eq!(could(&t), [vec![W, U, C], vec![W, U, C], vec![W, U]]);
+    let angel = t.hand(P0, "Serra Angel");
+    t.cast(P0, angel).go();
+    t.resolve_all();
+    assert!(t.on_battlefield(angel));
+    let time = start.elapsed();
+    assert!(time < std::time::Duration::from_secs(20), "{time:?}");
+}
+
 #[test]
 fn could_produce_includes_colorless_for_any_type_and_ignores_costs() {
     cr!("106.7");

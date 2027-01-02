@@ -73,9 +73,10 @@ pub fn gained_from(g: &Game, which: &AbilitySelection, from: ObjectId) -> Vec<Ab
     for a in abilities {
         match &a.kind {
             AbilityKind::Keyword(k) => {
-                let derived = crate::keyword_impls::derived_abilities(k);
+                let derived = crate::keyword_impls::abilities_of_keyword(a, k);
                 // A keyword whose abilities the object already has expanded (Lion Sash's
-                // reconfigure): those abilities are gained as they are, once each.
+                // reconfigure, or a copy's outlast): those abilities are gained as they are,
+                // once each.
                 if derived.is_empty()
                     || derived
                         .iter()
@@ -121,6 +122,8 @@ fn sources(g: &Game, from: &Sel, ctx: &Ctx, target: Option<ObjectId>) -> Vec<Obj
 /// `0x7fff`) and those of abilities a continuously
 /// reevaluated effect gives (`0x8000` to `0xbfff`, `acquired_links`).
 pub const FRESH_LINK_BASE: u16 = 0xC000;
+/// Links from here on aren't printed ones (see [`FRESH_LINK_BASE`]).
+const PRINTED_LINKS_END: u16 = 0x4000;
 const FRESH_LINK_COUNT: u32 = 0x4000;
 
 /// The fresh links a game has handed out (CR 607.5). They're numbered per game, so a
@@ -158,11 +161,13 @@ fn links_in_use(g: &Game) -> std::collections::HashSet<u16> {
     }
     used.extend(g.delayed_triggers.iter().map(|d| d.ctx.link));
     used.extend(g.saved_ctx.values().map(|c| c.link));
-    for e in &g.effects {
-        for m in &e.mods {
-            if let Modification::AddAbility(a) = m {
-                used.insert(a.link);
+    for m in g.effects.iter().flat_map(|e| &e.mods) {
+        match m {
+            Modification::AddAbility(a) => used.extend([a.link]),
+            Modification::SetText { abilities, .. } => {
+                used.extend(abilities.iter().map(|a| a.link));
             }
+            _ => {}
         }
     }
     used
@@ -241,8 +246,79 @@ fn gained(
         terms.max_per_turn,
         terms.spend_as_any_color.clone(),
     ))
-    .or_insert_with(|| AbilityDef::with_link(with_terms(&a.kind, terms), a.text.clone(), link))
+    .or_insert_with(|| {
+        let new = AbilityDef::with_link(with_terms(&a.kind, terms), a.text.clone(), link);
+        let (max, mana) = (terms.max_per_turn, terms.spend_as_any_color.clone());
+        let giver = crate::ability_origin::Giver::AbilitiesOf(g, from.0, link, max, mana);
+        crate::ability_origin::given(new.uid, a.uid, giver);
+        new
+    })
     .clone()
+}
+
+/// The `abilities` of the card `from` as `target` has them while an effect of `granter` gives it
+/// that card's full text (CR 612.6): each a distinct ability as acquired from that object, the
+/// same one each time it's acquired from it (CR 602.5c), with the links they have with each
+/// other and with no other ability (CR 607.5, `acquired_links`; the links that stand for a
+/// keyword's or a rule's own data, above the printed ones, stay).
+pub fn in_text_of(
+    g: &Game,
+    target: ObjectId,
+    from: ObjectId,
+    granter: Option<ObjectId>,
+    abilities: &[Ability],
+) -> Vec<Ability> {
+    type Key = (u64, Option<ObjectId>, ObjectId, u16);
+    static CACHE: OnceLock<Mutex<HashMap<Key, Ability>>> = OnceLock::new();
+    let m = CACHE.get_or_init(Default::default);
+    let acquired = |a: &Ability| {
+        let link = if a.link < PRINTED_LINKS_END {
+            let key = crate::acquired_links::LinkKey::Gained {
+                granter,
+                from,
+                link: a.link,
+            };
+            crate::acquired_links::link(g, target, key)
+        } else {
+            a.link
+        };
+        let mut c = m.lock().unwrap_or_else(|e| e.into_inner());
+        c.entry((a.uid, granter, from, link))
+            .or_insert_with(|| {
+                let what = format!("card {}", from.0);
+                std::sync::Arc::new(AbilityDef {
+                    link,
+                    ..crate::ability_origin::anew(a, &what)
+                })
+            })
+            .clone()
+    };
+    abilities.iter().map(acquired).collect()
+}
+
+/// The text boxes that a resolving effect exchanges ([`Modification::SetText`], CR 612.5) give
+/// other abilities than any the object has or had, though they may read the same (CR 602.5c), with
+/// the links they have with each other and with no other ability: a choice made for its own
+/// abilities, or cards they exiled, aren't theirs (CR 607.5, 607.5a).
+pub(crate) fn in_exchanged_text(g: &mut Game, mods: &mut [Modification]) {
+    let what = format!("text {}", g.fresh_links.issued);
+    let mut taken = Vec::new();
+    for m in mods {
+        let Modification::SetText { abilities, .. } = m else {
+            continue;
+        };
+        let mut links: HashMap<u16, u16> = HashMap::new();
+        for a in abilities {
+            let link = match a.link {
+                crate::kw::haunt::HAUNT_LINK | PREGAME_LINK => a.link,
+                l => *(links.entry(l)).or_insert_with(|| fresh_link(g, &mut taken)),
+            };
+            *a = std::sync::Arc::new(AbilityDef {
+                link,
+                ..crate::ability_origin::anew(a, &what)
+            });
+        }
+    }
 }
 
 /// An ability's kind with the activation instructions `terms` (for activated abilities).

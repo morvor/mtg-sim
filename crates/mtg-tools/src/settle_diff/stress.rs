@@ -59,6 +59,16 @@ fn dealt_damage(t: &mut TestGame, source: ObjectId, to: ObjectId) {
     t.g.history.damage_by_source.insert((source, to));
 }
 
+/// P1's Banisher Priest holding P0's Llanowar Elves, which come back as it leaves (CR 610.3).
+fn priest_with_elves(t: &mut TestGame) -> ObjectId {
+    let elves = t.battlefield(P0, "Llanowar Elves");
+    t.answer_targets(P1, &[Entity::Object(elves)]);
+    let priest = t.enter(P1, "Banisher Priest");
+    t.resolve_all();
+    assert!(!t.on_battlefield(elves));
+    priest
+}
+
 /// The boards: (label, players, config, builder).
 pub fn boards() -> Vec<Board> {
     let std2: fn() -> GameConfig = GameConfig::default;
@@ -481,6 +491,38 @@ pub fn boards() -> Vec<Board> {
             },
         ),
         (
+            "603.8 with 610.3: Porphyry Nodes in the state before the last creature's return",
+            2,
+            std2,
+            |t| {
+                let priest = priest_with_elves(t);
+                t.battlefield(P0, "Porphyry Nodes");
+                damage(t, priest, 2);
+            },
+        ),
+        (
+            "603.8 with 610.3: Porphyry Nodes, the last creature sacrificed before the loop starts",
+            2,
+            std2,
+            |t| {
+                let priest = priest_with_elves(t);
+                t.battlefield(P0, "Porphyry Nodes");
+                t.g.recompute();
+                t.g.sacrifice(priest, P1);
+            },
+        ),
+        (
+            "603.8 with 610.3: Endangered Armodon in the state after the return of a creature that the next check buries",
+            2,
+            std2,
+            |t| {
+                let priest = priest_with_elves(t);
+                t.battlefield(P1, "Night of Souls' Betrayal");
+                t.battlefield(P0, "Endangered Armodon");
+                damage(t, priest, 1);
+            },
+        ),
+        (
             "104.3, 614: Exquisite Archangel replaces its controller's loss",
             2,
             std2,
@@ -538,31 +580,174 @@ pub fn boards() -> Vec<Board> {
                 damage(t, b, 2);
             },
         ),
+        // 702.158b: sector designations are lost with the last permanent with space sculptor
+        // (704.5i), which isn't a state-based action; 704.5u.
+        ("a dying Space Beleren and creatures in sectors", 3, ffa, |t| {
+            let (_, giant, lions) = in_sectors(t);
+            damage(t, giant, 3);
+            // A creature without a sector loses the one chosen for it at once.
+            t.battlefield(P2, "Grizzly Bears");
+            sector(t, lions, "gamma");
+        }),
+        ("a dying Space Beleren and another", 3, ffa, |t| {
+            in_sectors(t);
+            t.battlefield(P2, "Space Beleren");
+            t.battlefield(P2, "Grizzly Bears");
+        }),
+        (
+            "a dying Space Beleren with its ability on the stack",
+            3,
+            ffa,
+            |t| {
+                let (beleren, ..) = in_sectors(t);
+                counters(t, beleren, "loyalty", 1);
+                t.set_step(P0, mtg_engine::turn::Step::PrecombatMain);
+                let _ = t.activate(P0, beleren, 1, &[]).expect("a loyalty ability");
+                t.battlefield(P2, "Grizzly Bears");
+            },
+        ),
+        ("the only Space Beleren's controller loses", 3, ffa, |t| {
+            t.battlefield(P0, "Space Beleren");
+            let giant = t.battlefield(P1, "Hill Giant");
+            sector(t, giant, "alpha");
+            t.battlefield(P2, "Savannah Lions");
+            life(t, P0, 0);
+        }),
+        // (The ability ceases to exist as its controller leaves the game, 800.4a.)
+        (
+            "the only Space Beleren's controller loses with its ability on the stack",
+            3,
+            ffa,
+            |t| {
+                let beleren = t.battlefield(P0, "Space Beleren");
+                let giant = t.battlefield(P1, "Hill Giant");
+                sector(t, giant, "alpha");
+                t.set_step(P0, mtg_engine::turn::Step::PrecombatMain);
+                let _ = t.activate(P0, beleren, 1, &[]).expect("a loyalty ability");
+                life(t, P0, 0);
+            },
+        ),
+        // A phased-out Beleren is treated as though it doesn't exist (702.26b).
+        (
+            "a dying Space Beleren, another phased out and a phased-out creature in a sector",
+            3,
+            ffa,
+            |t| {
+                let (_, _, lions) = in_sectors(t);
+                let other = t.battlefield(P1, "Space Beleren");
+                t.g.recompute();
+                mtg_engine::kw::phasing::phase_out(&mut t.g, vec![other, lions]);
+            },
+        ),
+        // What a check does to permanents that leave in it, which nothing observes
+        // (`known.rs`), and a token that leaves phased out (702.26k).
+        (
+            "Free-for-All: a player loses as the creature their Aura enchants dies",
+            3,
+            ffa,
+            |t| {
+                let bears = t.battlefield(P0, "Grizzly Bears");
+                let pacifism = t.battlefield(P1, "Pacifism");
+                attach(t, pacifism, Entity::Object(bears));
+                damage(t, bears, 2);
+                life(t, P1, 0);
+            },
+        ),
+        (
+            "Free-for-All: a player loses whose creature has counters and would get a sector",
+            3,
+            ffa,
+            |t| {
+                t.battlefield(P0, "Space Beleren");
+                let wurm = t.battlefield(P1, "Craw Wurm");
+                counters(t, wurm, "+1/+1", 2);
+                counters(t, wurm, "-1/-1", 1);
+                life(t, P1, 0);
+            },
+        ),
+        (
+            "Rest in Peace exiles a creature that would get a sector",
+            2,
+            std2,
+            |t| {
+                t.battlefield(P0, "Space Beleren");
+                t.battlefield(P0, "Rest in Peace");
+                let bears = t.battlefield(P1, "Grizzly Bears");
+                damage(t, bears, 2);
+            },
+        ),
+        (
+            "Free-for-All: a player with a phased-out token loses",
+            3,
+            ffa,
+            |t| {
+                let token = t.battlefield(P1, "Grizzly Bears");
+                t.g.objects[token.0 as usize].kind = mtg_engine::object::ObjKind::Token;
+                t.g.recompute();
+                mtg_engine::kw::phasing::phase_out(&mut t.g, vec![token]);
+                life(t, P1, 0);
+            },
+        ),
+        (
+            "Free-for-All: a player with an ability on the stack loses as another's triggers",
+            3,
+            ffa,
+            |t| {
+                let sorcerer = t.battlefield(P1, "Prodigal Sorcerer");
+                let bears = t.battlefield(P0, "Grizzly Bears");
+                t.battlefield(P2, "Blood Artist");
+                t.activate(P1, sorcerer, 0, &[Entity::Player(P0)])
+                    .expect("an ability on the stack");
+                damage(t, bears, 2);
+                life(t, P1, 0);
+            },
+        ),
     ]
+}
+
+fn sector(t: &mut TestGame, id: ObjectId, sector: &str) {
+    t.g.objects[id.0 as usize].sector = Some(sector.into());
+}
+
+/// P0's Space Beleren with no loyalty, and P1's and P2's creatures in alpha and beta sectors.
+fn in_sectors(t: &mut TestGame) -> (ObjectId, ObjectId, ObjectId) {
+    let beleren = t.battlefield(P0, "Space Beleren");
+    let giant = t.battlefield(P1, "Hill Giant");
+    let lions = t.battlefield(P2, "Savannah Lions");
+    sector(t, giant, "alpha");
+    sector(t, lions, "beta");
+    counters(t, beleren, "loyalty", 0);
+    (beleren, giant, lions)
+}
+
+/// The records of the settle loops as a board settles, or `None` if building it panics.
+fn settle_loops(players: usize, config: fn() -> GameConfig, build: Build) -> Option<Vec<J>> {
+    let records: Arc<Mutex<Vec<J>>> = Arc::default();
+    let r2 = records.clone();
+    let built = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        let mut t = TestGame::with_config(players, config());
+        build(&mut t);
+        t.g.recompute();
+        mtg_engine::settle_export::set_sink(Some(Box::new(move |r: J| {
+            r2.lock().unwrap_or_else(|e| e.into_inner()).push(r);
+        })));
+        t.g.settle();
+        mtg_engine::settle_export::set_sink(None);
+    }));
+    mtg_engine::settle_export::set_sink(None);
+    built.ok()?;
+    let recs = std::mem::take(&mut *records.lock().unwrap_or_else(|e| e.into_inner()));
+    Some(recs)
 }
 
 /// Builds every board, settles it with the recording on, and compares the settle loops.
 pub fn run(opts: &Opts) -> Tally {
     let mut tally = Tally::default();
     for (label, n, config, build) in boards() {
-        let records: Arc<Mutex<Vec<J>>> = Arc::default();
-        let r2 = records.clone();
-        let built = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-            let mut t = TestGame::with_config(n, config());
-            build(&mut t);
-            t.g.recompute();
-            mtg_engine::settle_export::set_sink(Some(Box::new(move |r: J| {
-                r2.lock().unwrap_or_else(|e| e.into_inner()).push(r);
-            })));
-            t.g.settle();
-            mtg_engine::settle_export::set_sink(None);
-        }));
-        mtg_engine::settle_export::set_sink(None);
-        if built.is_err() {
+        let Some(recs) = settle_loops(n, config, build) else {
             tally.error(&format!("board panicked: {label}"));
             continue;
-        }
-        let recs = std::mem::take(&mut *records.lock().unwrap_or_else(|e| e.into_inner()));
+        };
         if recs.is_empty() {
             tally.error(&format!("board settled without doing anything: {label}"));
         }
@@ -593,5 +778,181 @@ mod tests {
         assert!(t.skipped.is_empty(), "{:?}", t.skipped);
         assert_eq!(t.disagreed, 0, "{:?}", t.groups.keys().collect::<Vec<_>>());
         assert!(t.records >= boards().len());
+    }
+
+    /// Sector designations kept though no space sculptor remains, or lost though one does (on
+    /// the battlefield or as the source of an ability on the stack, CR 702.158b), are a
+    /// disagreement.
+    #[test]
+    fn sectors_kept_or_lost_wrongly_are_a_disagreement() {
+        for (board, lost) in [
+            ("a dying Space Beleren and creatures in sectors", true),
+            ("a dying Space Beleren and another", false),
+            ("a dying Space Beleren with its ability on the stack", false),
+            ("the only Space Beleren's controller loses", true),
+            (
+                "the only Space Beleren's controller loses with its ability on the stack",
+                true,
+            ),
+            (
+                "a dying Space Beleren, another phased out and a phased-out creature in a sector",
+                true,
+            ),
+        ] {
+            let (_, n, config, build) = boards()
+                .into_iter()
+                .find(|(label, ..)| *label == board)
+                .expect("a board with that label");
+            let rec = settle_loops(n, config, build).expect("a board").remove(0);
+            let fields = |rec: &J| -> Vec<String> {
+                let found = super::super::compare_record(rec).mismatches.into_iter();
+                found.map(|m| m.field).collect()
+            };
+            assert_eq!(fields(&rec), [""; 0], "{board}");
+            let mut wrong = rec.clone();
+            let check = wrong["steps"].as_array_mut().unwrap().iter_mut();
+            let acted = |s: &&mut J| s["actions"].as_array().is_some_and(|a| !a.is_empty());
+            let check = check.filter(|s| s["at"] == "check").find(acted);
+            let actions = check.expect("a check")["actions"].as_array_mut().unwrap();
+            let is_loss = |a: &J| a["a"] == "sector" && a["sector"].is_null();
+            assert_eq!(actions.iter().any(is_loss), lost, "{board}");
+            if lost {
+                actions.retain(|a| !is_loss(a));
+            } else {
+                let lions = rec["steps"].as_array().unwrap().iter();
+                let lions = lions
+                    .filter_map(|s| s["state"]["objects"].as_array())
+                    .flatten()
+                    .find(|o| o["sector"] == "beta")
+                    .expect("a creature in beta sector");
+                actions.push(
+                    serde_json::json!({"a": "sector", "object": lions["id"], "sector": null}),
+                );
+            }
+            assert_eq!(fields(&wrong), ["actions"], "{board}");
+        }
+    }
+
+    /// What the reference's check does besides to a permanent that leaves in it is explained by
+    /// name, alone or beside a replacement effect, and only while that permanent leaves in the
+    /// engine too.
+    #[test]
+    fn what_a_check_does_to_a_leaving_permanent_is_explained_only_if_it_leaves() {
+        use super::super::known::*;
+        for (board, leaving, why) in [
+            (
+                "Free-for-All: a player loses as the creature their Aura enchants dies",
+                "Pacifism",
+                UNATTACHED_ON_LEAVING,
+            ),
+            (
+                "Free-for-All: a player loses whose creature has counters and would get a sector",
+                "Craw Wurm",
+                COUNTERS_ON_LEAVING,
+            ),
+            (
+                "Rest in Peace exiles a creature that would get a sector",
+                "Grizzly Bears",
+                ZONE_REPLACEMENT,
+            ),
+        ] {
+            let (_, n, config, build) = boards()
+                .into_iter()
+                .find(|(label, ..)| *label == board)
+                .expect("a board with that label");
+            let rec = settle_loops(n, config, build).expect("a board").remove(0);
+            let explained = |rec: &J| {
+                let mut out = super::super::compare_record(rec);
+                explain(rec, &mut out);
+                out
+            };
+            let out = explained(&rec);
+            assert!(out.mismatches.is_empty(), "{board}: {:?}", out.mismatches);
+            let named = (out.known.iter()).any(|(m, by)| m.field == "actions" && *by == why);
+            assert!(named, "{board}: {:?}", out.known);
+            // An engine that kept it on the battlefield.
+            let first = rec["steps"].as_array().unwrap().iter();
+            let id = first
+                .filter_map(|s| s["state"]["objects"].as_array())
+                .flatten()
+                .find(|o| o["name"] == leaving)
+                .expect("the permanent")["id"]
+                .clone();
+            let mut wrong = rec.clone();
+            for step in wrong["steps"].as_array_mut().unwrap() {
+                if let Some(actions) = step["actions"].as_array_mut() {
+                    actions.retain(|a| a["object"] != id);
+                }
+            }
+            let fields: Vec<String> = (explained(&wrong).mismatches.into_iter())
+                .map(|m| m.field)
+                .collect();
+            assert!(
+                fields.contains(&"actions".to_string()),
+                "{board}: {fields:?}"
+            );
+        }
+    }
+
+    /// The looks for state triggers before and after what an "until" effect returns are each
+    /// compared in the state they saw (CR 603.8, 610.3): an ability that didn't trigger there,
+    /// or one that shouldn't have, is a disagreement about that look.
+    #[test]
+    fn a_wrong_look_at_a_state_about_to_change_is_a_disagreement() {
+        // (The board; which look of the record finds the ability: a check's own or a
+        // momentary one.)
+        for (board, by) in [
+            ("in the state before the last creature's return", "between"),
+            ("sacrificed before the loop starts", "moment"),
+            ("a creature that the next check buries", "moment"),
+        ] {
+            let (_, n, config, build) = boards()
+                .into_iter()
+                .find(|(label, ..)| label.ends_with(board))
+                .expect("a board with that label");
+            let rec = settle_loops(n, config, build).expect("a board").remove(0);
+            let looks = |rec: &J| -> Vec<usize> {
+                let steps = rec["steps"].as_array().unwrap().iter().enumerate();
+                let looks = steps.filter(|(_, s)| s["at"] == "moment" || s["between"] == true);
+                looks.map(|(i, _)| i).collect()
+            };
+            let fields = |rec: &J| -> Vec<(String, J, J)> {
+                let found = super::super::compare_record(rec).mismatches.into_iter();
+                found.map(|m| (m.step, m.engine, m.reference)).collect()
+            };
+            assert_eq!(fields(&rec), vec![], "{board}");
+            let finder = looks(&rec)
+                .into_iter()
+                .find(|i| rec["steps"][*i]["new"] != serde_json::json!([]))
+                .expect("a look that finds it");
+            let step = &rec["steps"][finder];
+            assert_eq!(by == "moment", step["at"] == "moment", "{board}");
+            // The engine misses it there.
+            let mut missed = rec.clone();
+            let found = missed["steps"][finder]["new"].take();
+            missed["steps"][finder]["new"] = serde_json::json!([]);
+            let order = found[0]["order"].clone();
+            for s in missed["steps"].as_array_mut().unwrap() {
+                for list in ["/pending", "/state/pending_triggers"] {
+                    if let Some(l) = s.pointer_mut(list).and_then(|l| l.as_array_mut()) {
+                        l.retain(|t| t["order"] != order);
+                    }
+                }
+            }
+            let wrong = fields(&missed);
+            assert!(
+                wrong
+                    .iter()
+                    .any(|(_, e, r)| e == &serde_json::json!([]) && r[0][0] == found[0]["source"]),
+                "{board}: {wrong:?}"
+            );
+            // The engine finds it in another look, whose state doesn't match its condition.
+            for other in looks(&rec).into_iter().filter(|i| *i != finder) {
+                let mut moved = rec.clone();
+                moved["steps"][finder]["new"] = serde_json::json!([]);
+                moved["steps"][other]["new"] = found.clone();
+                assert!(!fields(&moved).is_empty(), "{board}: found by look {other}");
+            }
+        }
     }
 }

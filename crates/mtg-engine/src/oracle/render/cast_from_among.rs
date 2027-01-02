@@ -5,7 +5,7 @@
 use super::*;
 
 /// The group a cast instruction chooses its card from (`In(Var(x))`).
-fn cast_group(e: &Effect) -> Option<Var> {
+pub(crate) fn cast_group(e: &Effect) -> Option<Var> {
     let Effect::CastCard {
         what: Sel::Choose { filter, .. },
         ..
@@ -34,10 +34,10 @@ impl Renderer<'_> {
             to,
         } = v.get(i)?
         else {
-            return None;
+            return self.exiled_rest_after_cast(v, i);
         };
         let [Filter::In(g), Filter::InZone(ZoneKind::Library)] = parts.as_slice() else {
-            return None;
+            return self.exiled_rest_after_cast(v, i);
         };
         let Sel::Var(x) = g.as_ref() else {
             return None;

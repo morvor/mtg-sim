@@ -65,6 +65,25 @@ pub fn counters_prevented(g: &Game, obj: ObjectId, kind: &str) -> bool {
             }))
 }
 
+/// Whether counters of `kind` can't be put on `target`, an object ([`counters_prevented`]) or a
+/// player: "players can't get counters" (Solemnity), "you can't get poison counters".
+pub fn counters_prevented_on(g: &Game, target: Entity, kind: &str) -> bool {
+    match target {
+        Entity::Object(o) => counters_prevented(g, o, kind),
+        Entity::Player(_) => {
+            crate::multiplayer::two_headed::cant_get_counters(g, target, kind)
+                || g.would_be_prevented(&ReplEvent::AddCounters {
+                    target,
+                    kind: kind.into(),
+                    n: 1,
+                    source: None,
+                    by: None,
+                    origin: crate::events::CounterOrigin::Effect,
+                })
+        }
+    }
+}
+
 /// [`counters_prevented`] for an object about to enter the battlefield under
 /// `controller` ("as it enters" choices: tribute, riot), judged as it would exist on the
 /// battlefield (CR 614.12): "Counters can't be put on creatures" (Solemnity) stops them
@@ -106,10 +125,10 @@ pub const HONE: &str = "hone";
 /// permanent, its controller, the effect, a description).
 pub type CounterReplacement = (ReplKey, ObjectId, PlayerId, ReplacementDef, String);
 
-fn def(action: ReplacementAction) -> ReplacementDef {
+/// (Whether an event is one of `event` is seen in [`counter_replacements`].)
+fn def(event: ReplacementEvent, action: ReplacementAction) -> ReplacementDef {
     ReplacementDef {
-        // Matching is done here, not from this pattern.
-        event: ReplacementEvent::Destroy(Filter::Source),
+        event,
         action,
         self_replacement: false,
         optional: false,
@@ -134,15 +153,6 @@ fn prevent_and_remove_shield() -> ReplacementAction {
     ReplacementAction::PreventAndThen(None, Box::new(remove_a_shield_counter()))
 }
 
-/// Whether `key` is that of an effect a counter creates (CR 122.1c, 122.1h), which is no
-/// ability's.
-pub(crate) fn made_by_a_counter(key: ReplKey) -> bool {
-    matches!(
-        key,
-        ReplKey::Static(_, SHIELD_DESTROY_UID | SHIELD_DAMAGE_UID | FINALITY_UID)
-    )
-}
-
 /// The replacement and prevention effects counters create that apply to a proposed event:
 /// * shield counters (CR 122.1c): "If this permanent would be destroyed as the result of
 ///   an effect, instead remove a shield counter from it" and "If damage would be dealt to
@@ -164,7 +174,7 @@ pub fn counter_replacements(g: &Game, ev: &ReplEvent) -> Vec<CounterReplacement>
                 ReplKey::Static(*obj, SHIELD_DESTROY_UID),
                 *obj,
                 g.obj(*obj).controller,
-                def(remove_shield()),
+                def(ReplacementEvent::Destroy(Filter::Source), remove_shield()),
                 "Shield counter: remove it instead of being destroyed".into(),
             ));
         }
@@ -177,7 +187,15 @@ pub fn counter_replacements(g: &Game, ev: &ReplEvent) -> Vec<CounterReplacement>
                 ReplKey::Static(*o, SHIELD_DAMAGE_UID),
                 *o,
                 g.obj(*o).controller,
-                def(prevent_and_remove_shield()),
+                def(
+                    ReplacementEvent::Damage {
+                        source: Filter::Any,
+                        to_players: None,
+                        to_objects: Some(Filter::Source),
+                        combat_only: false,
+                    },
+                    prevent_and_remove_shield(),
+                ),
                 "Shield counter: prevent the damage and remove it".into(),
             ));
         }
@@ -190,9 +208,14 @@ pub fn counter_replacements(g: &Game, ev: &ReplEvent) -> Vec<CounterReplacement>
                 ReplKey::Static(m.obj, FINALITY_UID),
                 m.obj,
                 g.obj(m.obj).controller,
-                def(ReplacementAction::MoveInstead(Destination::zone(
-                    ZoneKind::Exile,
-                ))),
+                def(
+                    ReplacementEvent::ZoneChange {
+                        filter: Filter::Source,
+                        from: Some(ZoneKind::Battlefield),
+                        to: Some(ZoneKind::Graveyard),
+                    },
+                    ReplacementAction::MoveInstead(Destination::zone(ZoneKind::Exile)),
+                ),
                 "Finality counter: exile it instead".into(),
             ));
         }
@@ -215,22 +238,25 @@ pub fn stun_instead_of_untap(g: &mut Game, obj: ObjectId) -> bool {
 /// [permanent] you control", CR 107.6, 118.3). A stun counter's replacement effect
 /// replaces the untap with removing the counter, which still pays the cost (CR 122.1d);
 /// but when its stun counters can't be removed, neither happens, so the cost can't be
-/// paid (ruling on Fear of Sleep Paralysis).
+/// paid (ruling on Fear of Sleep Paralysis). Nor can it for a permanent that "can't become
+/// untapped" (CR 614.17b).
 pub fn can_untap_for_cost(g: &Game, obj: ObjectId) -> bool {
+    if crate::prohibitions::object_cant(g, obj, crate::ability::ObjectAction::Untapped) {
+        return false;
+    }
     g.obj(obj).counter(counters::STUN) == 0
         || !crate::game_rules::counters_cant_be_removed(g, Entity::Object(obj), counters::STUN)
 }
 
-/// Hone counters on Equipment attached to a creature give it +1/+0 each (CR 122.1j).
-pub fn hone_bonus(g: &Game, creature: ObjectId) -> i32 {
+/// The Equipment with hone counters on it: for each, what it's attached to and the +1/+0s it
+/// gives that if it's a creature, one for each counter (CR 122.1j).
+pub fn honed_equipment(g: &Game) -> Vec<(Entity, i32)> {
     g.battlefield
         .iter()
         .map(|id| g.obj(*id))
-        .filter(|o| {
-            o.attached_to == Some(Entity::Object(creature)) && o.chars.has_subtype("Equipment")
-        })
-        .map(|o| o.counter(HONE) as i32)
-        .sum()
+        .filter(|o| o.counter(HONE) > 0 && o.chars.has_subtype("Equipment"))
+        .filter_map(|o| Some((o.attached_to?, o.counter(HONE) as i32)))
+        .collect()
 }
 
 /// CR 122.1i, 729.1: the inherent triggered ability associated with rad counters. It has
@@ -351,11 +377,27 @@ pub fn counter_limits(g: &Game, id: ObjectId) -> Vec<(CounterKind, u32)> {
     out
 }
 
+/// Whether a counter of a kind can be moved from one object to another (CR 122.5). It can't if
+/// they're the same object, the first doesn't have such a counter or can't have it removed,
+/// either is no longer on the battlefield or is phased out (CR 702.26b), or the second can't
+/// have such counters put on it.
+pub fn can_move_counter(g: &Game, from: ObjectId, to: Entity, kind: &str) -> bool {
+    let there = |o: ObjectId| {
+        g.is_live(o)
+            && g.obj(o).zone == Zone::Battlefield
+            && !crate::kw::phasing::is_phased_out(g, o)
+    };
+    to != Entity::Object(from)
+        && there(from)
+        && g.obj(from).counter(kind) > 0
+        && !crate::game_rules::counters_cant_be_removed(g, Entity::Object(from), kind)
+        && to.object().is_none_or(there)
+        && !counters_prevented_on(g, to, kind)
+}
+
 /// CR 122.5: moves up to `n` counters of a kind from one object to another: removes them
-/// from the first and puts them on the second. If either isn't possible — the objects are
-/// the same object, the first doesn't have such a counter, either is no longer on the
-/// battlefield or is phased out (CR 702.26b), or the second can't have such counters put
-/// on it — no counter is moved. Returns the number moved.
+/// from the first and puts them on the second. If either isn't possible
+/// ([`can_move_counter`]), no counter is moved. Returns the number moved.
 pub fn move_counters(g: &mut Game, from: ObjectId, to: Entity, kind: &str, n: u32) -> u32 {
     move_counters_by(g, from, to, kind, n, None)
 }
@@ -371,21 +413,8 @@ pub fn move_counters_by(
     n: u32,
     source: Option<ObjectId>,
 ) -> u32 {
-    if to == Entity::Object(from)
-        || !g.is_live(from)
-        || g.obj(from).zone != Zone::Battlefield
-        || crate::kw::phasing::is_phased_out(g, from)
-    {
+    if !can_move_counter(g, from, to, kind) {
         return 0;
-    }
-    if let Entity::Object(t) = to {
-        if !g.is_live(t)
-            || g.obj(t).zone != Zone::Battlefield
-            || crate::kw::phasing::is_phased_out(g, t)
-            || counters_prevented(g, t, kind)
-        {
-            return 0;
-        }
     }
     let k = g.obj(from).counter(kind).min(n);
     if k == 0 {
@@ -426,6 +455,19 @@ pub const DIVIDED_COUNTERS: &str = "divided-counters:";
 /// The custom effect name for distributing counters of `kind` among the targets in `slot`.
 pub fn divided_counters_effect(slot: u8, kind: &str) -> SmolStr {
     SmolStr::from(format!("{DIVIDED_COUNTERS}{slot}:{kind}"))
+}
+
+/// Whether any of the counters of a [`divided_counters_effect`] can be put on its target. `None`
+/// if `name` is another effect.
+pub(crate) fn divided_counters_possible(
+    g: &Game,
+    name: &str,
+    ctx: &crate::eval::Ctx,
+) -> Option<bool> {
+    let (slot, kind) = name.strip_prefix(DIVIDED_COUNTERS)?.split_once(':')?;
+    let targets = ctx.targets.get(slot.parse::<usize>().ok()?)?;
+    let there = g.all_present_entities(targets.iter().copied());
+    Some((there.into_iter()).any(|t| !counters_prevented_on(g, t, kind)))
 }
 
 /// "Distribute two +1/+1 counters among one or two target creatures" (CR 601.2d): each
@@ -471,6 +513,73 @@ fn counters_of(g: &Game, target: Entity) -> Vec<(CounterKind, u32)> {
         .collect()
 }
 
+/// The counters on an object or player that can be removed from it (CR 608.2d; Fear of Sleep
+/// Paralysis: "Stun counters can't be removed from permanents your opponents control."), or only
+/// those of `kind`.
+pub fn removable_counters(
+    g: &Game,
+    target: Entity,
+    kind: Option<&CounterKind>,
+) -> Vec<(CounterKind, u32)> {
+    let mut there = counters_of(g, target);
+    there.retain(|(k, _)| {
+        kind.is_none_or(|x| x == k) && !crate::game_rules::counters_cant_be_removed(g, target, k)
+    });
+    there
+}
+
+/// How many counters of `kind` (of any kind without one) can be removed from `o`, as a cost
+/// too: not those that can't be removed from it (CR 118.3, 614.17b).
+pub fn removable_from(g: &Game, o: ObjectId, kind: Option<&CounterKind>) -> u32 {
+    let stays = |k: &str| crate::game_rules::counters_cant_be_removed(g, Entity::Object(o), k);
+    let there = &g.obj(o).counters;
+    match kind {
+        Some(k) => match there.get(k) {
+            Some(n) if *n > 0 && !stays(k) => *n,
+            _ => 0,
+        },
+        None => (there.iter())
+            .filter(|(k, n)| **n > 0 && !stays(k))
+            .map(|(_, n)| *n)
+            .sum(),
+    }
+}
+
+/// "Remove a counter from a creature you control" (Mister Hyde, Monster Within): the choice
+/// `what` (of something with a counter on it) without the permanents that have fewer than `n`
+/// counters of `kind` that can be removed, an impossible choice (CR 608.2d): one whose only
+/// counter is a stun counter, while an opponent controls Fear of Sleep Paralysis.
+pub fn removable_choice<'a>(
+    g: &Game,
+    what: &'a Sel,
+    kind: Option<&CounterKind>,
+    n: u32,
+) -> std::borrow::Cow<'a, Sel> {
+    use std::borrow::Cow;
+    let Sel::Choose {
+        chooser,
+        filter,
+        count,
+        up_to,
+        store,
+    } = what
+    else {
+        return Cow::Borrowed(what);
+    };
+    let too_few = |o: &&GameObject| !o.counters.is_empty() && removable_from(g, o.id, kind) < n;
+    let unable: Vec<ObjectId> = g.permanents().filter(too_few).map(|o| o.id).collect();
+    if unable.is_empty() {
+        return Cow::Borrowed(what);
+    }
+    Cow::Owned(Sel::Choose {
+        chooser: chooser.clone(),
+        filter: Filter::and(vec![filter.clone(), Filter::not(Filter::Objects(unable))]),
+        count: count.clone(),
+        up_to: *up_to,
+        store: *store,
+    })
+}
+
 /// "Remove N counters from [target]" with no kind named, or "remove N [kind] counters"
 /// (`kind`): N counters in all (every one if it has N or fewer). Where it has counters of
 /// several kinds and N is fewer than it has, `chooser` (the controller of the spell or
@@ -483,10 +592,7 @@ pub fn remove_chosen_counters(
     chooser: PlayerId,
     source: Option<ObjectId>,
 ) -> u32 {
-    let mut present: Vec<(CounterKind, u32)> = counters_of(g, target)
-        .into_iter()
-        .filter(|(k, _)| kind.is_none_or(|x| x == k))
-        .collect();
+    let mut present = removable_counters(g, target, kind);
     let have: u32 = present.iter().map(|(_, c)| c).sum();
     let mut plan: Vec<(CounterKind, u32)> = Vec::new();
     if have <= n || present.len() <= 1 {
@@ -534,11 +640,8 @@ pub fn remove_up_to_counters(
     chooser: PlayerId,
     source: Option<ObjectId>,
 ) -> u32 {
-    let have: u32 = counters_of(g, target)
-        .iter()
-        .filter(|(k, _)| kind.is_none_or(|x| x == k))
-        .map(|(_, c)| c)
-        .sum();
+    let there = removable_counters(g, target, kind);
+    let have: u32 = there.iter().map(|(_, c)| c).sum();
     let most = max.map_or(have, |m| m.min(have));
     if most == 0 {
         return 0;

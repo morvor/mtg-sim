@@ -35,7 +35,7 @@ fn searched(t: &TestGame, p: PlayerId) -> bool {
 
 /// Candidates offered by the `n`th "choose entities" decision (0 = the first).
 fn choice_candidates(t: &TestGame, n: usize) -> Vec<Entity> {
-    t.asked()
+    t.offered()
         .into_iter()
         .filter_map(|(_, d)| match d {
             Decision::ChooseEntities { candidates, .. } => Some(candidates),

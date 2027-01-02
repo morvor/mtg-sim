@@ -25,7 +25,7 @@ use crate::oracle::phrases::end;
 /// "[quality] spell you cast this turn" (or "spell you cast this turn of the chosen type",
 /// "spell of the chosen type you cast this turn") followed by `tail`: the spell's
 /// qualities.
-fn next_spell(r: &str, tail: &str) -> Option<Filter> {
+pub(super) fn next_spell(r: &str, tail: &str) -> Option<Filter> {
     let head = r.strip_suffix(tail)?;
     let quality = if let Some(q) = head.strip_suffix(" you cast this turn of the chosen type") {
         format!("{q} of the chosen type")

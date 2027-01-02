@@ -526,7 +526,7 @@ fn an_aura_put_onto_the_battlefield_cant_enchant_a_permanent_entering_with_it() 
     assert_eq!(t.obj_now(cards[0]).attached_to, Some(Entity::Object(giant)));
     let bears = [cards[1], t.g.current(cards[1])];
     let mut asked = false;
-    for (_, d) in &t.asked()[from..] {
+    for (_, d) in &t.offered_since(from) {
         if let Decision::ChooseEntities { candidates, .. } = d {
             if candidates.contains(&Entity::Object(giant)) {
                 asked = true;

@@ -14,7 +14,7 @@ use mtg_engine::*;
 
 /// The "choose entities" decisions asked of `p`: candidates, least and most to choose.
 pub fn choices_of(t: &TestGame, p: PlayerId) -> Vec<(Vec<Entity>, u32, u32)> {
-    t.asked()
+    t.offered()
         .into_iter()
         .filter_map(|(q, d)| match d {
             Decision::ChooseEntities {

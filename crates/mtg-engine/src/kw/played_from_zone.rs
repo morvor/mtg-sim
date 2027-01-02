@@ -7,6 +7,7 @@ use crate::ability::ZoneKind;
 use crate::eval::Ctx;
 use crate::game::Game;
 use crate::keywords::KeywordKind;
+use crate::object::Zone;
 use crate::types::*;
 
 /// The `Filter::Custom` name for a permanent that came from `zone`.
@@ -23,13 +24,14 @@ impl KeywordRules for PlayedFromZone {
         &[]
     }
 
-    fn custom_filter(&self, g: &Game, name: &str, id: ObjectId, _ctx: &Ctx) -> Option<bool> {
+    fn custom_filter(&self, g: &Game, name: &str, id: ObjectId, ctx: &Ctx) -> Option<bool> {
         name.strip_prefix(PREFIX)?;
         let prev = g.obj(id).prev.and_then(|p| g.try_obj(p));
-        Some(
-            prev.and_then(|o| o.zone.kind())
-                .is_some_and(|z| came_from(z) == name),
-        )
+        Some(prev.is_some_and(|o| match o.zone {
+            // "From anywhere other than your hand": an opponent's hand is somewhere else.
+            Zone::Hand(p) if p != ctx.controller => false,
+            z => z.kind().is_some_and(|z| came_from(z) == name),
+        }))
     }
 }
 

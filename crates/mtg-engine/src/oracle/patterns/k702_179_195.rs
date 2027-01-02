@@ -293,8 +293,8 @@ inventory::submit! { EffectPattern { name: "k702.179 speed increases", priority:
 /// "[subject] stations permanents using its toughness rather than its power", "[subject]
 /// crews Vehicles and stations permanents as though its power were N greater"
 /// (CR 702.184c): the subject gets the station (and crew) statics of `kw/crew.rs`.
-/// "Each creature you control [...]" gives them to each such creature (see
-/// `kw/station.rs`).
+/// "Each creature you control [...]" is a rule about each such creature
+/// ([`GameRule::TappedForPowerAs`]).
 fn stations_permanents(l: &str, text: &str, _ctx: &CompileContext) -> Option<Vec<Ability>> {
     use crate::kw::crew::{power_bonus, uses_toughness};
     let l = end(l);
@@ -319,27 +319,15 @@ fn stations_permanents(l: &str, text: &str, _ctx: &CompileContext) -> Option<Vec
         }
         kinds.iter().map(|k| power_bonus(*k, n)).collect()
     };
-    let statics: Vec<Ability> = names
-        .into_iter()
-        .map(|n| {
-            AbilityDef::new(
-                AbilityKind::Static(StaticAbility::new(StaticEffect::Custom(n))),
-                text,
-            )
-        })
-        .collect();
+    let ability = |e| AbilityDef::new(AbilityKind::Static(StaticAbility::new(e)), text);
     if subject == "~" {
-        return Some(statics);
+        let own = names.into_iter().map(StaticEffect::Custom);
+        return Some(own.map(ability).collect());
     }
-    let (affected, _) =
+    let (who, _) =
         crate::oracle::patterns::statics::whole_object_phrase(subject.strip_prefix("each ")?)?;
-    Some(vec![AbilityDef::new(
-        AbilityKind::Static(StaticAbility::new(StaticEffect::Continuous {
-            affected,
-            mods: statics.into_iter().map(Modification::AddAbility).collect(),
-        })),
-        text,
-    )])
+    let rule = GameRule::TappedForPowerAs { who, how: names };
+    Some(vec![ability(StaticEffect::Rule(rule))])
 }
 
 inventory::submit! { StaticPattern { name: "k702.184c stations permanents using", priority: 100, parse: stations_permanents } }

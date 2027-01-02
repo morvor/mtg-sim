@@ -204,7 +204,7 @@ inventory::submit! { EffectPattern { name: "the next spell you cast this turn ha
 
 /// The qualities of "[quality] spells": "instant and sorcery" (either type), "artifact
 /// creature" (both), "noncreature", "legendary creature", "multicolored", "red".
-fn spell_quality(subject: &str) -> Option<Vec<Filter>> {
+pub(super) fn spell_quality(subject: &str) -> Option<Vec<Filter>> {
     // "Instant and sorcery" is either type; "artifact creature" is both.
     let words: Vec<&str> = subject.split_whitespace().collect();
     let either = words.iter().any(|w| *w == "and" || *w == "or");

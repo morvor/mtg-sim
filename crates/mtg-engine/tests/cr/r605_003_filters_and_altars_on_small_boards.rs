@@ -356,7 +356,7 @@ fn a_cost_is_offered_when_one_ability_that_costs_mana_pays_for_it() {
         }
         if offered && !one {
             more += 1;
-            if !b.payable(ways(3, true)) {
+            if !b.payable(ways(5, true)) {
                 wrong.push(format!("can't be paid: seed {seed}: {b:?}"));
             }
         }
@@ -397,6 +397,13 @@ fn a_permanent_is_sacrificed_for_the_cost_of_its_own_mana_ability_if_that_pays_i
             true,
         ),
         (vec!["Phyrexian Altar", "Blood Celebrant"], "WB", false),
+        // Nomadic Elf's {1} is paid with the Altar's {C}: the Swamp makes the {B}.
+        (
+            vec!["Nomadic Elf", "Ashnod's Altar", "Forest", "Swamp"],
+            "WB",
+            true,
+        ),
+        (vec!["Nomadic Elf", "Ashnod's Altar", "Swamp"], "WB", false),
     ] {
         let what = What::Spell;
         let b = Board { names, cost, what };

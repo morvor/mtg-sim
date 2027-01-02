@@ -444,6 +444,46 @@ fn crews_vehicles_as_though(l: &str, text: &str, _ctx: &CompileContext) -> Optio
 
 inventory::submit! { StaticPattern { name: "k702.122 crews vehicles as though", priority: 100, parse: crews_vehicles_as_though } }
 
+/// "~ stations Spacecraft and crews Vehicles as though his power were tripled." (Sulu,
+/// Heroic Helmsman), or one of the two (see `kw/crew.rs`).
+fn power_multiplied(l: &str, text: &str, _ctx: &CompileContext) -> Option<Vec<Ability>> {
+    let r = end(l).strip_prefix("~ ")?;
+    let (what, r) = r.split_once(" as though ")?;
+    let times = r
+        .strip_prefix("his ")
+        .or_else(|| r.strip_prefix("her "))
+        .or_else(|| r.strip_prefix("its "))
+        .or_else(|| r.strip_prefix("their "))?
+        .strip_prefix("power were ")?;
+    let n = match times {
+        "doubled" => 2,
+        "tripled" => 3,
+        _ => return None,
+    };
+    let station = crate::kw::crew::stations_spacecraft_multiplied(n);
+    let crew = crate::kw::crew::power_multiplied(KeywordKind::Crew, n);
+    let names = match what {
+        "stations spacecraft and crews vehicles" => vec![station, crew],
+        "crews vehicles and stations spacecraft" => vec![crew, station],
+        "stations spacecraft" => vec![station],
+        "crews vehicles" => vec![crew],
+        _ => return None,
+    };
+    Some(
+        names
+            .into_iter()
+            .map(|n| {
+                AbilityDef::new(
+                    AbilityKind::Static(StaticAbility::new(StaticEffect::Custom(n))),
+                    text,
+                )
+            })
+            .collect(),
+    )
+}
+
+inventory::submit! { StaticPattern { name: "k702.122 stations spacecraft and crews vehicles as though its power were multiplied", priority: 100, parse: power_multiplied } }
+
 /// "Enchanted creature can't attack, block, or crew Vehicles[, and its activated abilities
 /// ...]" (CR 702.122d): the rest is an ordinary static ability.
 fn cant_crew_vehicles(l: &str, text: &str, ctx: &CompileContext) -> Option<Vec<Ability>> {

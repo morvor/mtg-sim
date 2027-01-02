@@ -37,6 +37,30 @@ fn entity_name(g: &Game, e: Entity) -> String {
     }
 }
 
+/// The counters [`counters_from_among`] can take from `sources`: (holder, kind, how many it has),
+/// without those that can't be removed, or moved onto `dest` (CR 122.5, 608.2d).
+pub fn to_take(
+    g: &Game,
+    sources: &[Entity],
+    dest: Option<Entity>,
+    kind: Option<&CounterKind>,
+) -> Vec<(Entity, CounterKind, u32)> {
+    let mut out = Vec::new();
+    for &from in sources {
+        for (k, n) in crate::counter_rules::removable_counters(g, from, kind) {
+            let able = match (dest, from) {
+                (None, _) => true,
+                (Some(d), Entity::Object(o)) => crate::counter_rules::can_move_counter(g, o, d, &k),
+                (Some(_), Entity::Player(_)) => false,
+            };
+            if able {
+                out.push((from, k, n));
+            }
+        }
+    }
+    out
+}
+
 /// [`crate::ability::Effect::CountersFromAmong`]; returns how many counters were removed
 /// or moved.
 #[allow(clippy::too_many_arguments)]
@@ -88,18 +112,7 @@ pub fn counters_from_among(
         }
         return total;
     }
-    // What can be taken: (holder, kind, how many it has), the destination excluded.
-    let mut pool: Vec<(Entity, CounterKind, u32)> = Vec::new();
-    for from in sources {
-        if Some(from) == dest {
-            continue;
-        }
-        for (k, n) in counters_on(g, from) {
-            if kind.is_none_or(|x| *x == k) {
-                pool.push((from, k, n));
-            }
-        }
-    }
+    let pool = to_take(g, &sources, dest, kind);
     let available: u32 = pool.iter().map(|(_, _, n)| n).sum();
     let min = g.eval_value(min, ctx).max(0) as u32;
     let max = match max {
@@ -120,15 +133,11 @@ pub fn counters_from_among(
         if hi == 0 {
             continue;
         }
-        let pick = if lo == hi {
-            lo
-        } else {
-            let prompt = format!(
-                "How many {k} counters to {verb} from {}",
-                entity_name(g, *from)
-            );
-            g.ask_number(me, src, &prompt, lo as i64, hi as i64) as u32
-        };
+        let prompt = format!(
+            "How many {k} counters to {verb} from {}",
+            entity_name(g, *from)
+        );
+        let pick = g.ask_number(me, src, &prompt, lo as i64, hi as i64) as u32;
         if pick > 0 {
             chosen.push((*from, k.clone(), pick));
             sofar += pick;
@@ -155,10 +164,11 @@ pub fn distribute(
     up_to: bool,
     ctx: &mut Ctx,
 ) -> u32 {
-    use crate::decision::{Answer, Decision};
     let me = ctx.controller;
     let mut total = g.eval_value(n, ctx).max(0) as u32;
-    let cands: Vec<Entity> = g.resolve_sel(among, ctx);
+    // Only what can have them (register `counter-choice-excludes-what-cant-have-them`).
+    let mut cands: Vec<Entity> = g.resolve_sel(among, ctx);
+    cands.retain(|e| !crate::counter_rules::counters_prevented_on(g, *e, kind));
     if total == 0 || cands.is_empty() {
         return 0;
     }
@@ -191,29 +201,8 @@ pub fn distribute(
     if chosen.is_empty() {
         return 0;
     }
-    let k = chosen.len() as u32;
-    let default: Vec<u32> = (0..k)
-        .map(|i| total / k + u32::from(i < total % k))
-        .collect();
     let source = ctx.stack_obj.or(ctx.source).unwrap_or(ObjectId(0));
-    let div = match g.ask(
-        me,
-        Decision::Divide {
-            source,
-            total,
-            recipients: chosen.clone(),
-            min_each: 1,
-        },
-    ) {
-        Answer::Numbers(v)
-            if v.len() == chosen.len()
-                && v.iter().all(|x| *x >= 1)
-                && crate::decision::checked_sum(&v) == Some(total as i64) =>
-        {
-            v.into_iter().map(|x| x as u32).collect()
-        }
-        _ => default,
-    };
+    let div = g.ask_division(me, source, total, &chosen, 1);
     let mut placed = 0;
     for (t, n) in chosen.into_iter().zip(div) {
         placed += g.put_counters(t, kind, n, crate::event_causes::CounterPut::of(ctx));
@@ -226,17 +215,17 @@ pub fn put_event_counters(g: &mut Game, to: &Sel, one_each: bool, ctx: &mut Ctx)
     let Some(ev) = ctx.event.clone() else {
         return 0;
     };
-    let Some(kind) = ev.counter_kind else {
-        return 0;
-    };
-    let n = if one_each { 1 } else { ev.amount.max(0) as u32 };
     // An object that has left its zone is a new object (CR 400.7): nothing is put on it,
     // so "if you do" sees no counters put (Captain Marvel, Apex Avenger gone before its
     // ability resolves).
     let to = g.resolve_sel(to, ctx);
     let mut placed = 0;
     for t in g.all_present_entities(to) {
-        placed += g.put_counters(t, &kind, n, crate::event_causes::CounterPut::of(ctx));
+        // Every kind the event put ("one of each of those kinds"), all at once.
+        for (kind, n) in &ev.counters {
+            let n = if one_each { 1 } else { *n };
+            placed += g.put_counters(t, kind, n, crate::event_causes::CounterPut::of(ctx));
+        }
     }
     placed
 }

@@ -110,22 +110,23 @@ fn move_counters(l: &str, b: &mut Builder) -> Option<Effect> {
         b.it = saved.1;
         return None;
     };
-    let mv = Effect::MoveCounters { from, to, kind, n };
-    if !any_number {
-        return Some(mv);
+    if any_number {
+        return Some(move_any_number(from, to, kind));
     }
-    // "Any number of": the player chooses how many as the ability resolves (more than
-    // there are moves them all).
-    Some(Effect::seq(vec![
-        Effect::Choose {
-            who: PlayerRef::You,
-            kind: ChoiceKind::Number {
-                min: 0,
-                max: crate::choices::MAX_CHOSEN_NUMBER,
-            },
-        },
-        mv,
-    ]))
+    Some(Effect::MoveCounters { from, to, kind, n })
+}
+
+/// "Move any number of [kind] counters from [object] onto [object]": the player chooses how many
+/// as the effect is carried out, of each kind if it names none, up to how many can be moved.
+fn move_any_number(from: Sel, to: Sel, kind: Option<crate::types::CounterKind>) -> Effect {
+    Effect::CountersFromAmong {
+        from,
+        to: Some(to),
+        kind,
+        min: Value::Const(0),
+        max: None,
+        each_missing_kind: false,
+    }
 }
 
 inventory::submit! { EffectPattern { name: "move N [kind] counters from [object] onto [object]", priority: 100, parse: move_counters } }
@@ -223,25 +224,15 @@ fn move_group(
     } else {
         (one, Sel::Var(EACH))
     };
-    let mv = Effect::MoveCounters {
-        from: from_sel,
-        to: to_sel,
-        kind: kind.clone(),
-        n: n.clone(),
-    };
     let body = if any_number {
-        Effect::seq(vec![
-            Effect::Choose {
-                who: PlayerRef::You,
-                kind: ChoiceKind::Number {
-                    min: 0,
-                    max: crate::choices::MAX_CHOSEN_NUMBER,
-                },
-            },
-            mv,
-        ])
+        move_any_number(from_sel, to_sel, kind.clone())
     } else {
-        mv
+        Effect::MoveCounters {
+            from: from_sel,
+            to: to_sel,
+            kind: kind.clone(),
+            n: n.clone(),
+        }
     };
     Some(Effect::ForEach {
         sel: Sel::All(filter),

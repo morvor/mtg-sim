@@ -44,7 +44,7 @@ pub fn offers(t: &TestGame, p: PlayerId, yes: &[ObjectId], no: &[ObjectId]) {
 /// The candidates of the most recent choice among objects (a cost's sacrifice or tap
 /// choice, say) that offered `chosen`: what a scripted answer chose among.
 pub fn choice_offering(t: &TestGame, chosen: ObjectId) -> Vec<Entity> {
-    t.asked()
+    t.offered()
         .into_iter()
         .rev()
         .find_map(|(_, d)| match d {

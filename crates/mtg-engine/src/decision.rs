@@ -216,6 +216,28 @@ pub enum Decision {
     Surveil { cards: Vec<ObjectId> },
     /// Choose which replacement/prevention effect to apply first (CR 616.1). Answer `Index`.
     ChooseReplacement { options: Vec<String> },
+    /// Choose which mana abilities pay a mana cost (CR 601.2g), where every way costs more than
+    /// permanents tapped for mana. Answer `Index`; by default the first one, the cheapest
+    /// (register `automatic-mana-payment`).
+    ChoosePayment {
+        /// What's paid for: the spell, the source of the ability, or what asks for the cost.
+        source: Option<ObjectId>,
+        prompt: String,
+        options: Vec<PaymentOption>,
+    },
+}
+
+/// A way to pay a mana cost ([`Decision::ChoosePayment`]), by what it costs.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct PaymentOption {
+    /// "1 damage from Caves of Koilos", "sacrifice Blood Pet".
+    pub text: String,
+    /// The life it costs: the life paid and lost and the damage dealt.
+    pub life: u32,
+    /// The objects it sacrifices, exiles, discards, taps or untaps, or whose counters it removes
+    /// or adds, and those that stay tapped for a turn or are lost later for it: of those that are
+    /// alike, one. (Not where the player then chooses among several.)
+    pub takes: Vec<ObjectId>,
 }
 
 /// A player's answer to a [`Decision`].
@@ -322,6 +344,10 @@ impl Answer {
 /// Something that makes decisions for a player.
 pub trait Agent: Send {
     fn decide(&mut self, game: &Game, player: PlayerId, decision: &Decision) -> Answer;
+
+    /// `decision` has one possible answer, so the engine made it for `player` and doesn't ask
+    /// (register `questions-only-for-a-choice`).
+    fn only_choice(&mut self, _game: &Game, _player: PlayerId, _decision: &Decision) {}
 
     fn name(&self) -> &str {
         "agent"

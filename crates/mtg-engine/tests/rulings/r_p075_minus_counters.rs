@@ -196,7 +196,8 @@ fn splendid_agony_divides_as_cast_at_least_one_each() {
     give_mana_for(&mut t, P0, "Splendid Agony");
     let c = t.hand(P0, "Splendid Agony");
     t.cast(P0, c).go();
-    let min_each = asked_since(&t, from)
+    let min_each = t
+        .offered_since(from)
         .into_iter()
         .find_map(|(_, d)| match d {
             Decision::Divide { min_each, .. } => Some(min_each),

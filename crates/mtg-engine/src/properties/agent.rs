@@ -86,42 +86,66 @@ impl Recorder {
             if self.states {
                 self.lines.push(self.canon.state(g));
             }
-            if let Some((q, before, attempts)) = self.pending.take() {
-                if g.turn.illegal_attempts == attempts + 1 && q != p {
-                    self.violations.push(format!(
-                        "turn {}: an action of player {} was reversed but player {} got \
-                         priority (CR 734.2)",
-                        g.turn.number, q.0, p.0
-                    ));
-                } else if g.turn.illegal_attempts == attempts + 1 {
-                    self.rollbacks_checked += 1;
-                    if g.reversals.kept > before.reversals.kept {
-                        // CR 734.1: the library actions stay, and what they cause (a
-                        // triggered ability, a token ceasing to exist) follows.
-                        self.rollbacks_keeping_library_actions += 1;
-                        let kept = |g: &Game| g.reversals.kept_abilities;
-                        self.rollbacks_keeping_mana_abilities += u64::from(kept(g) > kept(&before));
-                        if let Some(d) = undone_difference(&before, g) {
-                            self.violations.push(format!(
-                                "turn {}: an action of player {} was reversed keeping its \
-                                 library actions, but {d} (CR 734.1)",
-                                g.turn.number, p.0
-                            ));
-                        }
-                        return;
-                    }
-                    let (a, b) = (rollback_view(&before), rollback_view(g));
-                    if a != b {
+            self.check_reversal(g, p);
+        }
+    }
+
+    /// If the engine reversed the action begun at the latest priority decision, `p`, who has
+    /// priority now, must be the player who began it (CR 734.2), and the game as it was (CR
+    /// 734.1).
+    fn check_reversal(&mut self, g: &Game, p: PlayerId) {
+        if let Some((q, before, attempts)) = self.pending.take() {
+            if g.turn.illegal_attempts == attempts + 1 && q != p {
+                self.violations.push(format!(
+                    "turn {}: an action of player {} was reversed but player {} got \
+                     priority (CR 734.2)",
+                    g.turn.number, q.0, p.0
+                ));
+            } else if g.turn.illegal_attempts == attempts + 1 {
+                self.rollbacks_checked += 1;
+                if g.reversals.kept > before.reversals.kept {
+                    // CR 734.1: the library actions stay, and what they cause (a
+                    // triggered ability, a token ceasing to exist) follows.
+                    self.rollbacks_keeping_library_actions += 1;
+                    let kept = |g: &Game| g.reversals.kept_abilities;
+                    self.rollbacks_keeping_mana_abilities += u64::from(kept(g) > kept(&before));
+                    if let Some(d) = undone_difference(&before, g) {
                         self.violations.push(format!(
-                            "turn {}: an action of player {} was reversed but the game \
-                             changed (CR 734.1): {}",
-                            g.turn.number,
-                            p.0,
-                            first_difference_text(&a, &b)
+                            "turn {}: an action of player {} was reversed keeping its \
+                             library actions, but {d} (CR 734.1)",
+                            g.turn.number, p.0
                         ));
                     }
+                    return;
+                }
+                let (a, b) = (rollback_view(&before), rollback_view(g));
+                if a != b {
+                    self.violations.push(format!(
+                        "turn {}: an action of player {} was reversed but the game \
+                         changed (CR 734.1): {}",
+                        g.turn.number,
+                        p.0,
+                        first_difference_text(&a, &b)
+                    ));
                 }
             }
+        }
+    }
+
+    /// [`Self::check_reversal`] once the unit of play is over, for a game with several turn
+    /// markers (Grand Melee, CR 807.4): the next decision may be about another marker's turn.
+    pub(super) fn after_unit(&mut self, g: &Game) {
+        if self.pending.is_none() || crate::multiplayer::grand_melee::markers(g).len() < 2 {
+            return;
+        }
+        let mut g = g.clone();
+        // (Computing them again would make new ability ids.)
+        if g.dirty {
+            g.recompute();
+        }
+        match g.turn.priority {
+            Some(p) => self.check_reversal(&g, p),
+            None => self.pending = None,
         }
     }
 
@@ -182,7 +206,7 @@ pub fn rename_uids(s: &str) -> String {
     static FIELD: OnceLock<Regex> = OnceLock::new();
     static KEY: OnceLock<Regex> = OnceLock::new();
     // `uid: N`, `ability: N`, `ability_uid: N`, and `(.., ObjectId(n), N)` (abilities of
-    // objects: `activated`, `state_triggers_active`, `power_up_activations`).
+    // objects: `state_triggers_active`, `power_up_activations`).
     let field = FIELD.get_or_init(|| {
         Regex::new(r"\b(uid|ability|ability_uid|key): (\d+)|(ObjectId\(\d+\)), (\d+)\)").unwrap()
     });
@@ -242,7 +266,7 @@ pub fn rename_uids(s: &str) -> String {
         let entries: Vec<String> = entries.into_iter().map(|(_, e)| e).collect();
         format!("{}: {{{}}}", &c[1], entries.join(", "))
     });
-    // Sets of (object, ability) pairs (`activated`, `state_triggers_active`, ...): listed in
+    // Sets of (object, ability) pairs (`state_triggers_active`, ...): listed in
     // the order of the new names, as the maps above (a `BTreeSet` lists them by raw id,
     // whose order can differ between two runs).
     static PAIRS: OnceLock<Regex> = OnceLock::new();
@@ -411,6 +435,9 @@ pub struct AgentState {
     /// The probability of answering a decision with a malformed answer
     /// ([`super::choices::malformed`]), which the engine must replace with its default.
     pub invalid_rate: f64,
+    /// The probability of conceding at a priority decision, so that players leave a
+    /// multiplayer game that goes on without them (CR 104.3a, 800.4).
+    pub concede_rate: f64,
     /// The turn and step of the latest priority decision and the actions taken in it (see
     /// [`crate::agents::RandomAgent`]).
     acted: (u32, Step, Vec<String>),
@@ -429,6 +456,7 @@ impl AgentState {
             illegal_rate: 0.0,
             mulligan_rate: 0.1,
             invalid_rate: 0.0,
+            concede_rate: 0.0,
             acted: (0, Step::Untap, vec![]),
         }
     }
@@ -645,6 +673,9 @@ impl AgentState {
             Decision::ChooseReplacement { options } => {
                 Answer::Index(self.rng.gen_range(0..options.len().max(1)))
             }
+            Decision::ChoosePayment { options, .. } => {
+                Answer::Index(self.rng.gen_range(0..options.len().max(1)))
+            }
             Decision::NameCard { .. } | Decision::AssignCombatDamage { .. } => Answer::Default,
         }
     }
@@ -656,6 +687,9 @@ impl AgentState {
             .map(|a| (canon.action(g, a), a))
             .collect();
         legal.sort_by(|x, y| x.0.cmp(&y.0));
+        if self.concede_rate > 0.0 && self.rng.gen_bool(self.concede_rate) {
+            return Answer::Action(Action::Concede);
+        }
         if self.illegal_rate > 0.0 && self.rng.gen_bool(self.illegal_rate) {
             let mut other: Vec<(String, Action)> = conceivable_actions(g, p)
                 .into_iter()

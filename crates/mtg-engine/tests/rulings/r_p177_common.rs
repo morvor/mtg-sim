@@ -52,7 +52,7 @@ pub fn hand_ids(t: &TestGame, p: PlayerId) -> Vec<ObjectId> {
 /// Whether `p` was asked to choose among entities (cards) since decision `from`, with the
 /// candidates of each such decision.
 pub fn entity_choices_since(t: &TestGame, p: PlayerId, from: usize) -> Vec<Vec<Entity>> {
-    t.asked()[from..]
+    t.offered_since(from)
         .iter()
         .filter(|(q, _)| *q == p)
         .filter_map(|(_, d)| match d {

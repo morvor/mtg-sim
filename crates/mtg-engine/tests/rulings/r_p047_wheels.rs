@@ -900,11 +900,13 @@ fn wheel_of_misfortune_numbers_are_secret_until_all_are_chosen() {
         |d| matches!(d, Decision::ChooseNumber { .. }),
         |g| {
             let top = *g.stack.last().unwrap();
-            g.obj(top).choices.secret.clone()
+            let secret = &g.obj(top).choices.secret;
+            let numbers = secret.iter().map(|(p, c)| (*p, c.number));
+            numbers.collect::<Vec<_>>()
         },
     );
     let w = spell(&mut t, P0, "Wheel of Misfortune", &[]);
-    assert_eq!(*seen.lock().unwrap(), vec![vec![P0]]);
+    assert_eq!(*seen.lock().unwrap(), vec![vec![(P0, Some(2))]]);
     assert!(t.g.obj(w).choices.secret.is_empty(), "revealed together");
     assert_eq!(t.life(P1), 17);
 }

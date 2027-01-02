@@ -65,7 +65,8 @@ pub fn choose_companion(g: &mut Game, p: PlayerId, card: ObjectId) -> bool {
         return false;
     }
     g.special.companions.push((p, card, false));
-    g.log(|g| format!("{p} reveals {} as their companion", g.obj(card).chars.name));
+    crate::reveal::reveal(g, p, &[card], None);
+    g.log(|g| format!("{} is {p}'s companion", g.obj(card).chars.name));
     true
 }
 
@@ -92,6 +93,15 @@ impl KeywordRules for Companion {
             HAS_ACTIVATED_ABILITY => Some(has_activated_ability(g, id)),
             _ => None,
         }
+    }
+
+    /// The companion stays revealed for as long as it remains outside the game ("It remains
+    /// revealed outside the game as the game begins", the rulings say).
+    fn card_revealed(&self, g: &Game, card: ObjectId) -> bool {
+        let companions = &g.special.companions;
+        companions
+            .iter()
+            .any(|(p, c, _)| *c == card && unused_companion(g, *p) == Some(card))
     }
 
     fn special_actions(&self, g: &Game, p: PlayerId) -> Vec<Action> {

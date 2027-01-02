@@ -8,18 +8,19 @@
 //! * "Emerge from [quality] [cost]" sacrifices a [quality] permanent instead (CR 702.119b);
 //!   the quality is the keyword's filter.
 //! * The permanent to sacrifice is chosen as the player chooses to pay the emerge cost
-//!   (CR 601.2b, [`KeywordRules::announce`]), and sacrificed as the total cost is paid
-//!   (CR 702.119c, 601.2h): it's still on the battlefield while the total cost is
+//!   (CR 601.2b, [`KeywordRules::permanent_to_choose`]), and sacrificed as the total cost is
+//!   paid (CR 702.119c, 601.2h): it's still on the battlefield while the total cost is
 //!   determined and mana abilities are activated, so it can be tapped for mana first.
 //! * Only generic mana is reduced; the colored part of the emerge cost remains.
 
+use super::chosen_permanent::Choice;
 use super::{KeywordRegistration, KeywordRules};
 use crate::ability::*;
-use crate::casting::{CastOption, Illegal};
-use crate::decision::{Answer, Decision};
+use crate::casting::CastOption;
 use crate::eval::Ctx;
 use crate::game::Game;
 use crate::keywords::{Keyword, KeywordKind};
+use crate::mana::ManaCost;
 use crate::object::*;
 use crate::types::*;
 
@@ -30,14 +31,6 @@ pub const EMERGE: &str = "emerge";
 /// top of the stack ("When you sacrifice ~ while casting a spell with emerge"), whether or
 /// not it's being cast for its emerge cost.
 pub const CASTING_A_SPELL_WITH_EMERGE: &str = "emerge:you're casting a spell with emerge";
-
-/// The variable of the spell's saved context holding the permanent chosen to be
-/// sacrificed for its emerge cost.
-const CHOSEN: Var = vars::USER + 119;
-
-fn is_emerge(method: &CastMethod) -> bool {
-    *method == CastMethod::Keyword(KeywordKind::Emerge)
-}
 
 /// What the emerge ability says to sacrifice: a creature, or a [quality] permanent.
 fn quality(kw: &Keyword) -> Filter {
@@ -53,15 +46,6 @@ fn candidates(g: &Game, p: PlayerId, card: ObjectId, kw: &Keyword) -> Vec<Object
         .map(|o| o.id)
         .filter(|o| g.matches(*o, &q, &ctx) && !g.cant_be_sacrificed(*o))
         .collect()
-}
-
-/// The permanent chosen to be sacrificed for the emerge cost of the spell `spell`.
-fn chosen(g: &Game, spell: ObjectId) -> Option<ObjectId> {
-    g.saved_ctx
-        .get(&spell)
-        .and_then(|c| c.vars.get(&CHOSEN))
-        .and_then(|v| v.first())
-        .and_then(|e| e.object())
 }
 
 pub struct Emerge;
@@ -108,88 +92,22 @@ impl KeywordRules for Emerge {
         vec![opt]
     }
 
-    /// CR 702.119c, 601.2b: the permanent to sacrifice is chosen now; sacrificing it is
-    /// part of the total cost.
-    fn announce(
-        &self,
-        g: &mut Game,
-        p: PlayerId,
-        spell: ObjectId,
-        kw: &Keyword,
-        method: &CastMethod,
-        extra: &mut Cost,
-    ) -> Result<(), Illegal> {
-        if !is_emerge(method) {
-            return Ok(());
-        }
-        let cands = candidates(g, p, spell, kw);
-        if cands.is_empty() {
-            return Err(Illegal("nothing to sacrifice for emerge".into()));
-        }
-        let entities: Vec<Entity> = cands.iter().map(|c| Entity::Object(*c)).collect();
-        let pick = match g.ask(
-            p,
-            Decision::ChooseEntities {
-                source: Some(spell),
-                prompt: "Choose a permanent to sacrifice (emerge)".into(),
-                candidates: entities.clone(),
-                min: 1,
-                max: 1,
-            },
-        ) {
-            Answer::Entities(v) if v.len() == 1 && entities.contains(&v[0]) => v[0].object(),
-            // By default, the one that reduces the cost most.
-            _ => cands.iter().copied().max_by_key(|c| g.mana_value_of(*c)),
-        };
-        let Some(pick) = pick else {
-            return Err(Illegal("nothing to sacrifice for emerge".into()));
-        };
-        g.saved_ctx
-            .entry(spell)
-            .or_insert_with(|| Ctx::new(Some(spell), p))
-            .vars
-            .insert(CHOSEN, vec![Entity::Object(pick)]);
-        crate::casting::add_cost(
-            extra,
-            &Cost::free().with(CostPart::Sacrifice {
-                filter: Filter::Objects(vec![pick]),
-                count: Value::c(1),
-            }),
-        );
-        g.log(|g| format!("{p} will sacrifice {} (emerge)", g.describe(pick)));
-        Ok(())
-    }
-
-    /// CR 702.119a: the total cost is reduced by generic mana equal to the chosen
-    /// permanent's mana value. A cost reduction, applied as the total cost is determined
-    /// (CR 601.2f): after every increase (generic reductions don't depend on the order
-    /// they're applied in) and before the effects that directly affect the total cost,
-    /// such as Trinisphere's floor of three mana. While checking whether the card could be
-    /// cast for its emerge cost (no permanent chosen yet), the best reduction is assumed.
-    fn cost_reduction(
+    /// CR 702.119a, 702.119c: the total cost is reduced by generic mana equal to the mana
+    /// value of the permanent chosen to be sacrificed.
+    fn permanent_to_choose(
         &self,
         g: &Game,
         p: PlayerId,
         card: ObjectId,
         kw: &Keyword,
-        method: &CastMethod,
-        cost: &mut Cost,
-        _x: u32,
-    ) {
-        if !is_emerge(method) {
-            return;
-        }
-        let less = match chosen(g, card) {
-            Some(c) => g.mana_value_of(c),
-            None => candidates(g, p, card, kw)
-                .into_iter()
-                .map(|c| g.mana_value_of(c))
-                .max()
-                .unwrap_or(0),
-        };
-        if let Some(m) = cost.mana.as_mut() {
-            m.reduce_generic(less);
-        }
+    ) -> Option<Choice> {
+        Some(Choice {
+            prompt: "Choose a permanent to sacrifice (emerge)",
+            candidates: candidates(g, p, card, kw),
+            or_none: false,
+            pay: |filter, count| CostPart::Sacrifice { filter, count },
+            less: |g, c| ManaCost::generic(g.mana_value_of(c)),
+        })
     }
 }
 

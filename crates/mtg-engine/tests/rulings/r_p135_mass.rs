@@ -47,7 +47,7 @@ fn lands_of(t: &TestGame, p: PlayerId) -> Vec<ObjectId> {
 
 /// The (player, prompt) of each choice of objects asked since decision `from`.
 fn choices_since(t: &TestGame, from: usize) -> Vec<(PlayerId, String)> {
-    t.asked()[from..]
+    t.offered_since(from)
         .iter()
         .filter_map(|(p, d)| match d {
             Decision::ChooseEntities { prompt, .. } => Some((*p, prompt.clone())),
@@ -84,7 +84,7 @@ fn triggers_waited_for(t: &TestGame, spell: ObjectId) {
 /// collapsed).
 fn choosers_since(t: &TestGame, from: usize) -> Vec<PlayerId> {
     let mut v: Vec<PlayerId> = vec![];
-    for (p, d) in &t.asked()[from..] {
+    for (p, d) in &t.offered_since(from) {
         if matches!(d, Decision::ChooseEntities { .. }) && v.last() != Some(p) {
             v.push(*p);
         }
@@ -196,13 +196,14 @@ fn sundering_titan_chooses_lands_untargeted_and_destroys_them_together() {
     // gets priority, or is asked for a mana payment (the only times mana abilities can be
     // activated, CR 117.1d), in between; the only other decision is the order the
     // destroyed cards go into their owners' graveyards.
-    let asked: Vec<(PlayerId, bool)> = t.asked()[from..]
+    let asked: Vec<(PlayerId, bool)> = t
+        .offered_since(from)
         .iter()
         .map(|(p, d)| (*p, matches!(d, Decision::ChooseEntities { .. })))
         .collect();
     assert_eq!(asked[..5], [(P0, true); 5], "{asked:?}");
     assert!(
-        t.asked()[from..][5..]
+        t.offered_since(from)[5..]
             .iter()
             .all(|(_, d)| matches!(d, Decision::Order { .. })),
         "{asked:?}"

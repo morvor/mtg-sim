@@ -478,31 +478,40 @@ fn long_forgotten_gohei_reduces_the_total_cost_with_splice_once() {
 
 #[test]
 fn teller_of_tales_chooses_tap_or_untap_on_resolution() {
-    cr!("608.2d");
+    cr!("608.2d", "701.26a", "701.26b");
     ruling!(
         "Teller of Tales",
         "You choose whether or not to tap or untap the creature when the ability resolves."
     );
     supported("Teller of Tales");
-    for (word, tapped_before, tapped_after) in [("untap", true, false), ("tap", false, true)] {
-        let mut t = TestGame::new(2);
-        t.battlefield(P0, "Teller of Tales");
-        let bears = t.battlefield(P1, "Grizzly Bears");
-        if tapped_before {
-            t.g.tap(bears);
+    // The Bears are untapped, tapped, or tapped only in response to the ability.
+    for (tapped, response) in [(false, false), (true, false), (false, true)] {
+        for yes in [true, false] {
+            let mut t = TestGame::new(2);
+            t.battlefield(P0, "Teller of Tales");
+            let bears = t.battlefield(P1, "Grizzly Bears");
+            if tapped {
+                t.g.tap(bears);
+            }
+            t.answer_targets(P0, &[Entity::Object(bears)]);
+            cast_new(&mut t, P0, "Gnarled Mass", &[]);
+            t.settle();
+            assert_eq!(t.stack_len(), 2);
+            let questions = |t: &TestGame| {
+                (t.asked().iter())
+                    .filter(|(p, d)| *p == P0 && matches!(d, Decision::YesNo { .. }))
+                    .count()
+            };
+            assert_eq!(questions(&t), 0, "no choice before resolution");
+            if response {
+                t.g.tap(bears);
+            }
+            t.answer_yes(P0, yes);
+            t.resolve();
+            assert_eq!(questions(&t), 1);
+            let then = tapped || response;
+            assert_eq!(t.obj_now(bears).tapped, then != yes, "{tapped} {response}");
         }
-        let seen = pick_option_containing(&mut t, P0, word);
-        t.answer_targets(P0, &[Entity::Object(bears)]);
-        cast_new(&mut t, P0, "Gnarled Mass", &[]);
-        t.settle();
-        assert_eq!(t.stack_len(), 2);
-        assert!(
-            seen.lock().unwrap().is_empty(),
-            "no choice before resolution"
-        );
-        t.resolve();
-        assert_eq!(seen.lock().unwrap().len(), 1, "{word}");
-        assert_eq!(t.obj_now(bears).tapped, tapped_after, "{word}");
     }
 }
 

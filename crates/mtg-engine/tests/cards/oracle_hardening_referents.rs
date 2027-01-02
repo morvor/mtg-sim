@@ -620,7 +620,7 @@ fn a_returned_token_cant_be_discarded() {
     t.resolve_all();
     // The token in P1's hand wasn't offered as a card to discard.
     let offered: Vec<Entity> = t
-        .asked()
+        .offered()
         .into_iter()
         .filter_map(|(p, d)| match d {
             Decision::ChooseEntities {

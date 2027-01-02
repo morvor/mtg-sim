@@ -32,6 +32,13 @@ impl Agent for Spy {
         }
         self.inner.decide(g, p, d)
     }
+
+    fn only_choice(&mut self, g: &Game, p: PlayerId, d: &Decision) {
+        if let Some(s) = (self.f)(g, p, d) {
+            self.log.lock().unwrap().push(s);
+        }
+        self.inner.only_choice(g, p, d);
+    }
 }
 
 /// Replaces player `p`'s agent with a [`Spy`] that logs `f`'s observations. Scripted

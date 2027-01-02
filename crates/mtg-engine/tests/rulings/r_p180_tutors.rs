@@ -249,6 +249,17 @@ fn watch_face_up(t: &mut TestGame, card: ObjectId) -> crate::r_s01_common::Seen<
                 }
                 self.inner.decide(g, p, d)
             }
+
+            fn only_choice(&mut self, g: &mtg_engine::game::Game, p: PlayerId, d: &Decision) {
+                if matches!(d, Decision::YesNo { .. }) {
+                    let c = g.current(self.card);
+                    self.seen
+                        .lock()
+                        .unwrap()
+                        .push(g.obj(c).zone == Zone::Exile && !g.obj(c).face_down);
+                }
+                self.inner.only_choice(g, p, d);
+            }
         }
         let mut agents = t.g.agents.0.lock().unwrap();
         let inner = std::mem::replace(

@@ -25,7 +25,7 @@ pub fn mark(t: &TestGame) -> usize {
 
 /// The entity choices (candidates, min, max) asked of `p` since decision `from`.
 pub fn choices_since(t: &TestGame, p: PlayerId, from: usize) -> Vec<(Vec<Entity>, u32, u32)> {
-    t.asked()[from..]
+    t.offered_since(from)
         .iter()
         .filter_map(|(q, d)| match d {
             Decision::ChooseEntities {
@@ -41,7 +41,7 @@ pub fn choices_since(t: &TestGame, p: PlayerId, from: usize) -> Vec<(Vec<Entity>
 
 /// The players asked for priority since decision `from`.
 pub fn priority_since(t: &TestGame, from: usize) -> Vec<PlayerId> {
-    t.asked()[from..]
+    t.offered_since(from)
         .iter()
         .filter(|(_, d)| matches!(d, Decision::Priority { .. }))
         .map(|(p, _)| *p)

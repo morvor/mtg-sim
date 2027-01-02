@@ -54,7 +54,7 @@ pub fn deal(t: &mut TestGame, src: ObjectId, to: Entity, n: u32) -> i32 {
 /// (a sacrificed or discarded card, followed through its zone change, CR 400.7).
 pub fn chose_among_moved(t: &TestGame, chosen: ObjectId, yes: &[ObjectId], no: &[ObjectId]) {
     let c = t
-        .asked()
+        .offered()
         .into_iter()
         .rev()
         .find_map(|(_, d)| match d {

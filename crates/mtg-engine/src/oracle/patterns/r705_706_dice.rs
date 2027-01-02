@@ -560,6 +560,30 @@ fn f_for_each_flip(l: &str, prev: &mut Effect, b: &mut Builder) -> bool {
 
 inventory::submit! { FollowupPattern { name: "r705 for each flip after the flip", priority: 10, apply: f_for_each_flip } }
 
+/// "Flip five coins. Target opponent skips their next X turns, where X is the number of coins
+/// that came up heads." (Ral Zarek, Guest Lecturer): flips that only count heads or tails
+/// have no call, winner, or loser (CR 705.2).
+fn f_number_of_heads_or_tails(l: &str, prev: &mut Effect, b: &mut Builder) -> bool {
+    let counts = |side: &str| l.contains(&format!("the number of coins that came up {side}"));
+    if !counts("heads") && !counts("tails") || last_flip(prev).is_none() {
+        return false;
+    }
+    let Some(e) = parse_sentence(l, b) else {
+        return false;
+    };
+    let Some(f) = last_flip(prev) else {
+        return false;
+    };
+    if matches!((&f.on_win, &f.on_lose), (Effect::Noop, Effect::Noop)) {
+        f.call = false;
+    }
+    let old = std::mem::take(prev);
+    *prev = Effect::seq(vec![old, e]);
+    true
+}
+
+inventory::submit! { FollowupPattern { name: "r705 the number of coins that came up heads", priority: 10, apply: f_number_of_heads_or_tails } }
+
 /// Whether the effect's last coin flip is part of a delayed triggered ability.
 fn in_delayed(e: &Effect) -> bool {
     match e {

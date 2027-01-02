@@ -5,6 +5,7 @@
 //! CR 807.4, 807.5). The shared team turns option (CR 805) is in [`crate::teams`].
 
 pub mod attack;
+pub mod departed;
 pub mod deploy;
 pub mod grand_melee;
 pub mod range;
@@ -30,14 +31,27 @@ pub struct MultiplayerState {
     pub grand_melee: Option<grand_melee::GrandMelee>,
     /// Last known information about players who have left the game (CR 800.4i).
     pub departed: std::collections::BTreeMap<PlayerId, DepartedPlayer>,
+    /// What players who may leave the game in the event happening now had as it began
+    /// ([`departed::note`]).
+    #[serde(default)]
+    pub leaving: std::collections::BTreeMap<PlayerId, departed::Leaving>,
 }
 
-/// What a player's zones held just before they left the game (CR 800.4i).
+/// What a player had just before they left the game (CR 800.4i): how many cards in their
+/// zones, the permanents they controlled and the cards in their graveyard.
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
 pub struct DepartedPlayer {
     pub hand: usize,
     pub library: usize,
     pub graveyard: usize,
+    /// The permanents they controlled, as each last existed under their control.
+    #[serde(default)]
+    pub permanents: Vec<ObjectId>,
+    #[serde(default)]
+    pub graveyard_cards: Vec<ObjectId>,
+    /// What was attached to them, as it was.
+    #[serde(default)]
+    pub attached: Vec<ObjectId>,
     /// Their next turn after leaving would have begun: what they did during their "last
     /// turn" can no longer be found (CR 800.4i; `history_query::last_turn_findable`).
     #[serde(default)]
@@ -217,14 +231,8 @@ pub fn left_players_seated_between(g: &Game, after: PlayerId, next: PlayerId) ->
 pub fn remove_player_objects(g: &mut Game, p: PlayerId) {
     // CR 901.6, 901.10, 901.14b: planar cards and the planar controller.
     let planar = crate::planechase::player_leaving(g, p);
-    // CR 800.4i: remember what the player's zones held as they left.
-    use crate::ability::ZoneKind;
-    let info = DepartedPlayer {
-        hand: zone_size(g, p, ZoneKind::Hand),
-        library: zone_size(g, p, ZoneKind::Library),
-        graveyard: zone_size(g, p, ZoneKind::Graveyard),
-        next_turn_would_have_begun: false,
-    };
+    // CR 800.4i: remember what the player had as they left.
+    let info = departed::noted(g, p);
     g.multiplayer.departed.insert(p, info);
     // Objects owned by the player leave the game — except in the ante zone (CR 800.4n). An
     // ability on the stack has no owner: one that another player controls exists there
@@ -255,7 +263,9 @@ pub fn remove_player_objects(g: &mut Game, p: PlayerId) {
     }
     for id in owned {
         let zone = g.obj(id).zone;
-        if let Some(list) = g.zone_list_mut(zone) {
+        if zone == Zone::Stack {
+            grand_melee::take_off_stacks(g, id);
+        } else if let Some(list) = g.zone_list_mut(zone) {
             list.retain(|x| *x != id);
         }
         g.objects[id.0 as usize].zone = Zone::Nowhere;
@@ -304,15 +314,17 @@ pub fn remove_player_objects(g: &mut Game, p: PlayerId) {
     g.recompute();
     crate::kw::phasing::controller_left(g, p);
     // Spells and abilities the player controls on the stack that aren't represented by
-    // cards cease to exist (copies of spells, activated and triggered abilities).
-    let stack: Vec<ObjectId> = g
-        .stack
+    // cards cease to exist (copies of spells, activated and triggered abilities), on every
+    // stack (CR 807.5).
+    let others = grand_melee::other_stacks(g);
+    let on_stacks: Vec<ObjectId> = g.stack.iter().copied().chain(others).collect();
+    let stack: Vec<ObjectId> = on_stacks
         .iter()
         .copied()
         .filter(|s| g.obj(*s).controller == p && g.obj(*s).kind != ObjKind::Card)
         .collect();
     for s in stack {
-        g.stack.retain(|x| *x != s);
+        grand_melee::take_off_stacks(g, s);
         g.objects[s.0 as usize].zone = Zone::Nowhere;
         // A permanent they had taken control of triggers for its next controller (CR 603.8).
         g.state_trigger_gone(s);
@@ -322,12 +334,15 @@ pub fn remove_player_objects(g: &mut Game, p: PlayerId) {
     let controlled: Vec<ObjectId> = g
         .battlefield
         .iter()
-        .chain(g.stack.iter())
+        .chain(on_stacks.iter())
         .copied()
-        .filter(|id| g.obj(*id).controller == p)
+        .filter(|id| g.obj(*id).controller == p && g.obj(*id).zone != Zone::Nowhere)
         .collect();
     for id in controlled {
         exile_by_rule(g, id);
+        if !g.is_live(id) {
+            grand_melee::take_off_stacks(g, id);
+        }
     }
     // CR 726.4, 727.4: the monarch or the player with the initiative leaving passes the
     // designation to the active player (or the next player in turn order).

@@ -19,7 +19,8 @@ use crate::oracle::phrases::end;
 use crate::oracle::CompileContext;
 
 /// A quality of the proposed spell: "X is 3 or less", "it targets a permanent you
-/// control". Before the card is a spell, any choice could give it the quality.
+/// control". For a card that isn't a spell yet it's true here; `spell_costs::could_be_proposed_with`
+/// judges whether there is such a target.
 fn proposal_quality(s: &str) -> Option<Filter> {
     let q = if let Some(n) = s
         .strip_prefix("x is ")

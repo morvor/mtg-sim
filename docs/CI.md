@@ -52,7 +52,9 @@ What the scheduled runs on `main` will show until the open pull request is merge
 `stack-diff`; `layers-diff` failing if one of its games turns on a creature type the CR of
 2026-11-06 added, and `costs-diff` if one reaches a bug diff-triage-1 fixed (the seeds are new
 every night); and the weekly job failing on one settle loop the harness now recognizes (its
-fifth run, below).
+fifth run, below), or on Rest in Peace and a copy of a spell, which is neither "a card
+or token" (the run of January 2, 2027: a false alarm of `mtg-replace-compare`, mended on
+the development branch since December 30 and checked there on the same game).
 
 `scripts/land.sh` exits 5 ("push refused") with the server's message when a push is
 refused for a reason retrying can't fix, such as a workflow file without the `workflow`
@@ -349,10 +351,13 @@ group whose comparison panics ("comparisons that panicked") and exits 1 after it
 1. `scripts/replace_compare.sh` with `REPLACE_COMPARE_TESTS_LOG` naming that log (the
    script then compares it instead of running `cargo test -p mtg-engine` itself; run by
    hand without it, the script is unchanged): the replacement scenarios, the tests' log,
+   damage dealt at the same time on 20,000 random boards (others every day; also dealt in
+   other orders, which has to come to the same: engine-fixes-dec24-2),
    300 random-deck, 300 corpus-biased random-deck (spells drawn from the cards with a
    replacement or prevention effect, nversion-replacement-3) and 300 corpus-deck games,
    each compared with `crates/mtg-replace-ref`;
-   exits 1 when a source has a disagreement no registered reading explains, and the job
+   exits 1 when a source has a disagreement no registered reading explains, or damage dealt
+   in another order comes to something else, and the job
    uploads each source's output as `replace-compare` (with each game source's `mtg-sim`
    report, `NAME-games.txt`). Each source plays all its games (the payment solver's
    search that hung the corpus-biased games of seed 7 on a color-restricted X was fixed by

@@ -94,15 +94,10 @@ fn becomes_copy(l: &str, b: &mut Builder) -> Option<Effect> {
     .iter()
     .find_map(|p| rest.strip_prefix(p))?;
     // "becomes a copy of a second target artifact you control" (Shuri, Wakandan
-    // Inventor).
-    let second;
-    let r = match r.strip_prefix("a second target ") {
-        Some(x) => {
-            second = format!("target {x}");
-            second.as_str()
-        }
-        None => r,
-    };
+    // Inventor): not the first one ("The two targets ... must be different creatures",
+    // Daghatar the Adamant ruling on "a second target creature").
+    let second = (r.strip_prefix("a second target ")).map(|x| format!("target {x}"));
+    let r = second.as_deref().unwrap_or(r);
     // "~ becomes a copy of a creature card exiled with it": "it" is the subject, ~.
     b.it = if matches!(what, Sel::This) && rest.contains(" exiled with it") {
         Sel::This
@@ -130,6 +125,9 @@ fn becomes_copy(l: &str, b: &mut Builder) -> Option<Effect> {
     let (of, tail) = parsed?;
     if !end(&tail).is_empty() {
         return None;
+    }
+    if second.is_some() {
+        b.targets.get_mut(n)?.distinct_from = (0..n as u8).collect();
     }
     // "Each other creature you control becomes a copy of it": other than the object
     // copied (the chosen or targeted creature), not only other than the source; but

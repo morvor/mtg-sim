@@ -55,7 +55,8 @@ fn sticktwister_each_opponent_chooses_in_turn_order_then_all_act() {
     assert_eq!((t.life(P1), t.life(P2), t.life(P3)), (20, 20, 18));
     // Whether to do either is settled for all first; then the opponents choose in turn
     // order: all of P1's choices before P2's.
-    let choosers: Vec<PlayerId> = t.asked()[from..]
+    let choosers: Vec<PlayerId> = t
+        .offered_since(from)
         .iter()
         .filter(|(_, d)| !matches!(d, Decision::Priority { .. } | Decision::YesNo { .. }))
         .map(|(p, _)| *p)

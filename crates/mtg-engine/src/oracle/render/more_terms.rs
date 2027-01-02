@@ -56,49 +56,41 @@ pub(super) fn first_draw_revealed(c: &Condition) -> Option<&Filter> {
     }
 }
 
-/// "Choose a number from 0 to N" stored for a following instruction that uses it.
-fn chosen_number(e: &Effect) -> bool {
-    matches!(
-        e,
-        Effect::Choose {
-            who: PlayerRef::You,
-            kind: ChoiceKind::Number { min: 0, .. },
-        }
-    )
-}
-
 impl Renderer<'_> {
     /// An instruction worded as a whole, before the general wording.
     pub(crate) fn effect_more(&mut self, e: &Effect) -> Option<String> {
         match e {
-            // "Move any number of +1/+1 counters from other permanents you control onto
-            // ~": for each of them, a number chosen and that many moved (moving more
-            // counters than it has moves all of them).
+            // "Move any number of +1/+1 counters from other permanents you control onto ~" (or
+            // "from ~ onto other creatures"): for each of them, as many as the player chooses.
             Effect::ForEach {
                 sel: Sel::All(f),
                 var,
                 effect,
             } => {
-                let Effect::Seq(v) = effect.as_ref() else {
-                    return None;
-                };
-                let [c, Effect::MoveCounters {
-                    from: Sel::Var(x),
-                    to,
-                    kind: Some(k),
-                    n: Some(Value::Chosen),
-                }] = v.as_slice()
+                let Effect::CountersFromAmong {
+                    from,
+                    to: Some(to),
+                    kind,
+                    min: Value::Const(0),
+                    max: None,
+                    each_missing_kind: false,
+                } = effect.as_ref()
                 else {
                     return None;
                 };
-                if !chosen_number(c) || x != var || matches!(to, Sel::Var(t) if t == var) {
+                let each = |s: &Sel| matches!(s, Sel::Var(x) if x == var);
+                if each(from) == each(to) {
                     return None;
                 }
-                let from = self.noun(f, Num::Many);
-                let t = self.sel(to, Case::Obj);
+                let group = self.noun(f, Num::Many);
+                let (from, to) = match each(from) {
+                    true => (group, self.sel(to, Case::Obj)),
+                    false => (self.sel(from, Case::Obj), group),
+                };
+                let noun = kind.as_ref().map_or("counter".into(), |k| counter_name(k));
                 Some(format!(
-                    "move any number of {} from {from} onto {t}",
-                    plural(&counter_name(k))
+                    "move any number of {} from {from} onto {to}",
+                    plural(&noun)
                 ))
             }
             // "The owner of target nonland permanent puts it into their library second from
@@ -222,27 +214,6 @@ impl Renderer<'_> {
                 }
             }
         }
-        // "Move any number of +1/+1 counters from target creature onto another target
-        // creature": a number chosen, then that many moved.
-        if let [c, Effect::MoveCounters {
-            kind: Some(k),
-            n: Some(Value::Chosen),
-            from,
-            to,
-        }, ..] = v
-        {
-            if chosen_number(c) {
-                let f = self.sel(from, Case::Obj);
-                let t = self.sel(to, Case::Obj);
-                return Some((
-                    format!(
-                        "move any number of {} from {f} onto {t}",
-                        plural(&counter_name(k))
-                    ),
-                    2,
-                ));
-            }
-        }
         None
     }
 
@@ -334,28 +305,6 @@ impl Renderer<'_> {
         }
         let two = two.replacen(&again, &another, 1);
         Some((format!("{one}. {two}"), 2))
-    }
-
-    /// A permanent you control tapped for mana, as "you tap [noun]" (only a permanent's
-    /// controller can activate its mana abilities, CR 602.2): the noun without "you
-    /// control".
-    pub(crate) fn yours_tapped(&mut self, filter: &Filter) -> Option<String> {
-        let Filter::And(v) = filter else {
-            return None;
-        };
-        if !v
-            .iter()
-            .any(|x| matches!(x, Filter::ControlledBy(PlayerRel::You)))
-        {
-            return None;
-        }
-        let rest = Filter::and(
-            v.iter()
-                .filter(|x| !matches!(x, Filter::ControlledBy(PlayerRel::You)))
-                .cloned()
-                .collect(),
-        );
-        Some(self.noun_det(&rest, super::nouns::Det::A))
     }
 
     /// A condition worded as a whole, before the general wording.

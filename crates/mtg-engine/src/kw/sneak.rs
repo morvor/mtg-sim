@@ -139,14 +139,19 @@ impl KeywordRules for Sneak {
         Ok(())
     }
 
-    /// CR 702.190b: it enters tapped and attacking what the returned creature attacked.
+    /// CR 702.190b: it enters tapped and attacking what the returned creature attacked; if
+    /// that's no longer there, tapped and never attacking (CR 508.4a).
     fn permanent_spell_etb(
         &self,
         g: &mut Game,
         spell: ObjectId,
         etb: &mut crate::replacement::EtbInfo,
     ) {
-        if !sneaked(g, spell) || g.combat.is_none() {
+        if !sneaked(g, spell) {
+            return;
+        }
+        etb.tapped = true;
+        if g.combat.is_none() {
             return;
         }
         let target = g
@@ -154,9 +159,8 @@ impl KeywordRules for Sneak {
             .get(&spell)
             .and_then(|c| c.vars.get(&ATTACKED))
             .and_then(|v| v.first().copied());
-        if let Some(target) = target {
-            etb.tapped = true;
-            etb.attacking = Some(target);
+        if target.is_some() {
+            etb.attacking = target;
         }
     }
 }

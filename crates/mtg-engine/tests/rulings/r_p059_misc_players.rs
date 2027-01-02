@@ -123,6 +123,10 @@ fn the_great_aurora_counts_tokens_and_puts_lands_down_together() {
                 }
                 self.inner.decide(g, p, d)
             }
+
+            fn only_choice(&mut self, g: &mtg_engine::game::Game, p: PlayerId, d: &Decision) {
+                self.inner.only_choice(g, p, d);
+            }
         }
         agents[0] = Box::new(PickAll { inner, lands });
     }

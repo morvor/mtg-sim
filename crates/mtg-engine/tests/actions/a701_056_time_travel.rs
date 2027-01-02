@@ -54,3 +54,45 @@ fn time_travel_adds_or_removes_a_time_counter_on_each_chosen_object() {
     assert_eq!(t.counters(their_bolt, "time"), 2);
     assert_eq!(t.zone(bolt), Zone::Exile);
 }
+
+/// Solemnity: "Counters can't be put on artifacts, creatures, enchantments, or lands." A card in
+/// exile is none of those (109.2).
+#[test]
+fn a_time_counter_that_cant_be_put_isnt_offered() {
+    cr!("701.56a", "608.2d", "614.17");
+    interp!("impossible-choice-options-not-offered");
+    ruling!(
+        "Solemnity",
+        "Counters can be put on cards that aren't on the battlefield. Notably, suspended cards will still get time counters."
+    );
+    supported("Wibbly-wobbly, Timey-wimey");
+    supported("Solemnity");
+    for solemnity in [false, true] {
+        let mut t = TestGame::new(2);
+        let bears = t.battlefield(P0, "Grizzly Bears");
+        let bolt = t.exile(P0, "Rift Bolt");
+        for id in [bears, bolt] {
+            t.g.add_counters(Entity::Object(id), "time", 2, None);
+        }
+        if solemnity {
+            t.battlefield(P1, "Solemnity");
+        }
+        t.lands(P0, "Island", 2);
+        let spell = t.hand(P0, "Wibbly-wobbly, Timey-wimey");
+        t.cast(P0, spell).go();
+        let from = t.asked().len();
+        // The first option for each.
+        option(&mut t, P0, 0);
+        option(&mut t, P0, 0);
+        t.resolve();
+        let offered: Vec<usize> = (t.asked()[from..].iter())
+            .filter_map(|(p, d)| match d {
+                Decision::ChooseOption { options, .. } if *p == P0 => Some(options.len()),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(offered, [if solemnity { 2 } else { 3 }, 3]);
+        assert_eq!(t.counters(bears, "time"), if solemnity { 1 } else { 3 });
+        assert_eq!(t.counters(bolt, "time"), 3);
+    }
+}

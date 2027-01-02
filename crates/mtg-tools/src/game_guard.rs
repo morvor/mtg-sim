@@ -328,7 +328,7 @@ pub fn run_games<T: Send + 'static>(
 }
 
 /// Plays one game on a thread of its own and waits for it at most `limit`.
-fn play<T: Send + 'static>(
+pub(crate) fn play<T: Send + 'static>(
     seed: u64,
     limit: Duration,
     stack: Option<usize>,

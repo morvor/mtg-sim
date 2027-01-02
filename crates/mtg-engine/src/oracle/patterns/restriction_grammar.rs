@@ -933,7 +933,9 @@ inventory::submit! { EffectPattern { name: "restriction grammar: objects [restri
 /// Whether a filter describes a class of objects a rule-modifying effect can keep
 /// applying to (CR 611.2c): qualities, and players fixed as the effect begins
 /// ("creatures target player controls", "creatures the active player controls",
-/// "creatures defending player controls", see `bind_target_players` in `resolve.rs`).
+/// "creatures defending player controls", see `bind_target_players` in `resolve.rs`) or
+/// choices fixed then ("creatures with mana value of that quality", see
+/// `choices::lock_filter`).
 pub(crate) fn restriction_class(f: &Filter) -> bool {
     match f {
         Filter::And(v) | Filter::Or(v) => v.iter().all(restriction_class),
@@ -941,8 +943,14 @@ pub(crate) fn restriction_class(f: &Filter) -> bool {
         Filter::ControlledBy(PlayerRel::Target(_) | PlayerRel::Defending)
         | Filter::ControlledByPlayer(_)
         | Filter::Named(_)
-        | Filter::Other => true,
-        other => crate::oracle::effects::is_class_filter(other),
+        | Filter::Other
+        | Filter::ManaValueOfChosenQuality
+        | Filter::LinkedChosenColor
+        | Filter::LinkedChosenCreatureType => true,
+        other => {
+            crate::oracle::effects::is_class_filter(other)
+                || crate::choices::filter_mentions_choice(other)
+        }
     }
 }
 

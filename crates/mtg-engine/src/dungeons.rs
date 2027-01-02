@@ -260,6 +260,15 @@ fn room_label(o: &GameObject, room: usize) -> Option<String> {
         })
 }
 
+/// The name of the room a dungeon card's owner has their venture marker on (CR 309.4a).
+pub fn marker_room(g: &Game, dungeon: ObjectId) -> Option<String> {
+    let o = g.obj(dungeon);
+    let (d, room) = marker(g, o.owner)?;
+    let label = room_label(o, room).filter(|_| d == dungeon)?;
+    let name = label.split(" \u{2014} ").next().unwrap_or_default();
+    Some(name.to_string())
+}
+
 /// CR 704.5t, 309.6: if a player's venture marker is on the bottommost room of a dungeon
 /// card, and that dungeon isn't the source of a room ability that has triggered but not
 /// yet left the stack, the dungeon card's owner removes it from the game.

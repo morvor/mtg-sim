@@ -264,7 +264,8 @@ fn zone_words(s: &str) -> Option<(Vec<ZoneKind>, &str)> {
 /// The zone(s) objects come from: "from exile", "from your graveyard", "from a
 /// graveyard", "from all graveyards", "from their hand", "from your hand or graveyard",
 /// "from an opponent's graveyard", "from target opponent's graveyard", "from your
-/// graveyard or from exile". Returns the filter and whether the zone is another player's.
+/// graveyard or from exile", "from your hand or from the command zone". Returns the filter
+/// and whether the zone is another player's.
 fn from_zone<'a>(
     s: &'a str,
     b: &mut Builder,
@@ -335,10 +336,16 @@ fn from_zone<'a>(
         zone = Filter::Or(vec![zone, Filter::InZone(ZoneKind::Exile)]);
         rest = r2;
     }
-    let f = match owner {
+    let mut f = match owner {
         Some(o) => Filter::and(vec![zone, o]),
         None => zone,
     };
+    // "from your hand or from the command zone" (Next of Kin): players share the command
+    // zone (CR 400.1), so only the hand is yours.
+    if let Some(r2) = rest.strip_prefix(" or from the command zone") {
+        f = Filter::Or(vec![f, Filter::InZone(ZoneKind::Command)]);
+        rest = r2;
+    }
     Some((f, other, rest))
 }
 
@@ -425,28 +432,41 @@ fn history<'a>(s: &'a str, b: &Builder) -> Option<(Filter, &'a str)> {
         }
     }
     for (p, var) in [
-        ("milled this way", vars::IT),
         ("put into a graveyard this way", vars::IT),
         ("put into graveyards this way", vars::IT),
-        ("discarded this way", crate::discard_rules::DISCARDED),
         ("destroyed this way", vars::IT),
-    ] {
+    ]
+    .into_iter()
+    .chain(FOUND_WHERE_THEY_WENT)
+    {
         if let Some(r) = strip_word(t, p) {
             // Only right after the instruction that milled or discarded them.
             if !super::hand_graveyard_grammar::acted(b) && var == vars::IT && !milled_before(b) {
                 return None;
             }
+            let among = Filter::In(Box::new(Sel::Var(var)));
             return Some((
-                Filter::and(vec![
-                    Filter::InZone(ZoneKind::Graveyard),
-                    Filter::In(Box::new(Sel::Var(var))),
-                ]),
+                if FOUND_WHERE_THEY_WENT.contains(&(p, var)) {
+                    among
+                } else {
+                    Filter::and(vec![Filter::InZone(ZoneKind::Graveyard), among])
+                },
                 r,
             ));
         }
     }
     None
 }
+
+/// The cards an earlier instruction milled or discarded, as a text names them: in the
+/// graveyard, or wherever else they went instead if that's a public zone (CR 400.7j, 701.17c;
+/// Wasteful Harvest's ruling: "If a replacement effect causes the milled cards to be exiled
+/// instead of going to the graveyard, this effect can still apply to the cards "milled this
+/// way" in exile"). One "put into a graveyard this way" is only one that got there.
+pub(super) const FOUND_WHERE_THEY_WENT: [(&str, Var); 2] = [
+    ("milled this way", vars::IT),
+    ("discarded this way", crate::discard_rules::DISCARDED),
+];
 
 /// Whether an earlier instruction of the text milled cards (whose new objects are "it").
 fn milled_before(b: &Builder) -> bool {
@@ -1123,15 +1143,7 @@ fn item(s: &str, b: &mut Builder, subject: &Subject) -> Option<(Item, String)> {
                     {
                         return None;
                     }
-                    // The source may have moved since the ability triggered (an Aura
-                    // put into a graveyard): the object it became (CR 400.7).
-                    let which = match sel {
-                        Sel::This => Filter::Custom(SmolStr::new(
-                            crate::kw::hand_graveyard_actions::SOURCE_OR_NEXT,
-                        )),
-                        sel => Filter::In(Box::new(sel)),
-                    };
-                    return Some((fixed(Sel::All(Filter::and(vec![which, f]))), r.to_string()));
+                    return Some((fixed(placed(sel, f)), r.to_string()));
                 }
                 return Some((fixed(sel), rest));
             }
@@ -1166,6 +1178,19 @@ fn item(s: &str, b: &mut Builder, subject: &Subject) -> Option<(Item, String)> {
         },
         d.rest,
     ))
+}
+
+/// The object `sel` names, if it's at `place` ("~ from your hand", "it ... from your
+/// graveyard"). The source may have moved since the ability triggered (an Aura put into a
+/// graveyard): the object it became (CR 400.7).
+fn placed(sel: Sel, place: Filter) -> Sel {
+    let which = match sel {
+        Sel::This => Filter::Custom(SmolStr::new(
+            crate::kw::hand_graveyard_actions::SOURCE_OR_NEXT,
+        )),
+        sel => Filter::In(Box::new(sel)),
+    };
+    Sel::All(Filter::and(vec![which, place]))
 }
 
 fn has_other(f: &Filter) -> bool {
@@ -1270,7 +1295,12 @@ fn items(s: &str, b: &mut Builder, subject: &Subject) -> Option<(Vec<Item>, Stri
         let last = out.last().map(|i| item_filter(i, b)).flatten();
         if let Some(f) = last {
             let loc = location_parts(&f);
-            if !loc.is_empty() {
+            // Without a zone, an owner is the last item's own ("target creature and all
+            // white Auras you own attached to it").
+            let names_zone = loc
+                .iter()
+                .any(|p| !matches!(p, Filter::OwnedBy(_) | Filter::OwnedByPlayer(_)));
+            if names_zone {
                 shared = Some((Filter::and(loc), owned_by_other(&f)));
             }
         }
@@ -1858,10 +1888,16 @@ fn parse_move(l: &str, b: &mut Builder) -> Option<Effect> {
             }
             None => return None,
         };
-        // "put an artifact or enchantment card onto the battlefield from their hand".
+        // "put an artifact or enchantment card onto the battlefield from their hand", "put
+        // it onto the battlefield from your graveyard".
         let after = match from_zone(after, b, &subject) {
             Some((f, other, r)) => {
                 locate(&mut items, &f, other, b);
+                for i in &mut items {
+                    if let Kind::Fixed(sel) = &mut i.kind {
+                        *sel = placed(sel.clone(), f.clone());
+                    }
+                }
                 r
             }
             None => after,

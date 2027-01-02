@@ -238,7 +238,8 @@ fn rejoin_the_fight_opponents_choose_different_cards() {
     let from = t.asked().len();
     t.cast(P0, spell).go();
     t.resolve();
-    let asked: Vec<(PlayerId, Vec<Entity>)> = t.asked()[from..]
+    let asked: Vec<(PlayerId, Vec<Entity>)> = t
+        .offered_since(from)
         .iter()
         .filter_map(|(p, d)| match d {
             Decision::ChooseEntities { candidates, .. } => Some((*p, candidates.clone())),

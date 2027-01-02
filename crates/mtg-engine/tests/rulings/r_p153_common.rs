@@ -110,7 +110,7 @@ pub fn x_asked(t: &TestGame, p: PlayerId, from: usize) -> usize {
 
 /// The candidates of the entity choices (non-target) asked of `p` since decision `from`.
 pub fn entity_candidates(t: &TestGame, p: PlayerId, from: usize) -> Vec<Vec<Entity>> {
-    t.asked()[from..]
+    t.offered_since(from)
         .iter()
         .filter_map(|(q, d)| match d {
             mtg_engine::decision::Decision::ChooseEntities { candidates, .. } if *q == p => {

@@ -618,9 +618,26 @@ fn lier_flashback_for_an_omen() {
     assert!(!t.obj_now(bears).tapped);
 }
 
+/// Chooses the third kind of counter offered, noting how many counters the creature has then.
+struct ThirdKind {
+    creature: ObjectId,
+    had: std::sync::Arc<std::sync::Mutex<Vec<u32>>>,
+}
+
+impl mtg_engine::decision::Agent for ThirdKind {
+    fn decide(&mut self, g: &mtg_engine::game::Game, _: PlayerId, d: &Decision) -> Answer {
+        let Decision::ChooseOption { .. } = d else {
+            return Answer::Default;
+        };
+        let on_it = g.obj(self.creature).counters.values().sum();
+        self.had.lock().unwrap().push(on_it);
+        Answer::Index(2)
+    }
+}
+
 #[test]
 fn elspeth_resplendent_puts_both_counters_at_once() {
-    cr!("122.1", "122.6");
+    cr!("122.1", "122.6", "603.2c");
     ruling!(
         "Elspeth Resplendent",
         "For Elspeth's first ability, its controller chooses flying, first strike, lifelink, or vigilance, then that counter and the +1/+1 counter are placed on the target creature at the same time."
@@ -628,10 +645,19 @@ fn elspeth_resplendent_puts_both_counters_at_once() {
     let mut t = TestGame::new(2);
     let elspeth = t.battlefield(P0, "Elspeth Resplendent");
     let bears = t.battlefield(P0, "Grizzly Bears");
-    t.answer(P0, DecisionKind::Option, Answer::Index(2));
     t.activate(P0, elspeth, 0, &[obj(bears)]).unwrap();
-    t.resolve_all();
+    // "Whenever you put one or more counters on a permanent or player": once for both.
+    let one = t.battlefield(P0, "All Will Be One");
+    let had = std::sync::Arc::default();
+    t.g.agents.0.lock().unwrap()[P0.idx()] = Box::new(ThirdKind {
+        creature: bears,
+        had: std::sync::Arc::clone(&had),
+    });
+    t.resolve();
+    t.settle();
+    assert_eq!(*had.lock().unwrap(), [0], "the kind is chosen first");
     assert_eq!(p1(&t, bears), 1);
     assert_eq!(t.counters(bears, "lifelink"), 1);
     assert!(has(&mut t, bears, KeywordKind::Lifelink));
+    assert_eq!(crate::r_p189_common::triggers_of(&t, one), 1);
 }

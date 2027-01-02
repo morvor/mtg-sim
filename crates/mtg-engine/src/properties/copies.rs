@@ -18,7 +18,8 @@
 //!
 //! Allowed differences are only those the rules call for: a token copy is a token, and a
 //! copy effect's own exceptions (CR 707.9) — the "enters as a copy" cards used here have
-//! none.
+//! none. Copies "except ..." and copies of those (CR 707.3) are checked by
+//! [`super::copies_of_copies`], as a part of the same check.
 //!
 //! The dynamic check ([`check_dynamic`]) plays the same script with the card and with a
 //! token copy of it (it enters, each activated ability is activated, it attacks, a turn
@@ -37,7 +38,8 @@ use std::sync::{Arc, OnceLock};
 pub struct Mismatch {
     pub card: String,
     /// How it was copied: "token copy", "becomes a copy", "enters as a copy", "spell copy",
-    /// "permanent spell copy", "original" (the uncopied card's own copiable values).
+    /// "permanent spell copy", "original" (the uncopied card's own copiable values), or one of
+    /// the ways of [`super::copies_of_copies`] ("token copy of the 1/1 copy").
     pub path: &'static str,
     /// Which face was up ("front", "back", "flipped").
     pub face: &'static str,
@@ -134,9 +136,9 @@ fn compile_all(names: &[String]) -> Vec<Arc<CardDef>> {
 
 /// The copiable values compared, as text.
 #[derive(Clone, Debug, PartialEq, Eq)]
-struct Values(Vec<(&'static str, String)>);
+pub(super) struct Values(pub Vec<(&'static str, String)>);
 
-fn values(c: &Characteristics, names: &[&str]) -> Values {
+pub(super) fn values(c: &Characteristics, names: &[&str]) -> Values {
     let mut abilities = Vec::new();
     let mut links: Vec<u16> = Vec::new();
     for a in &c.abilities {
@@ -148,6 +150,7 @@ fn values(c: &Characteristics, names: &[&str]) -> Values {
             kind: a.kind.clone(),
             text: String::new(),
             link: 0,
+            part: a.part,
         };
         let class = links
             .iter()
@@ -213,7 +216,7 @@ fn copy_expected(
     values(&t.g.obj(orig).copiable, names)
 }
 
-fn compare(
+pub(super) fn compare(
     out: &mut CardResult,
     card: &str,
     path: &'static str,
@@ -236,7 +239,7 @@ fn compare(
     }
 }
 
-fn names_of(def: &CardDef) -> Vec<&str> {
+pub(super) fn names_of(def: &CardDef) -> Vec<&str> {
     let mut v = vec![def.name.as_str()];
     for f in &def.faces {
         if !v.contains(&f.chars.name.as_str()) {
@@ -247,18 +250,18 @@ fn names_of(def: &CardDef) -> Vec<&str> {
 }
 
 /// Whether the card is one the static check copies as a permanent.
-fn is_permanent_card(def: &CardDef) -> bool {
+pub(super) fn is_permanent_card(def: &CardDef) -> bool {
     def.faces.iter().any(|f| f.chars.is_permanent_type())
         && !crate::variants::is_nontraditional(def)
 }
 
-fn is_instant_or_sorcery(def: &CardDef) -> bool {
+pub(super) fn is_instant_or_sorcery(def: &CardDef) -> bool {
     let f = &def.front().chars;
     (f.is(CardType::Instant) || f.is(CardType::Sorcery)) && !crate::variants::is_nontraditional(def)
 }
 
 /// The faces of a permanent card that can be up on the battlefield, with the face state.
-fn permanent_faces(def: &CardDef) -> Vec<(FaceState, &'static str)> {
+pub(super) fn permanent_faces(def: &CardDef) -> Vec<(FaceState, &'static str)> {
     let mut v = Vec::new();
     if def.characteristics(FaceState::Front).is_permanent_type() {
         v.push((FaceState::Front, "front"));
@@ -277,7 +280,7 @@ fn permanent_faces(def: &CardDef) -> Vec<(FaceState, &'static str)> {
 
 /// A permanent of `def` with `face` up, put onto the battlefield under `p`'s control
 /// directly (no replacement effects, so its copiable values are the printed ones).
-fn put_onto_battlefield(
+pub(super) fn put_onto_battlefield(
     t: &mut TestGame,
     p: PlayerId,
     def: &Arc<CardDef>,
@@ -299,7 +302,7 @@ fn put_onto_battlefield(
     id
 }
 
-fn vanilla(name: &str) -> CardDef {
+pub(super) fn vanilla(name: &str) -> CardDef {
     CardDef::custom(Characteristics {
         name: name.into(),
         card_types: CardTypeSet::single(CardType::Creature),
@@ -312,7 +315,7 @@ fn vanilla(name: &str) -> CardDef {
 
 /// Two players; each has a creature and a land (for an Aura or Equipment copy to be
 /// attached to).
-fn fixture() -> TestGame {
+pub(super) fn fixture() -> TestGame {
     let mut t = TestGame::new(2);
     t.g.logging = std::env::var("MTG_COPY_DEBUG").is_ok();
     for p in [P0, P1] {
@@ -326,7 +329,7 @@ const ORIG: Var = vars::USER + 9601;
 const TARGET: Var = vars::USER + 9602;
 
 /// The new objects on the battlefield since `before` objects existed.
-fn new_permanents(t: &TestGame, before: usize) -> Vec<ObjectId> {
+pub(super) fn new_permanents(t: &TestGame, before: usize) -> Vec<ObjectId> {
     t.g.battlefield
         .iter()
         .copied()
@@ -334,27 +337,29 @@ fn new_permanents(t: &TestGame, before: usize) -> Vec<ObjectId> {
         .collect()
 }
 
-/// The "enters as a copy" card for a permanent with these types: Clone (a creature),
-/// Sculpting Steel (an artifact), Copy Enchantment (an enchantment), Vesuva (a land).
-fn clone_card(c: &Characteristics) -> Option<&'static str> {
-    if c.is(CardType::Creature) {
-        Some("Clone")
+/// A card that can enter as a copy of `of`, a permanent with these types: Clone (a
+/// creature), Sculpting Steel (an artifact), Copy Enchantment (an enchantment), Vesuva (a
+/// land), and for a planeswalker or a battle a Clone that copies any permanent.
+fn clone_card(c: &Characteristics, of: ObjectId) -> Arc<CardDef> {
+    let named = if c.is(CardType::Creature) {
+        "Clone"
     } else if c.is(CardType::Artifact) {
-        Some("Sculpting Steel")
+        "Sculpting Steel"
     } else if c.is(CardType::Enchantment) {
-        Some("Copy Enchantment")
+        "Copy Enchantment"
     } else if c.is(CardType::Land) {
-        Some("Vesuva")
+        "Vesuva"
     } else {
-        None
-    }
+        return Arc::new(cloner(of));
+    };
+    crate::card::card(named)
 }
 
 /// Whether one of the card's abilities sets its copiable values as it enters ("as this
 /// enters, it becomes your choice of ...", "you may have it enter as a copy of ...", CR
 /// 707.2, 707.5): its copiable values on the battlefield may then differ from the printed
 /// ones.
-fn sets_copiable_values_as_it_enters(def: &CardDef, names: &[&str]) -> bool {
+pub(super) fn sets_copiable_values_as_it_enters(def: &CardDef, names: &[&str]) -> bool {
     def.faces.iter().any(|f| {
         f.chars.abilities.iter().any(|a| {
             let fp = crate::structure::fingerprint(a, names);
@@ -390,7 +395,12 @@ const OWN_CHOICE_FIELDS: [&str; 6] = [
 /// zone change (replacement effects apply, CR 614.12; "may" choices are declined). Falls
 /// back to putting it there directly if it can't enter that way (an Aura with nothing to
 /// enchant).
-fn enter(t: &mut TestGame, p: PlayerId, def: &Arc<CardDef>, face: FaceState) -> ObjectId {
+pub(super) fn enter(
+    t: &mut TestGame,
+    p: PlayerId,
+    def: &Arc<CardDef>,
+    face: FaceState,
+) -> ObjectId {
     if face == FaceState::Front {
         t.answer_choose(p, &[]);
         t.answer_yes(p, false);
@@ -572,13 +582,13 @@ pub fn check_card(def: &Arc<CardDef>) -> CardResult {
                 let mut t = fixture();
                 let orig = enter(&mut t, P0, def, face);
                 let expected = copy_expected(&t, orig, def, face, &names);
-                if let Some(cloner) = clone_card(&t.g.obj(orig).chars.clone()) {
+                {
+                    let cloner = clone_card(&t.g.obj(orig).chars, orig);
                     t.answer_choose(P1, &[Entity::Object(orig)]);
                     t.answer_choose(P1, &[]);
                     t.answer_yes(P1, false);
                     let before = t.g.objects.len();
-                    let id =
-                        t.g.create_card_object(crate::card::card(cloner), P1, Zone::Nowhere);
+                    let id = t.g.create_card_object(cloner.clone(), P1, Zone::Nowhere);
                     let r = t.g.move_object_ev(crate::replacement::MoveEv {
                         obj: id,
                         to: Zone::Battlefield,
@@ -603,12 +613,14 @@ pub fn check_card(def: &Arc<CardDef>) -> CardResult {
                         ),
                         None => out
                             .skipped
-                            .push(format!("{face_name}: {cloner} didn't enter")),
+                            .push(format!("{face_name}: {} didn't enter", cloner.name)),
                     }
                 }
             }
             out.exempt.clear();
         }
+        // Copies "except ...", and copies of those copies (CR 707.3, 707.9b).
+        super::copies_of_copies::check(def, &mut out);
     }
     if is_instant_or_sorcery(def) || (is_permanent_card(def) && !def.front().chars.is_land()) {
         check_spell_copy(def, &names, &mut out);
@@ -619,7 +631,7 @@ pub fn check_card(def: &Arc<CardDef>) -> CardResult {
 /// A board with something for most spells to target: creatures, an artifact, an
 /// enchantment and a planeswalker on each side, cards in graveyards and hands, and a spell
 /// of the opponent's on the stack.
-fn spell_fixture() -> TestGame {
+pub(super) fn spell_fixture() -> TestGame {
     let mut t = fixture();
     for p in [P0, P1] {
         t.battlefield(p, "Grizzly Bears");
@@ -641,7 +653,7 @@ fn spell_fixture() -> TestGame {
 }
 
 /// Plenty of mana of each type in `p`'s mana pool.
-fn fill_pool(t: &mut TestGame, p: PlayerId) {
+pub(super) fn fill_pool(t: &mut TestGame, p: PlayerId) {
     for ty in crate::mana::ManaType::ALL {
         t.g.players[p.idx()].mana_pool.add_type(ty, 8);
     }
@@ -874,9 +886,16 @@ fn outcome(g: &Game, subject: ObjectId) -> String {
         return LEFT.to_string();
     }
     let cur = g.current(subject);
-    let skip = (g.obj(cur).zone != Zone::Battlefield).then_some(cur);
+    board(g, (g.obj(cur).zone != Zone::Battlefield).then_some(cur))
+}
+
+/// The players, permanents, public cards and stack, as text, leaving `skip` out.
+pub(super) fn board(g: &Game, skip: Option<ObjectId>) -> String {
     let name = |id: &ObjectId| -> Option<String> {
-        (Some(*id) != skip).then(|| g.obj(*id).chars.name.to_string())
+        // (The copy of a spell that ended the game is still in the graveyard: no
+        // state-based action is left to end it, CR 704.5e.)
+        (Some(*id) != skip && g.obj(*id).kind != ObjKind::SpellCopy)
+            .then(|| g.obj(*id).chars.name.to_string())
     };
     let mut out = String::new();
     for p in &g.players {
@@ -889,7 +908,7 @@ fn outcome(g: &Game, subject: ObjectId) -> String {
             p.life,
             p.counters,
             hand,
-            p.library.len(),
+            p.library.iter().filter(|id| Some(**id) != skip).count(),
             grave,
             p.mana_pool.mana.iter().map(|m| m.ty).collect::<Vec<_>>(),
             p.has_lost

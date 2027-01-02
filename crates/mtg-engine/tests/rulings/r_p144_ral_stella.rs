@@ -133,7 +133,7 @@ fn ral_divided_damage_is_chosen_on_activation_and_kept() {
         "Ral, Monsoon Mage // Ral, Leyline Prodigy",
         "If some of the targets are illegal as Ral, Leyline Prodigy's second loyalty ability tries to resolve, the original division of damage still applies and the damage that would have been dealt to the illegal targets is lost. It won't be dealt instead to a legal target. If all of the targets are illegal, the ability won't resolve and none of its effects will happen. You won't draw a card."
     );
-    // Two targets, 1 each; the division is asked as the ability is activated, with at
+    // Two targets, 1 each; the damage is divided as the ability is activated, with at
     // least 1 for each. One target becomes illegal: the other still gets only 1.
     let mut t = TestGame::new(2);
     let r = prodigy(&mut t, 3);
@@ -144,7 +144,8 @@ fn ral_divided_damage_is_chosen_on_activation_and_kept() {
     t.answer_targets(P0, &[obj(a), obj(b)]);
     divide(&mut t, P0, &[1, 1]);
     act(&mut t, P0, r, "divided", &[]).expect("−2");
-    let divs: Vec<u32> = t.asked()[from..]
+    let divs: Vec<u32> = t
+        .offered_since(from)
         .iter()
         .filter_map(|(_, d)| match d {
             Decision::Divide { min_each, .. } => Some(*min_each),

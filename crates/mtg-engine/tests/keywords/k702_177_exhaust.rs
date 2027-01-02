@@ -279,6 +279,29 @@ impl mtg_engine::decision::Agent for WatchActivatable {
         }
         self.inner.decide(g, p, d)
     }
+
+    fn only_choice(
+        &mut self,
+        g: &mtg_engine::game::Game,
+        p: PlayerId,
+        d: &mtg_engine::decision::Decision,
+    ) {
+        if matches!(d, mtg_engine::decision::Decision::ChooseTargets { .. }) {
+            let a = g
+                .obj(self.src)
+                .chars
+                .abilities
+                .iter()
+                .find(|a| a.uid == self.uid)
+                .cloned();
+            let could = a.is_some_and(|a| match &a.kind {
+                AbilityKind::Activated(act) => g.can_activate(p, self.src, &a, act),
+                _ => false,
+            });
+            self.seen.lock().unwrap().push(could);
+        }
+        self.inner.only_choice(g, p, d);
+    }
 }
 
 #[test]

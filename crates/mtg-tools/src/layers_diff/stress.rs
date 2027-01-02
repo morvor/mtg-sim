@@ -78,6 +78,15 @@ fn cast_at(t: &mut TestGame, p: PlayerId, name: &str, land: &str, n: usize, targ
     t.resolve_all();
 }
 
+/// P0's Mirage Mirror becomes a copy of `what` until end of turn.
+fn mirror_becomes(t: &mut TestGame, mirror: ObjectId, what: ObjectId) {
+    t.lands(P0, "Wastes", 2);
+    t.activate(P0, mirror, 0, &[Entity::Object(what)])
+        .expect("Mirage Mirror's ability");
+    t.resolve_all();
+    assert!(t.obj_now(mirror).copiable_changes.is_some());
+}
+
 /// The boards: (label, builder).
 pub fn boards() -> Vec<(&'static str, Build)> {
     vec![
@@ -179,6 +188,56 @@ pub fn boards() -> Vec<(&'static str, Build)> {
         ("Volrath's Shapeshifter on Dryad Arbor", |t| {
             t.battlefield(P0, "Volrath's Shapeshifter");
             t.graveyard(P0, "Dryad Arbor");
+        }),
+        // (The one in the graveyard says that it has its own text.)
+        ("Volrath's Shapeshifter on another one", |t| {
+            t.battlefield(P0, "Volrath's Shapeshifter");
+            t.graveyard(P0, "Volrath's Shapeshifter");
+        }),
+        // "As long as this creature is untapped, it gets +0/+2": about the Shapeshifter
+        // that has the card's text (CR 612.6), not about the card in the graveyard.
+        ("Volrath's Shapeshifter on Castle Raptors", |t| {
+            t.battlefield(P0, "Volrath's Shapeshifter");
+            t.graveyard(P0, "Castle Raptors");
+        }),
+        ("a tapped Volrath's Shapeshifter on Castle Raptors", |t| {
+            let s = t.battlefield(P0, "Volrath's Shapeshifter");
+            t.g.objects[s.0 as usize].tapped = true;
+            t.graveyard(P0, "Castle Raptors");
+        }),
+        (
+            "two Volrath's Shapeshifters, one tapped, on Castle Raptors",
+            |t| {
+                t.battlefield(P0, "Volrath's Shapeshifter");
+                let s = t.battlefield(P0, "Volrath's Shapeshifter");
+                t.g.objects[s.0 as usize].tapped = true;
+                t.graveyard(P0, "Castle Raptors");
+            },
+        ),
+        // "This creature gets +1/+1 for each oil counter on it."
+        (
+            "Volrath's Shapeshifter with oil counters on Trawler Drake",
+            |t| {
+                let s = t.battlefield(P0, "Volrath's Shapeshifter");
+                t.g.add_counters(Entity::Object(s), "oil", 2, None);
+                t.graveyard(P0, "Trawler Drake");
+            },
+        ),
+        // "This creature gets +2/+2 for each Aura attached to it."
+        (
+            "an enchanted Volrath's Shapeshifter on Graceblade Artisan",
+            |t| {
+                let s = t.battlefield(P0, "Volrath's Shapeshifter");
+                let a = t.battlefield(P0, "Holy Strength");
+                attach(t, a, s);
+                t.graveyard(P0, "Graceblade Artisan");
+            },
+        ),
+        // A characteristic-defining ability functions in the graveyard too (CR 604.3).
+        ("Volrath's Shapeshifter on Nightmare", |t| {
+            t.lands(P0, "Swamp", 3);
+            t.battlefield(P0, "Volrath's Shapeshifter");
+            t.graveyard(P0, "Nightmare");
         }),
         (
             "Angry Mob and Gaea's Liege under an older Godhead of Awe",
@@ -410,24 +469,26 @@ pub fn boards() -> Vec<(&'static str, Build)> {
             "reading 11: a creature land made an Angel, animated again",
             |t| {
                 // Archangel Elspeth's "It becomes an Angel in addition to its other types" has
-                // no duration; the second animation is later.
-                let factory = t.battlefield(P0, "Mishra's Factory");
+                // no duration; the second animation is later, and "becomes a 3/3 green Ape
+                // creature .... It's still a land." keeps the type (Mishra's Factory's "artifact
+                // creature" would replace it, CR 205.1b).
+                let village = t.battlefield(P0, "Treetop Village");
                 let elspeth = t.battlefield(P0, "Archangel Elspeth");
-                t.lands(P0, "Wastes", 1);
+                t.lands(P0, "Forest", 2);
                 t.set_step(P0, Step::PrecombatMain);
-                t.activate(P0, factory, 1, &[]).expect("animated");
+                t.activate(P0, village, 1, &[]).expect("animated");
                 t.resolve_all();
-                t.activate(P0, elspeth, 1, &[Entity::Object(factory)])
+                t.activate(P0, elspeth, 1, &[Entity::Object(village)])
                     .expect("Elspeth's second ability");
                 t.resolve_all();
                 t.advance_to(P1, Step::PrecombatMain);
-                t.lands(P0, "Wastes", 1);
-                t.activate(P0, factory, 1, &[]).expect("animated again");
+                t.lands(P0, "Forest", 2);
+                t.activate(P0, village, 1, &[]).expect("animated again");
                 t.resolve_all();
             },
         ),
         (
-            "reading 11: a Vehicle returned as a Zombie, crewed again",
+            "a Vehicle returned as a noncreature, never a Zombie, crewed again",
             |t| {
                 t.battlefield(P0, "Grave Betrayal");
                 let copter = t.battlefield(P1, "Smuggler's Copter");
@@ -441,7 +502,7 @@ pub fn boards() -> Vec<(&'static str, Build)> {
             },
         ),
         (
-            "reading 11: a planeswalker returned as a Zombie, made a creature",
+            "a planeswalker returned, never a Zombie, made a creature",
             |t| {
                 let grist = t.graveyard(P0, "Grist, the Hunger Tide");
                 cast_at(t, P0, "Rise from the Grave", "Swamp", 5, &[grist]);
@@ -451,6 +512,44 @@ pub fn boards() -> Vec<(&'static str, Build)> {
                 let equip_planeswalker = 0;
                 t.activate(P0, luxior, equip_planeswalker, &[Entity::Object(grist)])
                     .expect("equipped");
+                t.resolve_all();
+            },
+        ),
+        (
+            "reading 11: a God returned as a Zombie, animated by Opalescence",
+            |t| {
+                // Heliod is a creature as he enters, and a Zombie; Opalescence, later, makes him
+                // a creature again once his controller's devotion is too low.
+                let knights: Vec<_> = (0..4)
+                    .map(|_| t.battlefield(P0, "Benalish Knight"))
+                    .collect();
+                let god = t.graveyard(P0, "Heliod, God of the Sun");
+                cast_at(t, P0, "Rise from the Grave", "Swamp", 5, &[god]);
+                for k in knights {
+                    t.g.destroy(k, None);
+                }
+                t.settle();
+                t.battlefield(P0, "Opalescence");
+            },
+        ),
+        (
+            "reading 11: a land that has changeling as a copy, animated",
+            |t| {
+                // Dominion Infiltration's token ("a copy of that creature, except it has
+                // changeling") of an animated Treetop Village is a land that "{1}{G}: This land
+                // becomes a 3/3 green Ape creature ..." makes a creature later.
+                let village = t.battlefield(P1, "Treetop Village");
+                t.lands(P1, "Forest", 2);
+                t.activate(P1, village, 1, &[]).expect("animated");
+                t.resolve_all();
+                t.lands(P0, "Mountain", 4);
+                let s = t.hand(P0, "Dominion Infiltration");
+                t.cast(P0, s).x(1).target(village).go();
+                t.resolve_all();
+                let copy = t.g.permanents().find(|o| o.is_token()).map(|o| o.id);
+                t.lands(P0, "Forest", 2);
+                t.activate(P0, copy.expect("the token"), 1, &[])
+                    .expect("animated");
                 t.resolve_all();
             },
         ),
@@ -546,6 +645,54 @@ pub fn boards() -> Vec<(&'static str, Build)> {
                 }
             },
         ),
+        // engine-fixes-dec25-1: a token copy of a double-faced artifact that's a creature only by
+        // Ensoul Artifact, "except it's 1/1", has no power and toughness to copy (208.3; the
+        // nightly run's seed 4000861, with Toralf's Hammer and Echoing Assault).
+        ("Endless Evil on an animated Treasure Map", |t| {
+            let map = t.battlefield(P0, "Treasure Map // Treasure Cove");
+            let ensoul = t.battlefield(P0, "Ensoul Artifact");
+            attach(t, ensoul, map);
+            let evil = t.battlefield(P0, "Endless Evil");
+            attach(t, evil, map);
+            t.set_step(P0, Step::Untap);
+            t.advance_to(P0, Step::Upkeep);
+            t.resolve_all();
+            assert_eq!(t.named_on_battlefield("Treasure Map").len(), 2);
+        }),
+        // Its review: a 1/1 red Balloon copy of a token copy that's a 4/4 Construct in addition to
+        // its other types, both of a double-faced artifact (707.3, 707.8a). Both tokens are
+        // sacrificed at the next end step, so all of it happens in one turn.
+        ("The Jolly Balloon Man on Mishra's Warform", |t| {
+            let map = t.battlefield(P0, "Treasure Map // Treasure Cove");
+            t.battlefield(P0, "Mishra, Eminent One");
+            let balloon_man = t.battlefield(P0, "The Jolly Balloon Man");
+            t.answer_targets(P0, &[Entity::Object(map)]);
+            t.set_step(P0, Step::PrecombatMain);
+            t.advance_to(P0, Step::BeginningOfCombat);
+            t.resolve_all();
+            let warform = t.named_on_battlefield("Mishra's Warform")[0];
+            t.advance_to(P0, Step::PostcombatMain);
+            t.lands(P0, "Wastes", 1);
+            t.activate(P0, balloon_man, 0, &[Entity::Object(warform)])
+                .expect("The Jolly Balloon Man's ability");
+            t.resolve_all();
+            assert_eq!(t.named_on_battlefield("Mishra's Warform").len(), 2);
+        }),
+        // rulesguru-rg08: "lands with the chosen name", with two names chosen (607.2d).
+        ("Petrified Hamlet and the names Yarok had it choose", |t| {
+            t.battlefield(P0, "Yarok, the Desecrated");
+            for name in ["Tropical Island", "Mutavault"] {
+                t.answer(
+                    P0,
+                    DecisionKind::Name,
+                    mtg_engine::decision::Answer::Text(name.into()),
+                );
+                t.battlefield(P1, name);
+            }
+            t.battlefield(P1, "Tundra");
+            t.enter(P0, "Petrified Hamlet");
+            t.resolve_all();
+        }),
         (
             "Etchings of the Chosen for El-Aurians and a changeling (702.73a)",
             |t| {
@@ -553,6 +700,88 @@ pub fn boards() -> Vec<(&'static str, Build)> {
                 t.battlefield(P0, "Grizzly Bears");
                 let e = t.battlefield(P0, "Etchings of the Chosen");
                 choose_type(t, e, "El-Aurian");
+            },
+        ),
+        // deep-review-jan1-a: the static abilities a permanent has because of a copy effect are as
+        // new as that effect (CR 613.7a; `copied-static-ability-timestamped-from-the-copy-effect`).
+        // An effect of a permanent that entered in between would be the later one otherwise:
+        // flying (613.9's example), base power and toughness, land types.
+        (
+            "Mirage Mirror becomes Levitation after Gravity Sphere",
+            |t| {
+                let mirror = t.battlefield(P0, "Mirage Mirror");
+                t.battlefield(P0, "Grizzly Bears");
+                t.battlefield(P1, "Hill Giant");
+                let levitation = t.battlefield(P1, "Levitation");
+                t.battlefield(P1, "Gravity Sphere");
+                mirror_becomes(t, mirror, levitation);
+            },
+        ),
+        ("Mirage Mirror becomes Kudo after Godhead of Awe", |t| {
+            let mirror = t.battlefield(P0, "Mirage Mirror");
+            t.battlefield(P0, "Serra Angel");
+            let kudo = t.battlefield(P1, "Kudo, King Among Bears");
+            t.battlefield(P1, "Godhead of Awe");
+            mirror_becomes(t, mirror, kudo);
+        }),
+        (
+            "Mirage Mirror becomes Blood Moon after Prismatic Omen",
+            |t| {
+                let mirror = t.battlefield(P0, "Mirage Mirror");
+                t.battlefield(P0, "Ancient Tomb");
+                let moon = t.battlefield(P1, "Blood Moon");
+                t.battlefield(P0, "Prismatic Omen");
+                mirror_becomes(t, mirror, moon);
+            },
+        ),
+        // Rune of Flight's "Equipped creature has flying." and the Hammer's "loses flying" keep
+        // their order as both get the new timestamp of the Mirror, attached last.
+        (
+            "Rune of Flight on a Mirror that becomes Colossus Hammer",
+            |t| {
+                let mirror = t.battlefield(P0, "Mirage Mirror");
+                let bears = t.battlefield(P0, "Grizzly Bears");
+                let hammer = t.battlefield(P1, "Colossus Hammer");
+                let rune = t.battlefield(P0, "Rune of Flight");
+                attach(t, rune, mirror);
+                mirror_becomes(t, mirror, hammer);
+                attach(t, mirror, bears);
+            },
+        ),
+        (
+            "Mirage Mirror becomes Colossus Hammer, then Rune of Flight",
+            |t| {
+                let mirror = t.battlefield(P0, "Mirage Mirror");
+                let bears = t.battlefield(P0, "Grizzly Bears");
+                let hammer = t.battlefield(P1, "Colossus Hammer");
+                mirror_becomes(t, mirror, hammer);
+                let rune = t.battlefield(P0, "Rune of Flight");
+                attach(t, rune, mirror);
+                attach(t, mirror, bears);
+            },
+        ),
+        // A static ability's copy effect has the Aura's timestamp, a copied full-text ability
+        // (612.6) the copy effect's.
+        (
+            "Metamorphic Alteration copying Godhead of Awe after Kudo",
+            |t| {
+                let godhead = t.battlefield(P1, "Godhead of Awe");
+                let bears = t.battlefield(P0, "Grizzly Bears");
+                t.battlefield(P0, "Serra Angel");
+                t.battlefield(P1, "Kudo, King Among Bears");
+                t.answer_choose(P0, &[Entity::Object(godhead)]);
+                cast_at(t, P0, "Metamorphic Alteration", "Island", 2, &[bears]);
+            },
+        ),
+        (
+            "Mirage Mirror becomes Volrath's Shapeshifter after Kudo",
+            |t| {
+                let mirror = t.battlefield(P0, "Mirage Mirror");
+                t.battlefield(P0, "Serra Angel");
+                let shapeshifter = t.battlefield(P1, "Volrath's Shapeshifter");
+                t.battlefield(P1, "Kudo, King Among Bears");
+                t.graveyard(P0, "Godhead of Awe");
+                mirror_becomes(t, mirror, shapeshifter);
             },
         ),
     ]
@@ -607,10 +836,7 @@ mod tests {
         // The disagreements registered readings explain (the report's table).
         assert_eq!(
             t.readings.keys().map(String::as_str).collect::<Vec<_>>(),
-            [
-                "returned-permanent-is-the-type-whenever-it-can-be",
-                "subtype-gained-only-if-it-corresponds-as-the-effect-begins"
-            ]
+            ["subtype-gained-only-if-it-corresponds-as-the-effect-begins"]
         );
     }
 }

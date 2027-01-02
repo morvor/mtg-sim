@@ -17,7 +17,7 @@ fn compiles(name: &str) {
 
 /// The players asked to choose objects since `from`, in order.
 fn choosers(t: &TestGame, from: usize) -> Vec<PlayerId> {
-    t.asked()[from..]
+    t.offered_since(from)
         .iter()
         .filter(|(_, d)| matches!(d, Decision::ChooseEntities { .. }))
         .map(|(p, _)| *p)

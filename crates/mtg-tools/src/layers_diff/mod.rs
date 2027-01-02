@@ -308,7 +308,7 @@ pub fn compare(state: &J, observed: &J) -> Result<Outcome, String> {
     let (known, mismatches): (Vec<_>, Vec<_>) = mismatches
         .into_iter()
         .map(|m| {
-            let r = known::reading(state, &computed, &m);
+            let r = known::reading(state, observed, &computed, &m);
             (m, r)
         })
         .partition(|(_, r)| r.is_some());

@@ -783,9 +783,7 @@ fn change_of_plans_creatures_connive_one_at_a_time_then_phasing_is_chosen() {
     let cop = t.hand(P0, "Change of Plans");
     let from = t.asked().len();
     t.cast(P0, cop).x(2).targets(&[obj(a), obj(b)]).go();
-    t.answer_yes(P0, true);
-    t.answer_yes(P0, true);
-    t.answer_yes(P0, false);
+    t.answer_choose(P0, &[obj(b)]);
     t.resolve_all();
     assert_eq!(
         t.counters(b, counters::PLUS1),
@@ -794,16 +792,17 @@ fn change_of_plans_creatures_connive_one_at_a_time_then_phasing_is_chosen() {
         prompts_since(&t, from)
     );
     assert_eq!(t.counters(a, counters::PLUS1), 0);
+    assert_eq!([a, b].map(|o| t.obj_now(o).phased_out), [false, true]);
     let asked = asked_since(&t, from);
     let last_discard = asked
         .iter()
         .rposition(|(_, d)| matches!(d, Decision::ChooseEntities { prompt, .. } if prompt.contains("discard")))
         .expect("discards");
-    let first_phase = asked
+    let phase = asked
         .iter()
-        .position(|(_, d)| matches!(d, Decision::YesNo { .. }))
-        .expect("phase-out choices");
-    assert!(last_discard < first_phase, "{:#?}", prompts_since(&t, from));
+        .position(|(_, d)| matches!(d, Decision::ChooseEntities { prompt, .. } if prompt.contains("phase")))
+        .expect("the choice of which phase out");
+    assert!(last_discard < phase, "{:#?}", prompts_since(&t, from));
 }
 
 // --- Elemental Expressionist ------------------------------------------------------------------

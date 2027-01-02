@@ -219,12 +219,14 @@ pub fn custom_effect(g: &mut Game, name: &str, ctx: &mut Ctx) -> bool {
         }
         OTHER_ANTE_CARDS_TO_GRAVEYARD => {
             let p = ctx.controller;
+            // (Each card, if it was a merged permanent: CR 731.3c.)
             let src = ctx.source.map(|s| g.current(s));
+            let this = src.map_or(vec![], |s| crate::merge::found_objects(g, s));
             let cards: Vec<ObjectId> = g
                 .ante
                 .iter()
                 .copied()
-                .filter(|o| Some(*o) != src && g.obj(*o).owner == p && g.obj(*o).is_card())
+                .filter(|o| !this.contains(o) && g.obj(*o).owner == p && g.obj(*o).is_card())
                 .collect();
             let moves = cards
                 .into_iter()

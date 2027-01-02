@@ -85,11 +85,7 @@ impl Renderer<'_> {
             Filter::And(v) => v.iter().collect(),
             other => vec![other],
         };
-        let (n, word) = atoms.iter().find_map(|a| match a {
-            Filter::Custom(n) => n.strip_prefix(g::AMONG_TOP_OF_GRAVEYARD)?.split_once(':'),
-            _ => None,
-        })?;
-        let n: i32 = n.parse().ok()?;
+        let (n, word) = atoms.iter().find_map(|a| g::number_and_quality(a))?;
         let q = g::quality(word)?;
         let mut owner = None;
         for a in &atoms {
@@ -157,6 +153,7 @@ impl Renderer<'_> {
             .strip_prefix(crate::player_control::WORD_OF_COMMAND)?
             .split_once(':')?;
         let slot: u8 = slot.parse().ok()?;
+        self.targets.get(slot as usize)?;
         Some(match step {
             "choose" => {
                 let t = self.target_mention(slot, Case::Poss);
@@ -352,6 +349,9 @@ impl Renderer<'_> {
         det: &super::nouns::Det,
     ) -> Option<(String, String)> {
         if let Some(r) = self.triggers_memory_event(t) {
+            return Some(r);
+        }
+        if let Some(r) = self.history7_event(t, det) {
             return Some(r);
         }
         let TriggerCond::Where { trigger, cond } = t else {

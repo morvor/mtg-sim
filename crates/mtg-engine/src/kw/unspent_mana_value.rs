@@ -9,6 +9,7 @@
 
 use crate::eval::Ctx;
 use crate::game::Game;
+use crate::types::PlayerId;
 
 /// The `Value::Custom` name for "the amount of unspent mana you have".
 pub const UNSPENT_MANA_YOU_HAVE: &str = "unspent mana you have";
@@ -20,6 +21,17 @@ pub const UNSPENT_MANA_OF_TYPE: &str = "unspent mana you have:";
 /// The `Value::Custom` name for the unspent mana of one type.
 pub fn of_type(t: crate::mana::ManaType) -> String {
     format!("{UNSPENT_MANA_OF_TYPE}{t:?}")
+}
+
+/// Whether a static ability of a permanent `p` controls counts their unspent mana, so that
+/// spending it changes what the permanents are.
+pub fn shapes_a_permanent_of(g: &Game, p: PlayerId) -> bool {
+    g.permanents().filter(|o| o.controller == p).any(|o| {
+        o.chars.abilities.iter().any(|a| {
+            matches!(a.kind, crate::ability::AbilityKind::Static(_))
+                && format!("{a:?}").contains(UNSPENT_MANA_YOU_HAVE)
+        })
+    })
 }
 
 pub struct UnspentManaValue;

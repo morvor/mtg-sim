@@ -371,7 +371,7 @@ pub fn run_game(g: &mut Game, stop: &AtomicBool) {
             return;
         }
         g.advance();
-        if g.turn.number > g.config.max_turns || g.actions_taken > g.config.max_actions {
+        if g.past_its_limits() {
             g.draw_game();
         }
     }

@@ -333,7 +333,7 @@ fn protective_sphere_chooses_a_source_sharing_a_color_with_the_mana_spent() {
     assert_eq!(t.life(P0), 19, "paid 1 life");
     t.resolve();
     let candidates = t
-        .asked()
+        .offered()
         .into_iter()
         .filter_map(|(q, d)| match d {
             Decision::ChooseEntities {

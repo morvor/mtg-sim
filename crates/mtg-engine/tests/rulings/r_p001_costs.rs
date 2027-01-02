@@ -375,7 +375,7 @@ fn cast_and_watch(t: &mut TestGame, name: &str, targets: &[Entity]) -> (usize, u
         t.answer_targets(P0, &[*e]);
     }
     t.cast(P0, card).go();
-    let asked = t.asked()[from..].to_vec();
+    let asked = t.offered_since(from).to_vec();
     (
         asked.iter().filter(|(p, _)| *p == P0).count(),
         asked.iter().filter(|(p, _)| *p != P0).count(),

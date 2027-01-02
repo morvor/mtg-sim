@@ -17,7 +17,7 @@ fn circle_choosing(t: &mut TestGame, circle: ObjectId, source: ObjectId) -> Vec<
     t.answer_choose(P0, &[Entity::Object(source)]);
     t.activate(P0, circle, 0, &[]).unwrap();
     t.resolve();
-    t.asked()[from..]
+    t.offered_since(from)
         .iter()
         .find_map(|(p, d)| match d {
             Decision::ChooseEntities {

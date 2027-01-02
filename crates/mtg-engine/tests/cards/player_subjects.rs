@@ -21,7 +21,7 @@ fn assert_supported(name: &str) {
 
 /// The "choose entities" decisions asked of `p` so far: (candidates, min, max).
 fn choices_of(t: &TestGame, p: PlayerId) -> Vec<(Vec<Entity>, u32, u32)> {
-    t.asked()
+    t.offered()
         .into_iter()
         .filter_map(|(q, d)| match d {
             Decision::ChooseEntities {

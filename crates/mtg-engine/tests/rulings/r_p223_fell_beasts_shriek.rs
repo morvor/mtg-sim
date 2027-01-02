@@ -45,12 +45,14 @@ fn each_opponent_chooses_a_creature_which_is_tapped_and_goaded() {
     let from = t.asked().len();
     t.cast(P0, shriek).go();
     // Not targeted: no target is chosen as it's cast.
-    assert!(t.asked()[from..]
+    assert!(t
+        .offered_since(from)
         .iter()
         .all(|(_, d)| !matches!(d, Decision::ChooseTargets { .. })));
     t.resolve_all();
     // P1 chose among their own creatures, then P2 (APNAP order).
-    let choices: Vec<(PlayerId, Vec<Entity>)> = t.asked()[from..]
+    let choices: Vec<(PlayerId, Vec<Entity>)> = t
+        .offered_since(from)
         .iter()
         .filter_map(|(p, d)| match d {
             Decision::ChooseEntities { candidates, .. } => Some((*p, candidates.clone())),

@@ -109,11 +109,29 @@ impl Renderer<'_> {
         } else {
             forms.push(pt.iter().map(|pt| format!("it's {pt}")).collect());
         }
-        let has = (!grants.is_empty()).then(|| format!("it has {}", join_list(&grants, "and")));
+        // "it's a Klingon Spy in addition to its other types and has menace": one subject
+        // for both clauses.
+        let has = (!grants.is_empty()).then(|| {
+            let it = if typed || pt.is_some() {
+                "{opt:it}"
+            } else {
+                "it"
+            };
+            format!("{it} has {}", join_list(&grants, "and"))
+        });
+        // "except they're 2/2 and they aren't legendary": the supertype last.
+        if let (false, Some(n), None) = (not_super.is_empty(), lead.last().cloned(), &has) {
+            if let Some(pt) = pt.iter().find(|_| !typed && !added_colors) {
+                let mut clauses = lead[..lead.len() - 1].to_vec();
+                clauses.extend([format!("it's {pt}"), n]);
+                forms.push(clauses);
+            }
+        }
         let out: Vec<String> = forms
             .into_iter()
             .map(|f| {
-                let mut clauses = lead.clone();
+                let said = f.iter().any(|c| lead.contains(c));
+                let mut clauses = if said { Vec::new() } else { lead.clone() };
                 clauses.extend(f);
                 clauses.extend(has.clone());
                 join_list(&clauses, "and")
@@ -122,4 +140,42 @@ impl Renderer<'_> {
             .collect();
         (!out.is_empty()).then_some(out)
     }
+}
+
+/// What a copy's exceptions say of the copy ("it's a Bird", "its name is ~") where that is
+/// the object itself, entering as or becoming the copy: `~it`. (A quoted ability's words
+/// are its own.)
+pub(crate) fn of_itself(exceptions: &str) -> String {
+    let own = |part: &str| -> String {
+        let mut out = String::with_capacity(part.len());
+        let mut word = String::new();
+        let mut prev = ' ';
+        for c in part.chars().chain(['\0']) {
+            if c.is_alphanumeric() || c == '\'' {
+                word.push(c);
+                continue;
+            }
+            match word.as_str() {
+                "it" if prev != '~' => out.push_str("~it"),
+                "it's" if prev != '~' => out.push_str("~it is"),
+                "its" => out.push_str("~it's"),
+                w => out.push_str(w),
+            }
+            word.clear();
+            if c != '\0' {
+                out.push(c);
+            }
+            prev = c;
+        }
+        out
+    };
+    let parts: Vec<String> = exceptions
+        .split('"')
+        .enumerate()
+        .map(|(i, part)| match i % 2 {
+            0 => own(part),
+            _ => part.to_string(),
+        })
+        .collect();
+    parts.join("\"")
 }

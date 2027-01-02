@@ -29,6 +29,15 @@ pub fn quality(word: &str) -> Option<Filter> {
     CardType::from_word(word).map(Filter::Type)
 }
 
+/// The number and the quality word of a filter that [`AMONG_TOP_OF_GRAVEYARD`] names.
+pub fn number_and_quality(f: &Filter) -> Option<(i32, &str)> {
+    let Filter::Custom(name) = f else {
+        return None;
+    };
+    let (n, word) = name.strip_prefix(AMONG_TOP_OF_GRAVEYARD)?.split_once(':')?;
+    Some((n.parse().ok()?, word))
+}
+
 /// "the top N [quality] cards of [whose] graveyard".
 pub fn top_cards_of_graveyard(n: u32, quality_word: &str, whose: PlayerRel) -> Option<Filter> {
     let q = quality(quality_word)?;

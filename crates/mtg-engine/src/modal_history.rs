@@ -8,6 +8,8 @@
 //!   if the ability is later countered or its targets become illegal.
 //! * With every mode already chosen, no mode can be chosen, so the ability is removed from
 //!   the stack (CR 700.2b, 603.3c).
+//! * An ability that goes and comes back, or whose text is changed, is the same one: its
+//!   modes stay chosen (`ability_origin::counted_as`).
 //!
 //! Also the numbers chosen for an object by "choose a number between 1 and 5 that hasn't
 //! been chosen" ([`crate::ability::ChoiceKind::NumberNotChosen`]): kept for that object
@@ -23,7 +25,8 @@ use std::collections::BTreeMap;
 /// Which modes have been chosen for each object's modal ability, and on which turn.
 #[derive(Clone, Debug, Default)]
 pub struct ModalHistory {
-    /// (source object, ability uid) → (mode index, turn number) for each choice.
+    /// (source object, ability, `ability_origin::counted_as`) → (mode index, turn number) for
+    /// each choice.
     pub chosen: BTreeMap<(ObjectId, u64), Vec<(usize, u32)>>,
     /// Source object → the numbers chosen for it by "that hasn't been chosen" choices.
     pub numbers: BTreeMap<ObjectId, Vec<i32>>,
@@ -42,14 +45,19 @@ pub fn record_number(g: &mut Game, src: ObjectId, n: i32) {
     g.modal_history.numbers.entry(src).or_default().push(n);
 }
 
-/// Whose ability a stack object is: the source and the ability's uid; a spell is its own
-/// source.
+/// Whose ability a stack object is: the source and the ability ([`of_ability`]); a spell is its
+/// own source.
 fn key(g: &Game, stack_obj: ObjectId) -> (ObjectId, u64) {
     match g.obj(stack_obj).stack.as_ref().map(|s| &s.kind) {
         Some(StackKind::Activated { source, ability })
-        | Some(StackKind::Triggered { source, ability }) => (*source, ability.uid),
+        | Some(StackKind::Triggered { source, ability }) => of_ability(*source, ability.uid),
         _ => (stack_obj, 0),
     }
+}
+
+/// What the choices for the ability `uid` of `source` are kept under.
+fn of_ability(source: ObjectId, uid: u64) -> (ObjectId, u64) {
+    (source, crate::ability_origin::counted_as(uid))
 }
 
 /// Whether mode `i` may be chosen under this chooser for the ability `(source, uid)`, or for
@@ -66,7 +74,7 @@ pub fn may_choose(
     let turn = g.turn.number;
     !g.modal_history
         .chosen
-        .get(&uid.map_or_else(|| key(g, obj), |uid| (obj, uid)))
+        .get(&uid.map_or_else(|| key(g, obj), |uid| of_ability(obj, uid)))
         .is_some_and(|v| v.iter().any(|(m, t)| *m == i && (!this_turn || *t == turn)))
 }
 

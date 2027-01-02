@@ -59,6 +59,13 @@ impl Renderer<'_> {
     /// A static ability's rule.
     pub(crate) fn game_rule(&mut self, r: &GameRule) -> String {
         match r {
+            GameRule::TappedForPowerAs { who, how } => {
+                let s = self.noun_det(who, Det::Each);
+                let how: Vec<&str> = how.iter().map(|n| n.as_str()).collect();
+                let does = tapped_for_power_as(&how);
+                does.map(|d| format!("{s} {d}"))
+                    .unwrap_or_else(|| self.gap(format!("{r:?}")))
+            }
             GameRule::CantBeAttacked(f) => {
                 let s = self.affected_subject(f);
                 format!("{s} can't be attacked")
@@ -511,4 +518,41 @@ pub(super) fn join_cant_be_attacked(a: &str, b: &str) -> Option<String> {
     let head = a.strip_suffix(" can't be attacked")?;
     let rest = b.strip_prefix(head)?.strip_prefix(" has \"")?;
     Some(format!("{head} can't be attacked and has \"{rest}."))
+}
+
+/// What the statics of `kw/crew.rs` named `names` say of a creature: "crews Vehicles and
+/// stations permanents as though its power were two greater", "stations permanents using its
+/// toughness rather than its power".
+pub(super) fn tapped_for_power_as(names: &[&str]) -> Option<String> {
+    let mut verbs = Vec::new();
+    let mut how = None;
+    for n in names {
+        let (kw, h) = n.strip_prefix("tap_total_power:")?.split_once(':')?;
+        let (h, verb) = match (kw, h.strip_suffix(":Spacecraft")) {
+            ("Station", Some(h)) => (h, "stations Spacecraft"),
+            ("Station", None) => (h, "stations permanents"),
+            ("Crew", None) => (h, "crews Vehicles"),
+            ("Saddle", None) => (h, "saddles Mounts"),
+            _ => return None,
+        };
+        if *how.get_or_insert(h) != h {
+            return None;
+        }
+        verbs.push(verb);
+    }
+    let how = how?;
+    let how = if how == "toughness" {
+        "using its toughness rather than its power".to_string()
+    } else if let Some(n) = how.strip_prefix('+') {
+        let n = number_word(n.parse().ok()?);
+        format!("as though its power were {n} greater")
+    } else {
+        let n = match how {
+            "x2" => "doubled",
+            "x3" => "tripled",
+            _ => return None,
+        };
+        format!("as though {{alt:its|his|her}} power were {n}")
+    };
+    Some(format!("{} {how}", verbs.join(" and ")))
 }

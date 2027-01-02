@@ -278,7 +278,8 @@ fn doom_foretold_a_player_who_can_sacrifice_must() {
     let from = t.asked().len();
     t.advance_to(P1, Step::Upkeep);
     t.resolve_all();
-    let asked: Vec<_> = t.asked()[from..]
+    let asked: Vec<_> = t
+        .offered_since(from)
         .iter()
         .filter_map(|(p, d)| match d {
             Decision::ChooseEntities {

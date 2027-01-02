@@ -363,13 +363,16 @@ fn for_mana(s: &str) -> Option<Option<ManaType>> {
 
 /// The trigger for "[filter] tapped for [a type of mana]". Plain "for mana" triggers are
 /// parsed by the general tapped-for-mana pattern (`triggers_mana.rs`).
-fn tapped_cond(filter: Filter, mana: Option<ManaType>) -> Option<TriggerCond> {
-    mana.map(|t| TriggerCond::TappedForManaOfType { filter, mana: t })
+fn tapped_cond(who: PlayerRel, filter: Filter, mana: Option<ManaType>) -> Option<TriggerCond> {
+    mana.map(|t| TriggerCond::TappedForManaOfType {
+        who,
+        filter,
+        mana: t,
+    })
 }
 
 /// Tapped-for-mana-of-a-type trigger conditions (CR 106.12a): "you tap a permanent for
-/// {c}", "a land is tapped for {g}". The player who taps a permanent for mana is its
-/// controller, so "you tap" / "an opponent taps" restrict the permanent's controller.
+/// {c}", "a land is tapped for {g}".
 fn tapped_for_mana_trigger(l: &str) -> Option<(TriggerCond, Sel, PlayerRef)> {
     let l = end(l);
     // "[player] taps [object] for mana"
@@ -390,12 +393,8 @@ fn tapped_for_mana_trigger(l: &str) -> Option<(TriggerCond, Sel, PlayerRef)> {
                 (f, rest)
             };
             let mana = for_mana(rest)?;
-            let filter = match who {
-                PlayerRel::Any => filter,
-                rel => Filter::and(vec![filter, Filter::ControlledBy(rel)]),
-            };
             return Some((
-                tapped_cond(filter, mana)?,
+                tapped_cond(who, filter, mana)?,
                 Sel::TriggerObject,
                 PlayerRef::TriggerPlayer,
             ));
@@ -424,7 +423,7 @@ fn tapped_for_mana_trigger(l: &str) -> Option<(TriggerCond, Sel, PlayerRef)> {
         f
     };
     Some((
-        tapped_cond(filter, mana)?,
+        tapped_cond(PlayerRel::Any, filter, mana)?,
         Sel::TriggerObject,
         PlayerRef::TriggerPlayer,
     ))
@@ -438,7 +437,7 @@ inventory::submit! { TriggerPattern { name: "r106 tapped for mana", priority: 60
 fn produce_mana_replacement(l: &str, text: &str, _ctx: &CompileContext) -> Option<Vec<Ability>> {
     let r = l.strip_prefix("if ")?;
     let (cond, action) = r.split_once(", it produces ")?;
-    let filter = if let Some(x) = cond.strip_prefix("you tap ") {
+    let (who, filter) = if let Some(x) = cond.strip_prefix("you tap ") {
         let x = x
             .strip_prefix("a ")
             .or_else(|| x.strip_prefix("an "))
@@ -447,7 +446,7 @@ fn produce_mana_replacement(l: &str, text: &str, _ctx: &CompileContext) -> Optio
         if end(tail) != "for mana" {
             return None;
         }
-        f.you_control()
+        (PlayerRel::You, f)
     } else {
         let (subject, tail) = cond.split_once(" is tapped ")?;
         if end(tail) != "for mana" {
@@ -461,7 +460,7 @@ fn produce_mana_replacement(l: &str, text: &str, _ctx: &CompileContext) -> Optio
         if !end(t2).is_empty() {
             return None;
         }
-        f
+        (PlayerRel::Any, f)
     };
     let action = end(action);
     let act = match action {
@@ -480,7 +479,7 @@ fn produce_mana_replacement(l: &str, text: &str, _ctx: &CompileContext) -> Optio
     Some(vec![AbilityDef::new(
         AbilityKind::Static(StaticAbility::new(StaticEffect::Replacement(
             ReplacementDef {
-                event: ReplacementEvent::ProduceMana(filter),
+                event: ReplacementEvent::ProduceMana { who, filter },
                 action: act,
                 self_replacement: false,
                 optional: false,
@@ -516,6 +515,12 @@ fn mana_spent_trigger(block: &str, ctx: &CompileContext) -> Option<Vec<Ability>>
         Some(_) => return None,
         None => (spell_s, false),
     };
+    // "to cast an Aura spell this turn": not in a later one, if the mana lasts.
+    let (spell_s, this_turn) = match spell_s.strip_suffix(" this turn") {
+        Some(s) if !on_abilities => (s, true),
+        Some(_) => return None,
+        None => (spell_s, false),
+    };
     let spell_s = spell_s
         .strip_prefix("a ")
         .or_else(|| spell_s.strip_prefix("an "))
@@ -534,7 +539,11 @@ fn mana_spent_trigger(block: &str, ctx: &CompileContext) -> Option<Vec<Ability>>
         // "a Dragon creature spell": a second narrowing noun.
         crate::oracle::patterns::mana_restrictions::spell_alternatives(spell_s)?
     };
-    let spell_filter = Filter::and(vec![f, Filter::Spell]);
+    let mut spell_filter = vec![f, Filter::Spell];
+    if this_turn {
+        spell_filter.push(Filter::Custom(crate::kw::history_7::THIS_TURN.into()));
+    }
+    let spell_filter = Filter::and(spell_filter);
     let body = match end(eff_s) {
         "copy that spell and you may choose new targets for the copy" if !on_abilities => {
             Body::effect(Effect::CopySpell {
@@ -578,7 +587,8 @@ fn mana_spent_trigger(block: &str, ctx: &CompileContext) -> Option<Vec<Ability>>
             abilities: on_abilities,
             additional: false,
         };
-        act.is_mana_ability = act.body.targets.is_empty();
+        // (A loyalty ability is never a mana ability, CR 605.1a.)
+        act.is_mana_ability = act.body.targets.is_empty() && !act.is_loyalty;
         out.push(AbilityDef::new(AbilityKind::Activated(act), block));
     }
     Some(out)

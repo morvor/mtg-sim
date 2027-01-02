@@ -1,6 +1,6 @@
 //! "Damage that would reduce your life total to less than 1 reduces it to 1 instead"
 //! (`src/oracle/patterns/replacements_life.rs`) and "instead create those tokens plus an
-//! additional Treasure token" (`src/oracle/patterns/replacements_tokens.rs`).
+//! additional Treasure token" (`src/oracle/patterns/replacements_tokens_plus.rs`).
 
 use mtg_engine::testing::*;
 use mtg_engine::*;

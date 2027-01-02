@@ -9,7 +9,7 @@ use mtg_engine::ability::{TargetGroup as G, TotalStat, Value};
 use mtg_engine::decision::{Answer, Decision};
 use mtg_engine::eval::Ctx;
 use mtg_engine::object::{CastMethod, Zone};
-use mtg_engine::target_groups::{group_ok, retain_choosable};
+use mtg_engine::target_groups::{group_ok, retain_choosable, retain_choosable_with};
 use mtg_engine::testing::*;
 use mtg_engine::types::{CardType, Color};
 use mtg_engine::*;
@@ -271,7 +271,7 @@ fn every_relationship_offers_exactly_what_some_legal_choice_includes() {
             (4, 5),
             (0, 10),
         ] {
-            let mut want: Vec<Entity> = Vec::new();
+            let mut legal: Vec<Vec<Entity>> = Vec::new();
             for bits in 1u32..1 << cands.len() {
                 if (min..=max).contains(&bits.count_ones()) {
                     let set: Vec<Entity> = (0..cands.len())
@@ -279,16 +279,34 @@ fn every_relationship_offers_exactly_what_some_legal_choice_includes() {
                         .map(|i| cands[i])
                         .collect();
                     if group_ok(&t.g, g, &set, &ctx) {
-                        want.extend(set);
+                        legal.push(set);
                     }
                 }
             }
-            want.sort();
-            want.dedup();
+            let including = |needed: &[Entity]| {
+                let with =
+                    |s: &&Vec<Entity>| needed.is_empty() || s.iter().any(|x| needed.contains(x));
+                let mut v: Vec<Entity> = legal.iter().filter(with).flatten().copied().collect();
+                v.sort();
+                v.dedup();
+                v
+            };
+            let (least, most) = (min as usize, max as usize);
             let mut got = cands.clone();
-            retain_choosable(&t.g, g, &mut got, min as usize, max as usize, &ctx);
+            retain_choosable(&t.g, g, &mut got, least, most, &ctx);
             got.sort();
-            assert_eq!(got, want, "{g:?}, {min} to {max} targets");
+            assert_eq!(got, including(&[]), "{g:?}, {min} to {max} targets");
+            // Where one of some of them must be chosen: those that go with one, if any does.
+            for needed in [&cands[..1], &cands[1..3], &cands[4..6], &cands[8..]] {
+                let mut with = got.clone();
+                retain_choosable_with(&t.g, g, &mut with, needed, (least, most), &ctx);
+                with.sort();
+                let want = match including(needed) {
+                    v if v.is_empty() => got.clone(),
+                    v => v,
+                };
+                assert_eq!(with, want, "{g:?}, {min} to {max} targets, {needed:?}");
+            }
         }
     }
 }
@@ -306,32 +324,55 @@ fn a_target_that_must_be_chosen_still_goes_with_the_others() {
     let guard = t.battlefield(P1, "Coalition Honor Guard");
     t.lands(P0, "Island", 2);
     let c = t.hand(P0, "Run Away Together");
-    t.answer_targets(P0, &[e(bears), e(giant)]);
+    t.answer_targets(P0, &[e(bears), e(guard)]);
     t.cast(P0, c).go();
-    exactly(&offers(&t, P0)[0], &[bears, giant, guard], "every creature");
+    exactly(&offers(&t, P0)[0], &[bears, guard], "not two of P1's");
     t.resolve_all();
     assert!(!t.on_battlefield(guard) && t.in_hand(P1, "Coalition Honor Guard"));
     assert!(!t.on_battlefield(bears) && t.in_hand(P0, "Grizzly Bears"));
-    assert!(t.on_battlefield(giant), "not two of P1's creatures");
+    assert!(t.on_battlefield(giant));
 
-    // "Choose two target creatures controlled by the same player.": neither of the targets
-    // chosen can go with it, so the player chooses another that can.
-    interp!("together-targets-replaced-by-the-first-group");
+    // "Choose two target creatures controlled by the same player.": two of P1's, the Flagbearer
+    // in the place of one of two others.
     let mut t = TestGame::new(2);
-    let mine = ["Grizzly Bears", "Hill Giant"].map(|n| t.battlefield(P0, n));
+    for n in ["Grizzly Bears", "Hill Giant"] {
+        t.battlefield(P0, n);
+    }
     let guard = t.battlefield(P1, "Coalition Honor Guard");
     let theirs = ["Gray Ogre", "Craw Wurm"].map(|n| t.battlefield(P1, n));
     t.lands(P0, "Island", 2);
     t.lands(P0, "Swamp", 2);
     let c = t.hand(P0, "Barrin's Spite");
-    t.answer_targets(P0, &mine.map(e));
+    t.answer_targets(P0, &theirs.map(e));
+    let spell = t.cast(P0, c).go();
+    let asked = offers(&t, P0);
+    assert_eq!(asked.len(), 1);
+    exactly(&asked[0], &[guard, theirs[0], theirs[1]], "P1's creatures");
+    let targets = |t: &TestGame, spell: ObjectId| {
+        t.g.obj(spell).stack.as_ref().unwrap().chosen[0].targets[0].clone()
+    };
+    assert_eq!(targets(&t, spell), [e(guard), e(theirs[1])]);
+
+    // Two of P2's, which cost {2} more to target than there is mana for (Callaphe, Beloved of
+    // the Sea: "Creatures and enchantments you control have 'Spells your opponents cast that
+    // target this permanent cost {1} more to cast.'"): neither can go with it, so the player
+    // chooses another that can.
+    interp!("together-targets-replaced-by-the-first-group");
+    let mut t = TestGame::new(3);
+    let guard = t.battlefield(P1, "Coalition Honor Guard");
+    let theirs = ["Gray Ogre", "Craw Wurm"].map(|n| t.battlefield(P1, n));
+    let dear = ["Callaphe, Beloved of the Sea", "Hill Giant"].map(|n| t.battlefield(P2, n));
+    t.lands(P0, "Island", 2);
+    t.lands(P0, "Swamp", 2);
+    let c = t.hand(P0, "Barrin's Spite");
+    t.answer_targets(P0, &dear.map(e));
     t.answer_targets(P0, &[e(theirs[1])]);
     let spell = t.cast(P0, c).go();
     let asked = offers(&t, P0);
     assert_eq!(asked.len(), 2);
+    exactly(&asked[0], &[guard, theirs[0], theirs[1]], "P1's creatures");
     exactly(&asked[1], &theirs, "P1's others");
-    let targets = &t.g.obj(spell).stack.as_ref().unwrap().chosen[0].targets[0];
-    assert_eq!(targets, &vec![e(guard), e(theirs[1])]);
+    assert_eq!(targets(&t, spell), [e(guard), e(theirs[1])]);
 }
 
 #[test]

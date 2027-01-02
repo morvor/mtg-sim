@@ -860,7 +860,7 @@ fn p_face_up_or(l: &str, b: &mut Builder) -> Option<Effect> {
         let c = parse_clause(second, b)?;
         Some(Effect::ChooseOne {
             who: PlayerRef::You,
-            options: vec![("Turn it face up".into(), a), ("The other".into(), c)],
+            options: vec![("Turn it face up".into(), a), (second.into(), c)],
         })
     })();
     if parsed.is_none() || b.targets.len() != saved.0 {

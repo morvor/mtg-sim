@@ -20,7 +20,7 @@ fn materials(t: &mut TestGame, p: PlayerId, objs: &[ObjectId]) {
 
 /// The objects offered as materials for the last craft activation.
 fn offered(t: &TestGame) -> Vec<Entity> {
-    t.asked()
+    t.offered()
         .into_iter()
         .rev()
         .find_map(|(_, d)| match d {

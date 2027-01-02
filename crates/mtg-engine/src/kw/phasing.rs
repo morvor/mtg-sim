@@ -118,6 +118,7 @@ pub fn as_it_last_existed(g: &mut Game) {
             controller: std::mem::replace(&mut o.controller, last.controller),
             chars: std::mem::replace(&mut o.chars, last.chars),
             copiable: std::mem::replace(&mut o.copiable, last.copiable),
+            copiable_changes: std::mem::replace(&mut o.copiable_changes, last.copiable_changes),
             base_pt: std::mem::replace(&mut o.base_pt, last.base_pt),
         }));
     }
@@ -204,6 +205,7 @@ pub fn phase_out(g: &mut Game, objs: Vec<ObjectId>) {
             controller: under,
             chars: o.chars.clone(),
             copiable: o.copiable.clone(),
+            copiable_changes: o.copiable_changes.clone(),
             base_pt: o.base_pt,
         }));
         phased.push(id);
@@ -261,6 +263,7 @@ pub fn phase_in(g: &mut Game, id: ObjectId) {
         if let Some(now) = ob.phased_out_now.take() {
             ob.chars = now.chars;
             ob.copiable = now.copiable;
+            ob.copiable_changes = now.copiable_changes;
             ob.base_pt = now.base_pt;
         }
     }

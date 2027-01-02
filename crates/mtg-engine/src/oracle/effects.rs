@@ -276,6 +276,19 @@ pub fn parse_body_with_it(text: &str, ctx: &CompileContext, it: Sel) -> Option<B
     })
 }
 
+/// Parses a body in which the phrase `name` ("that card") means `sel` (e.g. the card an
+/// activated ability's cost sacrificed, CR 400.7j).
+pub fn parse_body_naming(text: &str, ctx: &CompileContext, name: &str, sel: Sel) -> Option<Body> {
+    let mut b = Builder::new(ctx);
+    b.named.push((name.to_string(), sel));
+    let effect = parse_effect_text(text.trim(), &mut b)?;
+    Some(Body {
+        targets: b.targets,
+        effect,
+        modal: None,
+    })
+}
+
 /// Parses a body inside a triggered ability (pronouns refer to the trigger object).
 pub fn parse_trigger_body(
     text: &str,
@@ -470,13 +483,15 @@ pub(crate) fn parse_modal(
 }
 
 /// A mode's text without its flavor word ("Cure Wounds — You gain 2 life."): flavor words
-/// have no rules meaning (CR 207.2d).
+/// have no rules meaning (CR 207.2d). One with a comma is written like a title ("Temba, His
+/// Arms Wide — ...").
 pub fn strip_flavor_word(mode: &str) -> &str {
     match mode.split_once(" — ") {
         Some((head, rest))
             if !head.is_empty()
                 && head.split_whitespace().count() <= 6
-                && !head.contains(['{', ':', '"', '.', ','])
+                && !head.contains(['{', ':', '"', '.'])
+                && (!head.contains(',') || super::is_title_cased(head))
                 && head
                     .chars()
                     .next()
@@ -512,7 +527,10 @@ pub fn split_sentences(t: &str) -> Vec<String> {
                 .get(i + 2)
                 .is_some_and(|c| c.is_uppercase() || *c == '~' || c.is_ascii_digit());
         if quote_ends_sentence
-            || *ch == '.' && !in_quote && (i + 1 == chars.len() || chars[i + 1] == ' ')
+            || *ch == '.'
+                && !in_quote
+                && (i + 1 == chars.len()
+                    || chars[i + 1] == ' ' && !super::self_refs::ends_in_abbreviated_title(&cur))
         {
             let s = cur.trim().to_string();
             if !s.is_empty() {
@@ -602,9 +620,13 @@ pub fn parse_effect_text(t: &str, b: &mut Builder) -> Option<Effect> {
             b.sentences += 1;
         } else {
             let before = (b.it.clone(), b.targets.len());
-            let parsed = parse_sentence(&s, b).and_then(|e| {
-                super::patterns::filters_relational::resolve_in_sentence(e, b, before)
-            });
+            let parsed = if super::patterns::delayed_grammar::is_about_delayed(&s, effects.last()) {
+                None
+            } else {
+                parse_sentence(&s, b).and_then(|e| {
+                    super::patterns::filters_relational::resolve_in_sentence(e, b, before)
+                })
+            };
             let Some(mut e) = parsed else {
                 // "Mill a card. You may put a land card milled this way into your hand. You
                 // gain 2 life if a Lesson card is milled this way.": a sentence about what
@@ -718,6 +740,24 @@ pub fn parse_effect_text(t: &str, b: &mut Builder) -> Option<Effect> {
     Some(crate::trigger_timing::join_instructions(effects))
 }
 
+/// Whether `e` only allows a player to play something for a while ("you may play an additional
+/// land this turn", CR 305.2; "you may cast it from your graveyard ... until the end of your
+/// next turn", CR 601.3): they choose to when they could play it, so there's nothing to choose
+/// as the effect is created.
+fn only_permits(e: &Effect) -> bool {
+    match e {
+        Effect::GrantPlayPermission { .. }
+        | Effect::AddPlayerEffect {
+            effect: PlayerModification::AdditionalLandPlays(_),
+            ..
+        } => true,
+        Effect::WithPlayTerms { effect, .. } | Effect::Repeat { effect, .. } => {
+            only_permits(effect)
+        }
+        _ => false,
+    }
+}
+
 /// Parses one sentence.
 pub fn parse_sentence(s: &str, b: &mut Builder) -> Option<Effect> {
     let lower = s.to_lowercase();
@@ -764,6 +804,9 @@ pub fn parse_sentence(s: &str, b: &mut Builder) -> Option<Effect> {
         // "... as though those cards were in your graveyard": a permission (CR 609.4, see
         // `patterns::graveyard_play_swap`).
         || (l.starts_with("you may ") && l.ends_with(" as though those cards were in your graveyard"))
+        // "You may have any number of them phase out.": which of them is the choice (see
+        // `patterns::targets_grammar_2`).
+        || l.starts_with("you may have any number of ")
     {
         if let Some(e) = parse_simple(l, b) {
             return Some(e);
@@ -786,7 +829,12 @@ pub fn parse_sentence(s: &str, b: &mut Builder) -> Option<Effect> {
         // put a +1/+1 counter on ~" (Talus Paladin): two choices made separately, not one
         // choice covering both. (Permissions joined this way, "..., and you may spend
         // mana as though ...", are read as permissions elsewhere.)
-        if let Some((first, second)) = r.split_once(", and you may ") {
+        // "You may tap or untap target permanent, then you may tap or untap another target
+        // permanent" (Hidden Strings) too: declining the first leaves the second.
+        if let Some((first, second)) = r
+            .split_once(", and you may ")
+            .or_else(|| r.split_once(", then you may "))
+        {
             const PERMISSIONS: [&str; 4] = ["spend ", "play ", "cast ", "look at "];
             if !PERMISSIONS
                 .iter()
@@ -808,7 +856,7 @@ pub fn parse_sentence(s: &str, b: &mut Builder) -> Option<Effect> {
         }
         let e = parse_clause(r, b)?;
         // "You may pay {1}{G} any number of times": how many times is the choice.
-        if matches!(e, Effect::PayAnyNumberOfTimes { .. }) {
+        if matches!(e, Effect::PayAnyNumberOfTimes { .. }) || only_permits(&e) {
             return Some(e);
         }
         return Some(Effect::May {
@@ -852,6 +900,15 @@ pub fn parse_sentence(s: &str, b: &mut Builder) -> Option<Effect> {
             }
             _ => rest,
         };
+        // "... onto another target artifact. ... If ~ has no +1/+1 counters on it, convert
+        // it." (Blaster, Morale Booster): so is an object "it", after a condition about what
+        // the source is or has now ("If ~ was kicked, ... it" may be about its target).
+        if ["has ", "doesn't have ", "is ", "isn't "]
+            .iter()
+            .any(|v| l.strip_prefix("if ~ ").is_some_and(|c| c.starts_with(v)))
+        {
+            b.it = Sel::This;
+        }
         let first_new_target = b.targets.len();
         let Some(e) = parse_clause(rest, b) else {
             // Read again by the patterns as a whole ("If each opponent chose silence, ~
@@ -937,7 +994,9 @@ pub fn parse_clause(l: &str, b: &mut Builder) -> Option<Effect> {
         if let Some((a, c)) = l.split_once(sep) {
             // "Sacrifice ~ unless you sacrifice a land and lose 3 life": the second half is
             // part of what "unless" offers.
-            if super::patterns::unless_grammar::offers_both(a, c, sep.contains("then")) {
+            if super::patterns::unless_grammar::offers_both(a, c, sep.contains("then"))
+                || super::patterns::player_subjects::theirs_too(a, c)
+            {
                 continue;
             }
             let saved_targets = b.targets.len();
@@ -975,11 +1034,17 @@ pub fn parse_clause(l: &str, b: &mut Builder) -> Option<Effect> {
                 // Second half may omit the subject: "draw a card and lose 1 life"; or be
                 // optional: "draw a card, then you may cast a spell ...".
                 let optional = matches!(sep, ", then " | " and then ") && c.starts_with("you may ");
+                let and = matches!(sep, ", and " | " and ");
                 if let Some(ec) = parse_simple(c, b)
                     .or_else(|| parse_clause(c, b))
                     .or_else(|| optional.then(|| parse_sentence(c, b)).flatten())
+                    .filter(|ec| {
+                        !and || !super::patterns::pump_combat_tricks::outlasts_leading_duration(
+                            a, ec,
+                        )
+                    })
                 {
-                    if matches!(sep, ", and " | " and ") {
+                    if and {
                         share_duration(&mut ea, a, c);
                     }
                     // "its owner draws that many cards and each other player loses that
@@ -987,26 +1052,24 @@ pub fn parse_clause(l: &str, b: &mut Builder) -> Option<Effect> {
                     let ec =
                         super::patterns::each_other_player_of_trigger::other_than_first(&ea, c, ec);
                     // "Create two 1/1 blue Fish creature tokens and create two tapped
-                    // Treasure tokens.": each "create" is an instruction of its own (CR
-                    // 608.2c), a creation of its own, unlike one "create" naming several
-                    // kinds ("create a Food token and a Treasure token", which `parse_simple`
-                    // reads whole; `trigger_timing::creates_tokens_together`). The second
-                    // keeps a sequence of its own, so the two aren't taken for one.
-                    let creation = |e: &Effect| {
-                        matches!(
-                            e,
-                            Effect::CreateToken { .. } | Effect::CreateTokenWithPT { .. }
-                        )
-                    };
-                    if creation(&ea)
-                        && creation(&ec)
-                        && (c.starts_with("create ") || c.starts_with("you create "))
-                    {
+                    // Treasure tokens.", "put a +1/+1 counter on target creature, then put a
+                    // +1/+1 counter on each ...": each verb is an instruction of its own (CR
+                    // 608.2c), an event of its own, unlike one "create" or "put" naming
+                    // several kinds or objects ("create a Food token and a Treasure token",
+                    // which `parse_simple` reads whole; `trigger_timing::happens_together`).
+                    // The second keeps a sequence of its own, so the two aren't taken for one.
+                    let own_verb = ["create ", "you create ", "put ", "you put "]
+                        .iter()
+                        .any(|v| c.starts_with(v));
+                    let mut two = vec![ea, ec];
+                    if own_verb && crate::trigger_timing::happens_together(&two) {
+                        let ec = two.pop().expect("two instructions");
                         let mut v: Vec<Effect> = store.into_iter().collect();
-                        v.extend([ea, Effect::Seq(vec![ec])]);
+                        v.append(&mut two);
+                        v.push(Effect::Seq(vec![ec]));
                         return Some(Effect::Seq(v));
                     }
-                    return Some(Effect::seq(store.into_iter().chain([ea, ec]).collect()));
+                    return Some(Effect::seq(store.into_iter().chain(two).collect()));
                 }
             }
             b.targets.truncate(saved_targets);
@@ -1584,8 +1647,34 @@ pub fn parse_simple(l: &str, b: &mut Builder) -> Option<Effect> {
     Some(e)
 }
 
+/// Whether `l` breaks off within a list of types ("put all artifact, creature, land" of "put all
+/// artifact, creature, land, and planeswalker cards ... onto the battlefield"): "all" is followed
+/// by a plural, so no pattern understands it. The patterns that split a clause at each comma and
+/// "and" would try each such part in turn, and every way to say it.
+fn breaks_off_within_types(l: &str) -> bool {
+    const TYPES: [&str; 9] = [
+        "artifact",
+        "battle",
+        "creature",
+        "enchantment",
+        "instant",
+        "land",
+        "permanent",
+        "planeswalker",
+        "sorcery",
+    ];
+    l.rsplit_once(" all ").is_some_and(|(_, list)| {
+        list.trim_end_matches(',')
+            .split(", ")
+            .all(|t| TYPES.contains(&t))
+    })
+}
+
 fn parse_simple_clause(l: &str, b: &mut Builder) -> Option<Effect> {
     let l = end(l);
+    if breaks_off_within_types(l) {
+        return None;
+    }
     type P = fn(&str, &mut Builder) -> Option<Effect>;
     const PATTERNS: &[P] = &[
         p_damage,
@@ -1631,6 +1720,7 @@ fn parse_simple_clause(l: &str, b: &mut Builder) -> Option<Effect> {
 
 /// "~ deals N damage to X", "~ deals damage equal to ... to X", divided damage.
 fn p_damage(l: &str, b: &mut Builder) -> Option<Effect> {
+    let (mentioned, targets) = (b.it.clone(), b.targets.len());
     let (src, rest): (Sel, String) = if let Some(r) = l.strip_prefix("~ deals ") {
         (Sel::This, r.to_string())
     } else if super::patterns::pronoun_groups::plural_pronoun(l).is_some() {
@@ -1713,6 +1803,19 @@ fn p_damage(l: &str, b: &mut Builder) -> Option<Effect> {
             super::patterns::damage_removal::other_than_damage_source(spec, &src);
         }
     }
+    // "Target creature you control deals damage equal to its power to that permanent."
+    // (Flourishing Grapple): to what was mentioned before it; to itself would be "to itself".
+    let to = match (&src, &to) {
+        (Sel::Target(s), Sel::Target(t))
+            if s == t
+                && *s as usize >= targets
+                && rest.starts_with("that ")
+                && !matches!(mentioned, Sel::None | Sel::This) =>
+        {
+            mentioned
+        }
+        _ => to,
+    };
     let to = other_than_subject(to, &src);
     Some(Effect::DealDamage {
         source: src,
@@ -1986,6 +2089,33 @@ fn p_exile(l: &str, b: &mut Builder) -> Option<Effect> {
     })
 }
 
+/// What an instruction about "[object] from your graveyard" moves: the object named, if
+/// that's where it is (CR 101.3). A target or a described group says so itself.
+pub(crate) fn in_your_graveyard(what: Sel) -> Sel {
+    let place = [
+        Filter::InZone(ZoneKind::Graveyard),
+        Filter::OwnedBy(PlayerRel::You),
+    ];
+    match what {
+        // "Return ~ from your graveyard to the battlefield": the object the source became
+        // (CR 400.7), not when another player controlled the source and it went to its
+        // owner's graveyard (CR 404.2), or when it was discarded into exile.
+        Sel::This => {
+            let own = Filter::Custom(SmolStr::new(
+                crate::kw::hand_graveyard_actions::SOURCE_OR_NEXT,
+            ));
+            Sel::All(Filter::and([vec![own], place.to_vec()].concat()))
+        }
+        // "Return it from your graveyard to ..." about a card an earlier instruction or
+        // the event put there: a card discarded with madness, or discarded or milled under
+        // Rest in Peace, is in exile.
+        Sel::Var(_) | Sel::TriggerObject | Sel::TriggerObjects => {
+            Sel::Matching(Box::new(what), Filter::and(place.to_vec()))
+        }
+        what => what,
+    }
+}
+
 /// "return target creature to its owner's hand", "return target creature card from your
 /// graveyard to your hand", "... to the battlefield [tapped [and attacking]]".
 fn p_return(l: &str, b: &mut Builder) -> Option<Effect> {
@@ -1993,17 +2123,8 @@ fn p_return(l: &str, b: &mut Builder) -> Option<Effect> {
     let (mut what, tail) = object_ref(r, b)?;
     let t = tail.trim();
     let from_your_graveyard = t.strip_prefix("from your graveyard").map(str::trim);
-    // "Return ~ from your graveyard to the battlefield": only if the card (the object the
-    // source became, CR 400.7) is in its controller's graveyard — not when another player
-    // controlled the source and it went to its owner's graveyard (CR 404.2).
-    if from_your_graveyard.is_some() && matches!(what, Sel::This) {
-        what = Sel::All(Filter::and(vec![
-            Filter::Custom(SmolStr::new(
-                crate::kw::hand_graveyard_actions::SOURCE_OR_NEXT,
-            )),
-            Filter::InZone(ZoneKind::Graveyard),
-            Filter::OwnedBy(PlayerRel::You),
-        ]));
+    if from_your_graveyard.is_some() {
+        what = in_your_graveyard(what);
     }
     let t = from_your_graveyard.unwrap_or(t);
     let t = t

@@ -99,16 +99,19 @@ fn exile_target_and_top_card(l: &str, b: &mut Builder) -> Option<Effect> {
 
 inventory::submit! { EffectPattern { name: "card flow 4: exile target [permanent] and the top card of your library", priority: 90, parse: exile_target_and_top_card } }
 
+/// CR 406.3: the player told to look at the cards may go on looking at them in exile.
 fn look_at_hand_and_exile_face_down(l: &str, b: &mut Builder) -> Option<Effect> {
     let r = end(l.trim()).strip_prefix("look at ")?;
     let who = r.strip_suffix("'s hand and exile those cards face down")?;
     if !matches!(who, "target opponent" | "target player") {
         return None;
     }
-    crate::oracle::effects::parse_sentence(
+    let exile = crate::oracle::effects::parse_sentence(
         &format!("exile all cards from {who}'s hand face down"),
         b,
-    )
+    )?;
+    let look = Effect::Custom(crate::zones::MAY_LOOK_AT_EXILED.into());
+    Some(Effect::seq(vec![exile, look]))
 }
 
 inventory::submit! { EffectPattern { name: "card flow 4: look at target opponent's hand and exile those cards face down", priority: 90, parse: look_at_hand_and_exile_face_down } }

@@ -56,18 +56,25 @@ in the source:
 
 - `model.rs` — `GameState`, `Player` (life, counters, library top first, `cant_win`,
   `won`, `lost`, `left_game`, cards drawn this step), `Object` (owner, controller,
-  `control_effect`: an effect gives that player control, default false, reading 24; zone,
+  `control_effect`: an effect gives that player control, default false, reading 24;
+  `control_effects`, a list of `{"player", "source"}`, and `default_controller`, reading 31; zone,
   token, `chars`, tapped,
   damage, counters, in combat, `abilities_from`/`copiable` for copies, "as enters"
-  choices).
+  choices; `face_down`, with the `face_up_chars` it has again elsewhere, and
+  `no_abilities`, a copy of a face-down permanent: all default to no, reading 30).
 - `event.rs` — `Event`: `zone_change` (with `cause`, the player putting it there `by`,
   for entering the battlefield an `enter` status: controller, tapped, counters and who
-  puts them (`counters_by`), copy, back face up, cast, the characteristics it would have
+  puts them (`counters_by`; `counter_parts` when several players do, reading 6), copy, back
+  face up, cast, the characteristics it would have
   there, choices; for another destination the counters it is put there with,
   `with_counters`), `damage` (source, recipient, amount, combat, preventable),
-  `gain_life`, `lose_life` (`from_damage`), `pay_life`, `put_counters` (`by_effect`, the
-  player putting them `by`), `remove_counters`,
-  `mark_damage`, `draw`, `create_tokens`, `tap`, `untap`, `remove_all_damage`,
+  `gain_life`, `lose_life` (`from_damage`), `pay_life`, `put_counters` (`by_effect`, default
+  true: false for counters put as a cost, by a turn-based action or as a result of damage,
+  reading 5; the player putting them `by`, or `parts` when several players do, reading 6),
+  `remove_counters`,
+  `mark_damage`, `draw`, `create_tokens` (`by_effect`, default true: false for tokens created as a
+  cost, reading 5), `tap`, `untap`, `turn_face_down`,
+  `remove_all_damage`,
   `remove_from_combat`, `begin_step`, `begin_turn`, `win_game`, `lose_game`; and
   instructions that expand into events: `mill`, `exile_top`,
   `look_at_top_put_one_in_hand`, `sacrifice`, `discard`, `move_chosen`, `set_life`,
@@ -78,7 +85,8 @@ in the source:
   at the time, CR 109.5, not `controller`), `resolved` (a shield or "this turn" effect;
   its "you" is always `controller`) or `self_replacement` of a resolving spell (likewise);
   `pattern`: which events; `condition`; `action`: what it does; `uses` for "the next time ..."; `shield` for
-  "prevent the next N" and "the next N damage ... is dealt to ... instead"),
+  "prevent the next N" and "the next N damage ... is dealt to ... instead"; `once_for`:
+  which damage dealt at the same time one application is for, reading 32),
   `Restriction` ("can't"), and the filter language.
 - `decision.rs` — `Policy` (`"first_listed"` or `{"scripted": [answers]}`) and the
   `Decision` records.
@@ -87,14 +95,18 @@ The events of one step happen at the same time; steps happen in order.
 
 ### Output (`Outcome`)
 
-- `groups` — the events that happened, in order; each group happened at the same time.
+- `groups` — the events that happened, in order; each group happened at the same time (the
+  order within one says nothing; a step of which nothing is left, its damage all prevented say,
+  has none).
   One step is one group, with what replaced its events; before it, if a permanent
   entering in it required something first, a group of those costs (one per part of a
   cost with several parts, and the draws a cost was replaced with); after it, a group for
   each draw, "then" and additional effect of a prevention that follows it (reading 3).
 - `decisions` — every choice a player made: chooser, kind (`apply_effect`, `optional`,
   `copy_choice`, `enter_choice`, `choose_objects`, `shield_amount` (also how much damage
-  a `redirect_next` takes from an event, rule `614.9`), `choose_target`), the
+  a `redirect_next` takes from an event, rule `614.9`), `counter_part` (in which player's
+  part of the counters several players put a change is made, reading 6), `choose_target`,
+  `choose_player`, reading 31), the
   rule giving the choice, the options, the bounds, what was chosen and whether the policy
   defaulted. A choice with only one legal answer (one option; all of them, or none, to
   take) isn't a decision: it isn't recorded and takes no scripted answer.
@@ -104,6 +116,8 @@ The events of one step happen at the same time; steps happen in order.
   and those of a mandatory cost that wasn't paid (118.3, reading 4).
 - `prevented` — damage prevented, one record per prevention effect per step (615.13).
 - `scheduled` — what "skip ..., then ..." effects scheduled (614.10b).
+- `draw` — the game is a draw (default false): all the players left lost at once (104.4a), or
+  prevention effects' additional effects form a loop nobody can stop (104.4b; reading 27).
 - `state`, `effects` — the game and the effects afterwards.
 
 ### Answering decisions
@@ -133,17 +147,21 @@ For each step:
    permanent ..." abilities, which also apply as their own permanent (or a copy of it)
    enters, 614.12). An event that can't happen (a restriction) is open only to self-replacement
    effects (614.17c). The candidates are narrowed by 616.1g (a destruction's effects
-   before those on the zone change it is, reading 9) and 616.1a–d (self-replacement;
+   before those on the zone change it is, reading 9; a payment of life's before those on the
+   loss, reading 33) and 616.1a–d (self-replacement;
    control of an entering object; copy as it enters; back face up), and one is chosen — a
    decision when more than one remains. It applies; each effect gets one opportunity per
    event and the events replacing it (614.5); the loop repeats with what is now
    applicable (616.1f, 616.2). Zero damage, zero life gain and the like aren't events
-   (614.7a, 119.10). An instruction (`sacrifice`, `discard`, `mill`, `exile_top`,
+   (614.7a, 119.10). An effect chosen for damage is applied at the same time to the step's
+   other damage that its text makes part of the same event (700.1; reading 32). An
+   instruction (`sacrifice`, `discard`, `mill`, `exile_top`,
    `move_chosen`, `create_tokens`) is offered as a whole, then its events (the
    instructed player choosing, APNAP) join the step's other events and are offered in
    turn; a `draw` of N cards is N draws, one at a time (121.2, 121.2c). Events an
    instruction or a replacement produces keep the effects already applied (614.5:
-   Thought Reflection's "draw two cards instead" isn't doubled again).
+   Thought Reflection's "draw two cards instead" isn't doubled again); a prevention's
+   additional effects are new events (615.5; reading 27).
 3. An effect either modifies the event (destination, amount, recipient, how it enters)
    or replaces it with a sequence of new events. Those are part of the same step (614.6)
    and join its other events, to be processed the same way, up to the first card draw:
@@ -156,12 +174,15 @@ For each step:
    done first (a cost, the objects they move as they enter) happens, all of it together.
    Until then nothing has been done: applying an effect only settles what will be
    (reading 12).
-5. The results of the damage that will be dealt (120.3, 120.4c: life loss, poison and
-   -1/-1 counters, marked damage, loyalty and defense counters removed, lifelink), and
-   the life a prevention effect has a player gain (120.4d's example; reading 23), are
+5. The results of the damage that will be dealt (120.3, 120.4c: life loss, poison (infect,
+   and toxic if the source has `chars.toxic`) and -1/-1 counters, marked damage, loyalty
+   and defense counters removed, lifelink), and the life a prevention effect has a player gain (120.4d's example; reading 23), are
    part of the same event: they go through steps 1–3 last, so the effects that exist as
    the step happens modify them (Ali from Cairo destroyed at the same time still
-   applies). The surviving events happen together, as one group, the zone changes
+   applies). After those come the losses of life of a player with an effect on what the step
+   makes of their life total ("If your life total would be reduced to 0 or less"), all
+   together, and last what a "your life total becomes N" needs, with what its text has after
+   it (reading 25). The surviving events happen together, as one group, the zone changes
    last (damage to a creature destroyed at the same time is dealt); restrictions are
    checked against the game before any of them. Then what follows the step happens, each
    as a step of its own, to which the effects that exist by then apply: the draws, what a
@@ -182,13 +203,17 @@ library's cards that are entering aren't milled or exiled (614.13b).
    simultaneous step it matches and is then used up. CR 615.8 says this for damage ("the
    next instance of damage from that source"), and Mirrorwood Treefolk's ruling for a
    "next time" redirection of combat damage from several sources; the reference extends
-   it to every one-shot replacement (two lifelink sources' life gains at once, say). (Only an event it changed uses it up: a shield applied to damage
+   it to every one-shot replacement (two lifelink sources' life gains at once, say). Of two
+   such effects on the same damage, one takes all of it and the other is kept (reading 32).
+   (Only an event it changed uses it up: a shield applied to damage
    that can't be prevented, or a redirection that does nothing, stays, CR 609.7b.)
 2. **Splitting a prevention shield** (615.7). When a "prevent the next N" shield applies
    to damage while other damage dealt at the same time could also use it, the player
    chooses how much of the shield to spend here (`shield_amount`), between what the
    other damage can't absorb and all of it. The first listed option spends as much as
-   possible. A player's own simultaneous events are taken in input order.
+   possible. A player's own simultaneous events are taken in input order. The shield is
+   applied to all the damage it covers at once, however it is divided: no other effect comes
+   between two sources' parts of it (reading 32).
 3. **One simultaneous step.** What replaces one of several simultaneous events is part of
    that simultaneous event (614.6: the replaced event "never happens. A modified event
    occurs instead"). For a single event an official answer says so: when Thalia, Heretic
@@ -238,11 +263,17 @@ library's cards that are entering aren't milled or exiled (614.13b).
    other is `ignored` without effects applying to it. This is a simplification: if they are
    contradictory, the object's controller (or its owner, if it has no controller) chooses
    (400.6). An event that takes cards from the top of a library takes other cards than the
-   step's earlier events do, and an instruction to sacrifice, discard or move a number of
-   objects takes others than the step's earlier such instructions chose: Dralnu, Lich Lord
-   dealt damage by two sources has its controller sacrifice for each, and one permanent
+   step's earlier events do (one that replaces another comes in its place, also if an effect
+   applies to it: Bruvac's to a milling), and an instruction to sacrifice, discard or move a
+   number of objects takes others than the step's earlier such instructions chose: one permanent
    can't be sacrificed twice (701.21a). It can still be one that is being moved otherwise,
    destroyed say (reading 22), which the rules don't exclude.
+   "Sacrifice that many permanents instead" (Dralnu, Lich Lord; `sacrifice_that_many`) counts
+   the damage as it is when the effect is applied, after what was applied before it (Furnace
+   of Rath: 616.1f) and not what would have been afterwards, since there's no damage left.
+   It is all the damage dealt to her at the same time, by however many sources (reading 32).
+   With fewer permanents than that, all are sacrificed (609.3; her
+   ruling), but for one that can't be, which isn't chosen (reading 4).
    (Until replace-ref-update the step's unreplaced events happened first and then each
    replacing sequence, and each permanent with a cost entered after the others, as steps
    of their own: an effect whose source left in the step didn't apply to them.)
@@ -273,8 +304,13 @@ library's cards that are entering aren't milled or exiled (614.13b).
    What it decides (`if_you_do`, and `enter_optional_cost`, where it was so before):
    - A mandatory cost that can be paid in full has to be paid ("You can't choose not to exile
      cards and sacrifice Egon instead"). One that can't be is not paid at all, "if you do" is
-     false, and its `sacrifice`, `discard` and `move_chosen` parts are `ignored` (reason: CR
-     118.3). An optional one isn't offered (608.2d).
+     false, and its `sacrifice`, `sacrifice_that_many`, `discard` and `move_chosen` parts are
+     `ignored` (reason: CR 118.3). An optional one isn't offered (608.2d).
+   - "If an object requires a player who has left the game to pay a cost or choose whether to
+     pay a cost, that cost is not paid" (800.4f): none of it is if any part is for such a
+     player, whatever life they had (reason: CR 800.4f), nor if it is optional and the effect
+     is theirs. A mandatory cost that only players still in the game pay is paid, even if the
+     effect's controller has left (reading 31).
    - All the parts of a cost count together: none is done if one can't be, two payments of
      life need the sum, and an object pays for one part only. The objects chosen for one
      part must leave the later ones payable: others aren't offered, and an answer that
@@ -287,37 +323,136 @@ library's cards that are entering aren't milled or exiled (614.13b).
    - Of two Lotus Vales entering together with three other untapped lands, one enters for two
      of them and the third stays (614.12b, 118.3; which one enters: reading 22).
    - A counted instruction that no "if you do" makes a cost is followed as far as possible
-     (609.3): `sacrifice`, `discard` and `move_chosen` in a step, in `replace_with`,
-     `before` and `after`.
+     (609.3): `sacrifice`, `discard` and `move_chosen` in a step, and those and
+     `sacrifice_that_many` in `replace_with`, `before` and `after`.
    - A cost that the player paid, even if another effect replaced part of it (a discard exiled
      by Rest in Peace, a life payment Ashiok turns into exiling cards), counts as done:
      118.12 looks at whether the player paid or started to, "regardless of what events
      actually occurred". Breeding Pool paid through Ashiok enters untapped.
 
    Not looked at: whether a cost's other parts (`mill`, `exile_top`, `remove_counters`,
-   `for_each`) can be done, which are taken to be possible, and a player who can't pay life or
-   can't lose life (614.17b, 119.8).
+   `for_each`) can be done, which are taken to be possible. (A player who can't pay or can't
+   lose life can't pay a cost with life, 614.17b, 119.8: reading 33.)
    (Until diff-triage-3 a mandatory cost that couldn't be paid in full was paid as far as
    possible: Lotus Vale with one untapped land sacrificed it. Each part of a cost was judged
    by itself, and an object that can't be sacrificed could be chosen, the cost then counting
    as paid.)
-5. **Counters from damage and "if an effect would put counters"** (614.16). -1/-1 and
-   poison counters that are the result of damage aren't put "by an effect", whether the
-   damage is combat damage or dealt by a resolving spell or ability (Doubling Season
-   doubles neither): Selesnya Loft Gardens' ruling (2012-06-01), on the same wording,
-   "Any -1/-1 counters that are placed on a creature because of wither or infect are
-   also not doubled." Wordings without "an effect" (Hardened Scales, Vizier of Remedies)
-   see both. (Until nversion-replacement-2 the reference doubled those of noncombat
-   damage; the ruling was found by the comparison.)
-6. **Damage results are aggregated.** The life loss of one player from damage dealt at
-   the same time is one event; so are the -1/-1 counters on one creature that one
-   player puts (as Vizier of Remedies' ruling requires), the damage marked on one
-   creature, and the life a lifelink source's controller gains per source. Counters
-   are put by the source's controller (CR 120.3b, 120.3d), so the counters that sources
-   of different players put on one creature or player are one event per player:
-   replacement effects look at who puts them (Vorinclex, Monstrous Raider's ruling,
-   "cares deeply about who is putting the counters"). (Until nversion-replacement-4 they
-   were one event whoever put them.)
+5. **"If an effect would put counters", "If an effect would create tokens": those that no effect
+   puts or creates, until one changes how many there are** (614.16; `effect_only`, and `by_effect` of
+   a `put_counters` or `create_tokens` event).
+   - *Not put by an effect:* counters put as a cost (Doubling Season's ruling on loyalty
+     abilities: "those counters are put on as a cost, not as an effect"), by a turn-based
+     action (a Saga's lore counter at the beginning of the main phase, 703.4f, 715.3c), and
+     -1/-1 and poison counters that are the result of damage, whether the
+     damage is combat damage or dealt by a resolving spell or ability: Selesnya Loft Gardens'
+     ruling (2012-06-01), on the same wording, "Any -1/-1 counters that are placed on a
+     creature because of wither or infect are also not doubled." Doubling Season doubles none of
+     them. Wordings without "an effect" (Hardened Scales, Vizier of Remedies) see all of them.
+     Counters a permanent enters with are an effect's (614.1c: loyalty 306.5b, defense 310.4b, a
+     Saga's first lore counter 715.3a).
+   - *Once another replacement effect has changed how many there are, that effect puts them*: all
+     of them, not only those it added. 614.16's effects "also apply if another
+     replacement or prevention effect does so, even if the original event being modified wasn't
+     itself an effect", and what a replacement effect replaced "never happens. A modified event
+     occurs instead" (614.6). So Doubling Season, not applicable to the original event, becomes
+     applicable to the changed one (616.1f, 616.2). It isn't among the options before
+     that: a +2 loyalty ability with Pir, Imaginative Rascal ("that many plus one ... instead")
+     puts (2 + 1) x 2 = 6 counters, and nothing is chosen; 3 wither damage to a creature with
+     Vizier of Remedies puts (3 - 1) x 2 = 4. It rests on a rules manager's answer for the first
+     of these (Nathan Long, Magic Rules NetRep, July 2018,
+     https://apps.magicjudges.org/forum/topic/44425/; quoted from the work item, not in `data/`):
+     "Normally, Doubling Season cannot apply to a cost, since a cost is not an effect. But if
+     another replacement effect (like Pir's ability) applies, Doubling Season can now apply to
+     that event and can double the counters. ... it ends up gaining six counters". This is a
+     **provisional** reading of the project: no rule or ruling in `data/` has an example.
+     The other reading: the cost still puts its two counters, and only Pir's one is an
+     effect's, so 4 in all.
+   - *It is enough that the effect applies.* One that leaves the number as it was ("one counter
+     is put on it instead", of one) has replaced the event with another of the same size, and
+     puts that. This is the reference's own reading; no card does it to counters on a permanent.
+     The other reading: the counters are an effect's only if it changed how many there are. If it
+     leaves no counters, there is no event.
+   - *Tokens and counters that replace something else, or are the additional effect of a
+     prevention effect*, are an effect's, whatever they replace (614.16): a turn-based
+     draw replaced by a token (Words of Wilding), combat damage by counters (Phytohydra), Vigor's
+     counters.
+   - *Tokens created as a cost* are like counters put as one. Varchild's War-Riders has
+     "Cumulative upkeep—Have an opponent create a 1/1 red Survivor creature token", and B.O.B.
+     (Bevy of Beebles) creates a Beeble as its loyalty goes up. Rulings on B.O.B. (2020-02-29)
+     settle what each wording does. "If an effect would create one or more tokens" (Doubling Season,
+     Anointed Procession, Parallel Lives: `effect_only`): "because such cards apply only to
+     effects and not costs, you'd still create only one Beeble". But "other cards like Primal Vigor
+     don't mention "effects."" ("If one or more tokens would be created": also Adrix and Nev,
+     Twincasters, and Peregrin Took), and make it two. With one of each there are four, and nothing
+     is chosen, since the second one's effect creates the two. That is **provisional**, as it is
+     for counters; no ruling has both.
+     Whether "you may create a 2/2 green Wolf creature token. If you do, ..." (Turntimber Ranger;
+     Terrapact Intimidator alike) creates it as a cost (118.12) or by "the effect of a resolving
+     spell or ability" (614.16), no ruling says. The caller does, with `by_effect`.
+   - Counters on a player aren't "on a permanent", whoever or whatever puts them.
+   - For counters of several players see reading 6.
+
+   (Until nversion-replacement-2 the reference doubled the counters of noncombat
+   damage; the ruling was found by the comparison. Until replace-ref-614-16 counters that
+   weren't put by an effect at first never were, whatever changed their number, and tokens were
+   always taken to be an effect's.)
+6. **Damage results are aggregated, and counters several players put are one event with a
+   part for each player.** The life loss of one player from damage dealt at the same time is
+   one event; so are the counters of one kind it has put on one creature or player, the
+   damage marked on one creature, and the life a lifelink source's controller gains per
+   source. Counters are put by the source's controller (CR 120.3b, 120.3d, 120.3g), so an
+   event of counters that sources of several players put has a **part** for each of those
+   players. The project owner decided this on Dec 23, 2026:
+   - An effect that doesn't ask who puts the counters applies to the whole event, once
+     (614.5). Vizier of Remedies takes one counter in all ("If multiple creatures with wither
+     and/or infect deal damage to a creature at once, Vizier of Remedies causes only one
+     counter fewer to be put on that creature. Its effect doesn't apply separately for each
+     creature dealing damage."), Winding Constrictor adds one in all, and Melira, the Living
+     Cure leaves one poison counter in all. All Will Be One's ruling has the counters of
+     several creatures with toxic "placed as a single event".
+   - An effect that asks who puts them (Vorinclex, Monstrous Raider, whose ruling says it
+     "cares deeply about who is putting the counters"; a `put_counters` pattern with `by`
+     `you`, `opponent` or `{"is": id}`) applies to the parts of the players it names, each
+     rounded on its own: two opponents' parts of 1 and 1 are halved to nothing. Both of
+     Vorinclex's abilities can apply to one event, whose affected player then orders them.
+   - A fixed change ("plus one", "minus one", "one ... instead") to an event with two or more
+     parts it can apply to is made in one of them. The controller of the affected object, or
+     the affected player, who also chooses the order of the effects (616.1), chooses which.
+     The owner decided this for the counters an entering creature gets. For all other
+     counters it is a **provisional** reading: no rule or ruling says in whose part it is
+     made, and it matters only if an effect that asks who puts them applies afterwards.
+   - *Whose counters an effect puts afterwards* (614.16, reading 5; the owner's decision of Dec
+     23 says nothing of it): those of every part the effect applied to.
+     - An effect that asks who puts them changes only the parts of the players it names. Those are
+       an effect's from then on; the other players' are still what they were, the result of
+       damage say (part of the project's provisional reading). With P1's Innkeeper's Talent ("If
+       you would put one or more counters ..."), P1's 2 and P2's 3 wither damage to P0's creature
+       are 4 counters of an effect and 3 of damage, and P0's Doubling Season makes them 8 and 3.
+     - An effect that doesn't ask replaces the whole event, so it puts all of the counters,
+       every player's: also those of a part that it left as it was because the fixed change
+       was made in another's. With Vizier of Remedies, P1's 2 and P2's 3 become 1 and 3 (or 2 and
+       2), all put by Vizier's effect, and Doubling Season doubles both parts. This is the
+       reference's own reading. For it: the effect speaks of all the counters together
+       ("that many -1/-1 counters minus one are put on it instead"), applies once to the one
+       event, and that event never happens (614.6), so nothing of it is still the result of
+       damage; Vizier's ruling has it see the counters without regard to which creature they come
+       from; and it is how reading 5 treats one player's counters, those not added included. In
+       which part the change is made is only a way to keep count of who puts how many. The other
+       reading: only the part the change is made in is an effect's (2 and 3, or 2 and 4).
+     - Doubling Season itself, and any `effect_only` pattern, then applies to the parts an effect
+       puts and leaves the rest, still once per event (614.5): a part that becomes an effect's
+       after Doubling Season has been applied to another isn't doubled any more. With P1's
+       Vorinclex (P1's part doubled, P2's halved to 1), P0's creature gets 6, 9 or 10 counters,
+       depending on the order.
+
+   A part reduced to nothing is gone: that player puts no counters, no change can be made in
+   their part any more, and an event left with one part is that player's ordinary event.
+   The counters a permanent enters with are treated the same, kind by kind. The formats are
+   under "Counters several players put" below.
+   (Until nversion-replacement-4 the counters were one event whoever put them, without
+   parts. From then until Dec 23, 2026 they were one event per player, so that Vizier took a
+   counter from each player's: Vorinclex needs to know who puts them, but the split went
+   against Vizier's ruling, which doesn't depend on who controls the creatures.)
 7. **Who "you" is for a permanent's own ability as it enters**: the player it will enter
    under the control of (Breeding Pool's payment, Clone's choice, Heart of Yavimaya's
    sacrifice), also for a card that has no controller yet (CR 109.5 makes "you" a card's
@@ -342,7 +477,7 @@ library's cards that are entering aren't milled or exiled (614.13b).
    exile and Zombie, chosen first ended the destruction: the shield went unused, against
    616.1g and those rulings. Found by the comparison with our engine.)
 10. **The game ending.** Once a player wins, or all but one have lost (that one then wins,
-    whatever says they can't, 104.2a) or all have (a draw, 104.4a), nothing more is
+    whatever says they can't, 104.2a) or all have (a draw, 104.4a; for another, reading 27), nothing more is
     processed (104.1; Laboratory Maniac's ruling), nor what would follow the step: with
     Stunning Reversal, "you win the game as soon as everyone else has lost the game", before
     drawing (its ruling). A player who would both win and lose loses (104.3f). See
@@ -434,10 +569,11 @@ library's cards that are entering aren't milled or exiled (614.13b).
     (Until replace-ref-update an attempted draw counted.)
 14. **"Enter tapped as a copy" (Vesuva).** Tapped is part of how the copy effect has it
     enter, only when a copy is chosen (Vesuva's ruling: declining, it "enters the
-    battlefield untapped as itself"). It isn't an exception of the copy that a later
-    copy effect cancels (CR 707.9e speaks of exceptions, "except ..."): if the land it
-    copies has an "enter as a copy" ability and that is then applied too, it stays
-    tapped. Its copy effect is chosen first (616.1c), so "Lands you control enter
+    battlefield untapped as itself"). If the land it copies has an "enter as a copy" ability
+    and that is then applied too, it stays tapped. CR 707.9e, by which a later copy effect
+    cancels what an earlier one does besides copying, speaks of exceptions ("except ..."),
+    which this isn't; that the same goes for *counters* worded otherwise (reading 29) was
+    decided for counters only, and says nothing about tapped. Its copy effect is chosen first (616.1c), so "Lands you control enter
     untapped" (Spelunking) applied after it untaps it.
 15. **Copying a card leaving its zone at the same time.** A copy candidate in a zone
     other than the battlefield (Body Double: "any creature card in a graveyard") can be
@@ -457,9 +593,9 @@ library's cards that are entering aren't milled or exiled (614.13b).
     `by`: the player controlling the object (its owner if it has none), or the player
     the counters are put on. Counters an effect's instruction puts (a `put_counters`
     template): that effect's controller. Damage results: the source's controller (CR
-    120.3b, 120.3d). Counters a permanent enters with: the player `enter.counters_by`
-    names for that kind, else its controller (CR 122.6a and Vorinclex's ruling, not a
-    reading).
+    120.3b, 120.3d). Counters a permanent enters with: the players `enter.counter_parts`
+    names, or the player `enter.counters_by` names for that kind, else its controller (CR
+    122.6a and Vorinclex's ruling, not a reading).
 17. **"The next N damage ... is dealt to ... instead" (Harm's Way).** The damage it
     takes from an event is redirected (the event's recipient changes) and the rest of
     that damage stays with its recipient as a second damage event of the same step;
@@ -602,9 +738,9 @@ library's cards that are entering aren't milled or exiled (614.13b).
     in the game; otherwise P1 has won, reading 10). The effects of the player's permanents
     did apply to the step itself, simultaneous with the loss (704.3).
     - Every object they own goes to `outside`, and their library is emptied. An object of
-      another player they control returns to its owner's control if `control_effect` says an
-      effect gave them control, else it is exiled, as a group of its own that nothing
-      replaces (this reference's own reading: 800.4a is no effect or state-based action, and
+      another player they control because of an effect (`control_effect`) is controlled by
+      whoever reading 31 says, by default its owner; one they control without such an effect
+      is exiled, as a group of its own that nothing replaces (this reference's own reading: 800.4a is no effect or state-based action, and
       says nothing about replacing it).
     - A static ability of an object returned to its owner is then its owner's: its "you" is
       "the current controller of the object it's on" (109.5) as the step it would apply to is
@@ -617,9 +753,7 @@ library's cards that are entering aren't milled or exiled (614.13b).
       (800.4a, 800.4b): such events are `ignored`. Resolved effects of theirs (a prevention
       shield, or a "can't") stay, and "you" in them is still that player, whoever controls
       their source now: 800.4a ends only effects that give control, and theirs last "as long
-      as stated" (611.2a). A choice one gives them is made by the next player in turn order
-      (800.4h; for a choice an object rather than a rule requires, 800.4g has the object's
-      controller choose who makes it, which isn't modeled).
+      as stated" (611.2a). For the choices these give them see reading 31.
     (Until replace-ref-update a loss was only recorded, and the last player left wasn't
     marked as having won.)
 
@@ -630,13 +764,85 @@ library's cards that are entering aren't milled or exiled (614.13b).
     (119.5) given what the instructions before it did: at 0 life with Lich's Mirror, and
     Words of Worship replacing one of the seven draws, the player gains 5, then 15.
     `move_all` moves what is in the zones then, cards just drawn included.
-    - Without a draw before it, `set_life` stays a part of the step (reading 3), and counts
-      what the earlier instructions of its sequence do in the step, but not the step's other
-      events, which are simultaneous with it.
+    - **The total is N after everything else its step does to it.** Without a draw (or damage, see
+      the end of this reading) before it, `set_life` stays a part of the step (reading 3). It is
+      worked out last, and counts the earlier instructions of its sequence and all of the step's
+      other gains and losses, those that are results of damage included, as the effects on them
+      leave them. Only what its own sequence has after it comes on top ("your life total becomes 20
+      and you gain 3 life": 23).
+      The project owner decided this (Dec 25, 2026) for Enduring Angel, on 119.5's words "to end
+      up with the new total"; that it holds for every `set_life` is the reference's own extension.
+      Of several in one step, each is worked out after the one before it, those of two sequences
+      in the order the sequences were begun, so the last decides: the reference's own too, and no
+      card has two.
+      Lich's Mirror's comes after its seven draws, so in a step of its own (121.7), and nothing
+      changes for it.
+    - **The necessary gain or loss is one like any other** (119.5; The Endstone, 2025-07-25: "you
+      will gain or lose the appropriate amount of life"), to which effects apply:
+      Boon Reflection makes the 1 life that is necessary at 2 life 2, and the total 4 (its
+      ruling: at 3 life, "becomes 10" makes 17); if players can't gain life, it stays 2. So N is
+      what the event aims at, not always the outcome.
+    - **"If your life total would be reduced to 0 or less, instead ... your life total becomes 3"**
+      (Enduring Angel; pattern `life_reduced`):
+      - *It looks at what the whole step does to the life total*, and applies if the total goes
+        down and ends at 0 or less. All that the player gains and loses counts, from damage or
+        not, paying life included (reading 33), as the other effects on it leave it: Boon
+        Reflection's double, no gain if players can't gain life, Tainted Remedy's loss instead of
+        a gain. 120.4d's Worship example measures the damage event so (reading 23), and so does
+        Cranial Insertion of February 5, 2007 (https://www.cranial-insertion.com/article/108) for
+        Fortune Thief (as the work item gives it; the article isn't in `data/`).
+      - *It applies once, and replaces everything the player would lose in the step*, not each loss
+        by itself (settled from the same sources; Lich's Mirror's ruling of 2008-10-01 has it so for
+        several game losses at once: "a single Lich's Mirror will replace all of them. You'll do what
+        Lich's Mirror says just once"). The life they gain in it is still gained, and other
+        things see it. At 5 life, 7 damage taken and 2 life gained from lifelink are [gain 2, lose
+        4], and the total is **3**, not 5: the owner's decision. A loss of another player's is
+        another event.
+      - *Of several effects that could replace a loss* the player chooses one (616.1), and the
+        loop goes on with what it leaves (616.1f): with Worship too, the choice is offered once,
+        and Worship leaves a total of 1, which isn't 0 or less; with a second Enduring Angel the
+        total is 3 (the project's decided reading).
+      - *With several losses*, the player can choose any effect that applies to one of them before
+        the Angel's, and is asked about that loss first: Bloodletter of Aclazotz can have doubled
+        both, one or neither of two losses. This is the reference's own reading, from the losses
+        counting as other effects leave them. The other: the losses are "contained within" the
+        event the Angel's effect applies to, which is then chosen first (616.1g), and leaves nothing
+        for the others. An effect on *paying* life does come before both, whichever loss is looked
+        at first (616.1g, reading 33). About effects on the life gained nothing is asked: they are
+        applied before (reading 23).
+      - *When it is asked.* The losses are worked out when nothing else of the step is left, the
+        results of all its damage included, also of damage that replaced one of them. So the
+        choices about them come after the step's other choices, other players' too, though 101.4
+        has the active player make theirs first: the reference's own arrangement.
+      - *The gain or loss to get to 3 is open to other effects, but not to the same one again
+        (614.5), nor to one that has applied to any of the losses replaced* (the project's decided
+        reading). At 2 life with Tainted Remedy the 1 life is lost instead, and the total is 1; if
+        the Remedy had made a life gain of the step one of the losses replaced, the 1 life is
+        gained: 3.
+      - *A life total that is 0 or less already* can be reduced further, so the effect applies:
+        at 0 life, 2 lost makes 3. It doesn't if more is gained than lost. This is the
+        reference's own reading of "reduced to 0 or less". For it: "If you have less than 1 life,
+        damage dealt to you reduces your life total further below 0" (Angel's Grace, 2021-03-19;
+        Serra the Benevolent, 2019-06-14). The other: as for Fortune Thief (reading 23), the total
+        has to be more than 0 before. But that one "reduces it to 1", which no total below 1 can be.
+      - *Costs paid as a permanent enters* are paid before the rest of the step (reading 12), as an
+        event of their own: the effect looks at the total after the payment by itself, then at the
+        rest (the reference's own). The other reading: the payment is one of the step's losses, as
+        "at the same time that" the permanent enters (reading 3) could mean.
+      - *Another "becomes N" in the same step* settles the total, so the effect doesn't look at
+        what is lost besides it, only at the loss that this N itself takes. No card
+        does both at once; the reference's own reading.
+      - *A "can't" effect* never asks this: no card says that a life total can't be reduced to 0 or
+        less, and as a restriction's pattern `life_reduced` matches nothing.
+      - The model doesn't transform anything. "Then if this creature didn't transform this way, you
+        lose the game" is for the caller, who knows whether it can: `lose_game` after the `set_life`.
     - `move_all` after another instruction, and `set_life` after damage dealt by an earlier
       one, follow the step instead: an object moves only once in a step, and the
       results of damage are worked out last. This is the reference's own arrangement.
-    (Until replace-ref-update both were worked out as the replacement effect was applied.)
+    (Until replace-ref-update both were worked out as the replacement effect was applied. Until
+    replace-ref-614-16 `set_life` counted "what the earlier instructions of its sequence do in
+    the step, but not the step's other events, which are simultaneous with it", which would have
+    made the example's total 5, and there was no `life_reduced`.)
 
 26. **How often a prevention effect's additional effect happens** (615.5) for damage dealt
     at the same time. Its amount is always all the damage it's about that was prevented.
@@ -663,29 +869,404 @@ library's cards that are entering aren't milled or exiled (614.13b).
       deal of 3, not of 2 and 1, is this reference's reading of them, with 615.13. The other
       side: 616.1 has each player or permanent's controller apply the effect to their own
       damage, and no ruling adds up two recipients' amounts.
-    - *A static ability* ("If damage would be dealt to this creature", Undergrowth
-      Champion, Oathsworn Knight, the Phantoms): once for each recipient, for the damage from
-      all sources ("its prevention effect will apply once to all that damage"). No rule or
-      ruling counts the additional effects of one over several recipients; Vigor's counters
-      ("on that creature") have to be per recipient, and 615.10 has a static ability "apply
-      separately to damage from other applicable events". For Hostility (one spell damaging
-      two opponents) 615.13 could as well make it once; the tokens are as many either way.
-      "If a source would deal damage" (Nine Lives, `prevent_each`): once for each source.
-    - *Damage that can't be prevented* (615.12): a static ability's happens "only once per
-      source of damage" (Unstable Footing's and Leyline of Punishment's rulings), so a
-      Phantom Tiger dealt such damage by two creatures loses two counters, and one more for
-      all the damage prevented at the same time. The other side: "only once" may be meant
-      just to rule out trying again (615.12a), and Undergrowth Champion's later ruling, "once
-      to all that damage", isn't limited to damage that can be prevented; that would remove
-      one. The reference follows the rulings that are about such damage. They're about
-      static abilities: a resolved effect's (it "will still work (if possible)") happens
-      once, as above.
+    - *A static ability about what is dealt damage* (`prevent`; "If damage would be dealt to this
+      creature", Undergrowth Champion, Oathsworn Knight, the Phantoms): once for each recipient,
+      for the damage from all sources ("its prevention effect will apply once to all that
+      damage"). No rule or ruling counts the additional effects of one over several recipients;
+      Vigor's counters ("on that creature") have to be per recipient, and 615.10 has a static
+      ability "apply separately to damage from other applicable events".
+    - *A static ability about what deals damage* (`prevent_each`; "If a source / a spell / a
+      creature ... would deal damage to ..., prevent that damage and ...": The Mindskinner,
+      Hostility, Nine Lives, Ironscale Hydra, Swans of Bryn Argoll): **once for each source and
+      each recipient, each time an event of its own**, one after another in the order the damage
+      events were worked out (no rule gives one; the order is the reference's own). Several
+      instructions of one are followed in the order written, each after the one before it (608.2c,
+      615.5): "that player mills that many cards, then exiles their graveyard" (no such card)
+      exiles the cards just milled, for each source and recipient in turn. The Mindskinner's
+      controller has a source deal 2 damage to one opponent as another deals 3 to a second, or one
+      source deal 2 and 3 to them: each opponent mills two cards, and then three. One spell damaging
+      two opponents makes Hostility's tokens twice.
+      - *For each source and each recipient* is settled by rulings on the same words: "1 damage
+        from each of those sources to each of those planeswalkers is prevented" (Djeru, With Eyes
+        Open, 2017-07-14), Plated Pegasus "will prevent 1 damage that the spell would deal to
+        each of them" (2006-09-25), "you may prevent X damage that source would deal to each of
+        those players. The choice for each player is made separately" (Battletide Alchemist,
+        2008-04-01), with Nine Lives' ("prevent the damage from each of them") and Ironscale
+        Hydra's. It is what reading 32's table has.
+      - *That each is an event of its own*, not one event together, no rule or ruling says: the
+        project owner decided it (Dec 25, 2026). It shows with effects that add to each: The
+        Water Crystal ("that many cards plus four instead") makes the millings 6 and 7, not one
+        of 9, and Peregrin Took adds a Food each time.
+      - Life the effect has a player gain is a gain for each, in the damage's event (reading 23).
+      - The Mindskinner's ruling (2024-09-20), of two of them, "will be replaced only once with that
+        opponent milling that many cards", isn't the card's text, "each opponent mills"; the
+        reference takes "only once" from it, and who mills from the text.
+    - *Damage that can't be prevented* (615.12) changes none of this: the effect is applied to
+      it, prevents none of it, and its additional effect happens as often as it would for
+      damage that can be prevented. So "If damage would be dealt to this creature" applies
+      once to all the damage dealt to the creature at the same time, whether all, some or none
+      of it can be prevented, and a Phantom Tiger loses one counter to two creatures' damage
+      in each case. The project owner decided this reading (user-decisions-dec23-d), based on:
+      - 615.12a, "a prevention effect is applied to any particular unpreventable damage event
+        just once". Combat damage is dealt simultaneously (510.2), and 120.4d's example has
+        two attackers' damage as one event, "[10 damage is dealt to the defending player]";
+        615.13 has an effect "applied to one or more simultaneous damage events".
+      - The cards' rulings: for several sources Undergrowth Champion's effect "will apply once
+        to all that damage", Oathsworn Knight's "applies once", and "only one +1/+1 counter is
+        removed" from a Phantom; for damage that can't be prevented a counter is still removed
+        (one: "one counter is still removed from it", Oathsworn Knight).
+      - Matt Tabak, then rules manager, asked why these creatures lose only one counter to
+        several blockers: "No, combat damage is a single event. The damage is all dealt at the
+        same time." (2015-10-01, https://magicjudge.tumblr.com/post/130228783309; quoted from
+        the work item, as it isn't in `data/`.)
+
+      If only some of the damage can be prevented, that part is prevented and the rest is
+      dealt, in the one application. An additional effect with a fixed amount happens once; one
+      that refers to the damage prevented counts only the part that was (615.5), and does
+      nothing if none was.
+
+      The reading not followed: static abilities' additional effects "are applied only once
+      per source of damage" when damage can't be prevented (the rulings of Unstable Footing,
+      2009-10-01, and Leyline of Punishment, 2010-08-15), so that the Tiger would lose a counter
+      for each source of such damage, and one more for all the damage prevented at the same
+      time. Those rulings are general and older than Undergrowth Champion's. They still fit the
+      wording "If a source would deal damage" (Nine Lives, Ironscale Hydra, The Mindskinner): once
+      for each source and recipient, whether or not its damage can be prevented.
     - Whatever the kind, an additional effect about the recipient ("that creature":
       `event_recipient`, `event_player`, `event_object`) happens for each recipient, and one
       about the source of damage to a player (`event_object` is then the source;
       Comeuppance's "to that creature") for each source.
+    What the effect itself is applied to at once, and so what its player can order differently,
+    is reading 32; this one is about how often the additional effect happens.
     (Until replace-ref-update it was once for each recipient, for every kind but
-    `prevent_each`.)
+    `prevent_each`. Until user-decisions-dec23-d a static ability's was once for each source
+    of damage that can't be prevented. Until replace-ref-614-16 this reading had `prevent_each`
+    for "If a source would deal damage" once for each source, said nothing of its
+    recipients, and counted Hostility among the static abilities with an effect once for each
+    recipient, over all sources; `prevent_each` itself did as it does now.)
+
+27. **A prevention effect's additional effect is a new event, and may be part of a loop.**
+    614.5 gives an effect "only one opportunity to affect an event or any modified events that
+    may replace that event". What a replacement effect has happen "instead" is such a modified
+    event (614.6). The additional effect of a prevention effect isn't: it "takes place
+    immediately afterward" (615.5). So every effect has its opportunity on it, those applied to
+    the damage prevented included.
+    - Channel Harm's ruling (2014-11-24) has it so: the other player's Channel Harm prevents the
+      damage the first one deals, the first one prevents what that deals, and "this forms a loop
+      that either player can break by choosing to not have Channel Harm try to deal damage". So
+      does an answer about Comeuppance, whose damage isn't optional: "This is considered a
+      different source of damage, so your Comeuppance applies again ... and the game ends up in
+      a draw" (Nathan Long, Magic Rules Tips, December 12, 2014,
+      https://blogs.magicjudges.org/rulestips/2014/12/comeuppance-and-blocking-creatures/; not in
+      `data/`). The reference takes it for every prevention effect and every additional effect
+      after the damage; damage that Deflecting Palm deals is doubled by Furnace of Rath whether
+      or not the damage it prevented was. Damage a *replacement* effect has dealt "instead"
+      keeps the effects applied, so these never loop.
+    - "You may have ~ deal that much damage" (`may`) is the choice of the effect's controller as
+      it would happen (`optional`, rule `615.5`). They aren't asked if it can't happen
+      (608.2d: the creature has left, or no damage was prevented).
+    - *A loop* is an additional effect that would do the same things, in the same game with the
+      same effects, as one it comes from. If nobody made a choice on the way round, all of it is
+      mandatory and the game is a draw (104.4b, 733.4; `draw`). Otherwise the active player, or
+      if they made no choice in it the first in turn order who did, "must then make a different
+      game choice so the loop does not continue" (733.3): what they chose is no longer
+      an option for them. That rule is about shortcuts and "independent actions"; using it for
+      choices within one event is this reference's own reading, which only decides who says no,
+      as "it doesn't matter which player breaks the loop". With a choice between several
+      prevention effects (616.1e) in the loop, but nothing optional, it is that choice that has
+      to be another. Here too the reference goes by 733.3: 733.5 ("No player can be forced to
+      perform an action that would end a loop other than actions called for by objects involved
+      in the loop") doesn't stand against it, since every effect to choose from is one that has
+      to be applied.
+    - Damage may change on its way round (Furnace of Rath with two Comeuppances). A chain of 256
+      additional effects that hasn't come back to the same game counts as a loop: a draw unless
+      something in it was optional, which is then not done.
+    (Until engine-fixes-dec24-1 the damage kept the effects applied, and two Channel Harms
+    stopped after one round, with the last damage dealt.)
+28. **"That many" for damage that can't be prevented** (615.12: "Those effects won't prevent
+    any damage, but any additional effects they have will take place"). What an additional
+    effect counts depends on its words:
+    - *"Prevent that damage and remove that many +1/+1 counters"*: that much damage would be
+      dealt, prevented or not (`event_damage`). "If damage that can't be prevented is dealt to
+      Polukranos, the damage is dealt and you'll simultaneously remove that many +1/+1 counters
+      from it" (its ruling of 2020-01-24); so say those of Protean Hydra, Bloatfly Swarm, Jared
+      Carthalion, True Heir, Gatta and Luzzu, Sekki, Seasons' Guide, Gloom Surgeon and Angel of
+      Suffering. Ugin's Conjurant, Magma Pummeler, Anti-Venom, Horrifying Healer, Panther Habit
+      and The Mindskinner ("prevent that damage and each opponent mills that many cards") are
+      worded the same, without a ruling on such damage.
+    - *"For each 1 damage prevented this way"*, *"equal to the damage prevented this way"* and
+      *"if damage is prevented this way, ... that much"*: only the damage prevented
+      (`event_amount`), so nothing if none was: Phyrexian Hydra's, Stormwild Capridor's,
+      Refraction Trap's and Vengeful Archon's rulings. That is also the "additional effects that
+      don't depend on the amount of damage prevented" of Unstable Footing's and Leyline of
+      Punishment's rulings.
+    - "That damage" is the damage as the effect is applied to it: if it can't be prevented and
+      is then doubled (Furnace of Rath), the counters removed are for the damage before that.
+      This follows from 616.1; no ruling has an example.
+    - More damage than there are counters removes them all (609.3; the rulings of Polukranos and
+      Protean Hydra); the `remove_counters` event still has the whole amount.
+    - The rulings of Polukranos, Jared Carthalion and Ironscale Hydra have the counters move
+      "simultaneously" with the damage; 615.5 has them "immediately afterward". The reference
+      goes by the rule, in a group after the damage. Either way it's "before the game checks
+      for lethal damage", which is what the rulings are about.
+    (Until engine-fixes-dec24-1 there was only the damage prevented to count.)
+
+29. **The Mimeoplasm: a copy of one card exiled as it enters, with counters for the other**
+    (`enter_as_copy_of_one_exiled`; no other card is worded so).
+    - It is one effect, and since it would have the permanent enter as a copy, it is chosen
+      among those of 616.1c. Its choices are made as it's applied (614.12a): whether to exile;
+      which two cards, never one ("You can't choose to exile just one creature card"), from
+      whichever graveyards; which of them it copies. They can't be the card entering, nor
+      cards moving at the same time or chosen for another such effect (614.13a), nor ones that
+      can't be exiled: "you may exile two ... If you do" is a cost (118.12, 614.17b; reading 4).
+    - The cards are exiled as every other cost of entering (reading 12): before the permanent
+      enters, and not if it doesn't enter after all. The power is the one the card has in the
+      graveyard (Nathan Long's answer there); a power less than 0 counts as 0 (107.1b).
+    - The copied card's own "as it enters" and "enters with" abilities then work: "Treat The
+      Mimeoplasm as though it were the creature card it's copying entering the battlefield".
+      616.1f has them applied next, and their counters are added to those for the power (its
+      ruling), which The Mimeoplasm's controller puts (122.6a; reading 6).
+      Copying Sutured Ghoul, it can't exile the same two cards again.
+    - *Another copy effect applied after it takes the counters away*: Essence of the Wild's, or
+      the "enter as a copy" ability of a Clone it copied. The permanent is then a 6/6 Essence
+      of the Wild without counters, though the two cards have still been exiled. If the Clone's
+      ability is declined, no other copy effect is applied and the counters stay. Copying
+      another The Mimeoplasm, whose ability then exiles two more cards, it has only the
+      counters for the last copy. The project's owner decided this in December 2026, for The
+      Mimeoplasm and for any counters that belong to a copy effect ("If you do, it enters with
+      additional counters on it ...", Dominion Saboteur).
+      For it: 707.9e by analogy ("If another copy effect is applied to that object after
+      applying the copy effect with that exception, the exception's effect doesn't happen"),
+      and Eli Shiffrin, rules manager, on July 3, 2019: "copying something else wipes out the
+      other bonuses of the first copy effect." Against it: 707.9e says "exception", and these
+      counters aren't worded as one ("it enters as a copy ... with a number of additional
+      +1/+1 counters").
+      Counters that aren't the copy effect's are unaffected: those another permanent's
+      effect or the event itself gives, and those of the "enters with" abilities of what it
+      copied last. (Until deep-review-dec25-2 the counters stayed.)
+    - *Effects that change how many counters are put change these too*, "If an effect would put
+      ..." ones included: the copy effect gives them (122.6a, 614.16; reading 5), so Doubling
+      Season makes Altered Ego's three six. As copy effects are chosen first (616.1c), another
+      one has usually taken the counters away before anything can change their number. It comes
+      afterwards only if it didn't apply until then (616.1f, 616.2). With real cards: Dominion
+      Saboteur copies an Idol of False Gods that has five +1/+1 counters. Essence of the Wild's
+      effect doesn't apply to it, as an Idol with five isn't a creature. Doubling Season makes
+      them ten, with which it is one, and now Essence of the Wild's effect applies. "The
+      exception's effect doesn't happen" (707.9e), so the other effects are taken to have had
+      only the other counters to change. This is the reference's own reading; no ruling was
+      found on it:
+      - What they made of the copy's counters goes too: none of the ten are left. (Until
+        replace-ref-614-16 only the number first given was taken away, and five were left.)
+      - Of the other counters there are as many as the effects would have made of them alone. With
+        two others, seven in all, four of the fourteen are left; with Hardened Scales ("that many
+        plus one") instead of Doubling Season, three of the eight. Of a copied Idol's seven alone,
+        which Hardened Scales makes eight, none are left: no counters aren't "one or more".
+      - A change made in one player's part (reading 6) stays in that part. If it can't be made
+        there, as nothing is left to take away, or if nobody had to choose a part, it's made in
+        the first part it can be made in. Nobody is asked again.
+      - Counters added between the two copy effects stay, also those of an "enters with" ability
+        of what it copied first. An effect that has been applied isn't applied again to counters
+        added later (614.5).
+    - Of other copy effects, the counters are given as an `enter_with_counters` in one `all`
+      with the `enter_as_copy`; see the input under "What it covers".
+
+30. **Ixidron: other creatures turned face down as it enters** (`enter_turn_face_down`; no other
+    card does it). The creatures "will be face down before Ixidron enters" and there "is
+    never a moment when Ixidron is on the battlefield and the creatures are face-up" (its
+    rulings), so they are turned face down with the other costs of entering (reading 12), all
+    at once, in the group before it. If it doesn't enter after all, they aren't.
+    - A creature entering at the same time "enters face up" (its ruling), and one that is face
+      down already isn't turned (708.2b). A creature it turns is a 2/2 without a name, subtypes or
+      abilities, which is also what a copy of it gets (708.2a). Leaving the battlefield it
+      is revealed, and has its own characteristics again (708.9).
+    - *The effects of the creatures it turns face down still apply to what enters with it*, and
+      to Ixidron itself: Imposing Sovereign has them enter tapped, Containment Priest exiles an
+      Ixidron that wasn't cast. They "must exist before the appropriate event occurs" (614.4),
+      and they do: 614.12 looks at the effects there are while how the permanents enter is
+      worked out, and turning creatures face down is part of the event that comes of it. It
+      can't go back and undo what gave rise to it, just as Erebos, having devoured the creatures
+      that make it one, still enters tapped (reading 12). For what enters later they are
+      gone (708.2). No ruling or judge's answer was found on exactly this: for the
+      creatures Ixidron turns face down it is this reference's own reading.
+    - *A permanent entering with Ixidron as a copy of a creature* it turns face down is a copy of
+      it face up: of Clone and Ixidron returned together with a Barbarian Horde on the
+      battlefield, "the Clone will be a face-up copy of that, and the final board state will be
+      a face-up Clone (copying Barbarian Horde), a face-up Ixidron, and then face-down
+      creatures" (Cranial Insertion, https://www.cranial-insertion.com/article/3105). A Clone
+      entering later as a copy of Ixidron turns Ixidron face down.
+    - Double-faced permanents and meld cards on the battlefield can't be turned face down
+      (712.13, 713.7). The input doesn't say which objects those are, so the caller leaves them
+      out of `filter` (`not_is`).
+
+31. **Who controls what, and who chooses, once a player has left** (800.4a, 800.4c, 800.4f–h).
+    - `control_effects` are the effects giving control of an object, oldest first: the last one
+      decides (613.7), and `controller` says whom it names. When one ends, the last of
+      the others does; without any, the object is its default controller's (`default_controller`,
+      110.2: the player under whose control it entered; its owner if not given). An effect
+      ends when the player it gives control to leaves the game (800.4a), and one with a
+      `source` when that leaves the battlefield. If the object is then controlled by a player
+      who has left, it is exiled (800.4a, or 800.4c when the effect ends later on). So a
+      judge's answer on MTG Salvation (thread 513051; not in `data/`): the player with the most
+      recent effect still there gets it, and it is exiled if there is none and its
+      default controller is gone.
+    - All this happens after the step in which the effect ends, until nothing changes: a
+      source that is exiled ends its own effects. Each round's exiles are a group.
+    - An effect without a `player` is a static ability's of its source ("You control enchanted
+      creature"), and gives control to whoever controls that (109.5). If P0 leaves while
+      an effect gives P0 control of P1's Mind Control, the enchanted creature is P1's with it: a
+      static ability's effect "applies at any given moment to whatever its text indicates"
+      (611.3a), so nothing but P0's part in it has ended. 800.4a's "any effects which give
+      that player control of any objects ... end" could be read otherwise; this is the
+      reference's own reading.
+    - A permanent spell controlled because of an effect stays so as a permanent, and by default
+      it is controlled by the player who cast it (110.2b, 400.7a). Any other move ends the
+      effects (400.7). (Until engine-fixes-dec24-1 `control_effect` was forgotten as the spell
+      resolved, and the permanent exiled as its controller left.)
+    - *Choices.* One a rule requires (the order of effects, 616.1; how a prevention shield is
+      divided, 615.7) is made by the next player in turn order (800.4h). One an object requires
+      ("any target", "you may") is made by a player its controller chooses (800.4g, a
+      `choose_player` decision, not recorded with one player to choose): "another player", "another
+      opponent if possible", and every player who left was an opponent of an object's
+      controller who hasn't, so the controller can't choose themself. The object is the
+      effect's `source`, and its controller the one it has now. A resolved spell's card has no
+      controller any more: then the next player in turn order chooses. The rules don't say who
+      does; this is the reference's own reading.
+    - A cost they would be asked to pay, or to choose whether to pay, isn't paid (800.4f), nor
+      any other part of it (118.3; reading 4). The Mimeoplasm's two cards are such a cost.
+
+32. **Damage dealt at the same time: once to all of it, or once to each source's.** The words
+    of the effect decide: "The text of triggered abilities and replacement effects defines the
+    event they're looking for. One 'happening' may be treated as a single event by one ability
+    and as multiple events by another" (700.1). Combat damage is dealt simultaneously (510.2).
+    The input has an event for each source and recipient; what one application of an effect
+    takes together is this (`once_for`, or if left out what the action's usual wording has):
+
+    | Wording | Applied | Decided by |
+    |---|---|---|
+    | "If damage would be dealt to you / this creature, ... instead" (Force Bubble, Phytohydra, Dralnu) | once, to all sources' damage | Force Bubble (2004-10-04): "damage from multiple sources that happens at one time (such as combat damage) gives one choice, not one per source" |
+    | "All damage that would be dealt to you is dealt to ... instead" (Pariah) | once, to all sources' damage | Pariah (2024-04-12): "You can't divide damage dealt by one source or combat damage dealt by multiple creatures simultaneously" |
+    | "... to you and permanents you control" (Palisade Giant, Saving Grace, Channel Harm) | once, to all sources' damage to all of them | Saving Grace (2017-07-14): "all damage that would be dealt at once to you and/or permanents you control is dealt to one of the enchanted creatures of your choice"; Gideon's Sacrifice (2019-05-03) alike |
+    | "... by unblocked creatures" (Veteran Bodyguard) | once, to all those sources' damage | the same words; its ruling (2004-10-04): you decide which one "each time damage would be dealt to you" |
+    | "If a source / creature / Zombie would deal damage to ..., ... instead" or "prevent that damage and ..." (Undead Alchemist, Nine Lives, Soul-Scar Mage) | to each source's damage to each recipient | Nine Lives (2020-06-23): "prevent the damage from each of them and put that many incarnation counters"; 700.1 |
+    | "If a source would deal damage to ..., it deals double / plus 1 / prevent 1 of that damage" | to each source's damage to each recipient | 615.10, 702.64b; Protection of the Hekma (2017-04-18), Djeru, With Eyes Open (2017-07-14: "to each of those planeswalkers") |
+    | "If a creature would deal combat damage to you and/or one or more creatures you control, prevent X of that damage" (Cover of Winter) | to each source's damage, over all recipients | its ruling (2006-07-15): "creature by creature", "you decide how to divide the prevention effect" |
+    | "The next time damage would be dealt to ..." (Glarecaster, Mirrorwood Treefolk, Kill-Suit Cultist) | once, to all of it, and used up | Glarecaster (2004-10-04): "will apply to both chunks of damage"; reading 1 |
+    | "The next N damage that would be dealt to ..." | once, to all of it, up to N; divided by choice | 615.7: "the number of events or sources dealing it doesn't matter"; readings 2 and 17 |
+
+    - *How certain it is.* Rulings settle the first three rows and the amounts. For "If a
+      Zombie you control would deal combat damage" and the like with a *replacement*, no ruling
+      has two such sources at once; 700.1 and the rulings on the same words of prevention
+      effects suggest it strongly. Judges read the third row so for two Channel Harms with one
+      attacker blocked: "there is only one instance of the event", and "it doesn't matter if one
+      or both of the 3/3s is blocked" (Callum Milne, February 10, 2015,
+      https://apps.magicjudges.org/forum/topic/15946/; not in `data/`), and two Empyrial
+      Archangels against damage "from any number of sources (such as combat damage)" (Cranial
+      Insertion, October 13, 2008, https://www.cranial-insertion.com/article/197).
+    - *Against it.* The rulings of Palisade Giant (2012-10-01), Protector of the Crown
+      (2016-08-23) and Ancient Adamantoise (2025-06-06) only say "You can't divide damage dealt by
+      one source", which leaves open that two sources' damage can go two ways. 615.10 speaks of
+      "other applicable events that would happen at the same time", but of an effect worded "If
+      a source would deal damage". Pariah's ruling, newer than two of the three and on the same
+      words, and Saving Grace's say it outright. (The follow-up,
+      https://apps.magicjudges.org/forum/topic/16159/, asks how one event fits with several
+      affected players and with an effect applied before a redirection; the answer calls both
+      moot for the cards asked about, and doesn't say how they'd come out for others.)
+    - *Recipients.* An effect is applied by one player at a time, to the damage of which that
+      player makes the choices (616.1, 101.4): Fog, or Crumbling Sanctuary's "a player", once
+      for each. "To another creature you control" (Vigor), "to a permanent or player" name one
+      recipient: each by itself. That is the reference's reading of the singular, with
+      Battletide Alchemist's ruling (2008-04-01) on "to a player, you may": "The choice for
+      each player is made separately."
+    - *What replaces the damage is one event* (614.6), with the total as "that much": Phytohydra
+      dealt 2 and 3 damage under Hardened Scales gets 5 + 1 counters, and Dralnu's controller
+      sacrifices five permanents, chosen at once. Under an "If a Zombie" wording there is an event
+      for each source, and a fixed change is made to each. No ruling has such an example; it follows
+      from the effect having been applied once.
+    - *What a redirection keeps.* Each part keeps its source, its amount and whether it is combat
+      damage ("Saving Grace's redirection effect doesn't change the source of the damage or
+      whether the damage is combat damage", 2017-07-14; Pariah's and Palisade Giant's): lifelink,
+      infect and "deals combat damage" see each source as before. An effect on the new
+      recipient, "If damage would be dealt to this creature", then takes all of it together.
+    - *Order.* The affected player chooses one effect; it is applied to everything it covers;
+      then they choose again among those still applicable (616.1f). So with Force Bubble
+      and Undead Alchemist against two Zombies and another attacker, the player may have
+      either, both or neither Zombie's damage milled first; Force Bubble then takes all that is
+      left, once, and nothing is left for the Alchemist. Veteran Bodyguard before Pariah takes
+      the unblocked creatures' damage and leaves Pariah the rest; Pariah first takes it all.
+      Of two effects that cover the same damage there is one choice for all of it.
+      The reference asks about the first event's damage, and if an effect chosen
+      for it also covers other damage to which effects apply that weren't among those options,
+      about each of those: `apply_effect` decisions with the effect already chosen as one of the
+      options, the answer naming what to apply to that damage first.
+    - *A redirection onto damage already there.* With Pariah on Phytohydra, itself dealt 3
+      damage while its controller is dealt 4, that player chooses whether Pariah comes first (one
+      event of 7) or Phytohydra's effect (3, and then the redirected 4, which is damage that
+      effect hasn't been applied to, 614.5). It's asked only if the effect does something
+      fixed or rounded or replaces the damage. The same goes for a source wording: 2 damage of one
+      source to a blocker and 3 to its controller, all redirected to Palisade Giant, are then
+      5 damage of that source to one permanent, which Torbran increases by 2 once. Both are this
+      reference's own reading.
+    - *"You may have that damage dealt to you instead"* (`may_redirect`; Blood of the Martyr, "If
+      damage would be dealt to any creature"): its controller is asked once for each creature,
+      about all the damage dealt to it, when the creature's controller applies the effect. It has
+      no ruling; the wording is read as above.
+    - *One-use effects* don't change what is covered. But of two that cover the same damage
+      only one is used: a second Kill-Suit Cultist's ability waits for the next time.
+    - Two Saving Graces or Palisade Giants: the second also applies to what the first has dealt to
+      its creature, "a permanent you control" (616.1f), so the damage ends on the creature of the
+      effect applied last. It's still all of it on one, and the player's choice which.
+
+    (Until engine-fixes-dec24-2 each source's damage to each recipient was an event of its own to
+    which every effect was applied and ordered separately, so two Pariahs could split two attackers'
+    damage and Dralnu's controller sacrificed for each source.)
+33. **Paying life is losing life, and the payment contains the loss.** 119.4: "If a player pays
+    life, the payment is subtracted from their life total; in other words, the player loses that
+    much life." Rulings say the same: "An opponent paying life also causes loss of life"
+    (Exquisite Blood, 2012-05-01; Bloodthirsty Conqueror, 2024-11-08), "A player loses life if
+    they pay life" (Savage Gorger, 2019-07-12). So "If an opponent would lose life during your
+    turn, they lose twice that much life instead" (Bloodletter of Aclazotz) applies to life
+    they pay, and a `lose_life` pattern matches a `pay_life` event, unless it is about damage
+    (`from_damage: true`: "Fortune Thief's effect applies only if your life total is being
+    reduced by damage. Other effects or costs (such as losing or paying life) can reduce your
+    life total below 1 as normal", 2018-03-16; Elderscale Wurm's, 2012-07-01).
+    - **The cost has been paid**, whatever becomes of the loss: "The actions performed when
+      paying a cost may be modified by effects. Even if they are, ... the cost has still been
+      paid" (118.11; Invigorate's ruling of 2020-08-07 on life gained as a cost, "even though
+      the cost's action is replaced with nothing"). Breeding Pool paid for by losing 4 life
+      enters untapped.
+    - **What a player can pay is judged by the payment**, not by what they will lose: they need
+      a life total "greater than or equal to the amount of the payment" (119.4). At 2 life they
+      can pay 2 and lose 4. (Ashiok's ruling is the counterpart: his effect "doesn't allow you
+      to attempt to pay an amount of life greater than your current life total".)
+    - **Effects on paying life** ("If you would pay life", Ashiok, Wicked Manipulator) apply to
+      payments only, and before those on the loss (616.1g). This order is the reference's own
+      reading; no example or ruling has both. For it: a payment is carried out by subtracting
+      the life (118.3b) and "causes" the loss (the rulings above), as a destruction is carried
+      out by a zone change (reading 9); and "You can't choose to pay life instead of exiling
+      cards from the top of your library while you control Ashiok" (2023-09-01). Against it:
+      "in other words" (119.4) may make them one event, whose effects the player orders
+      (616.1e); they could then lose twice the life and exile nothing.
+    - **What replaces the loss is a loss**: `lose_life` with the new amount takes the place of
+      the `pay_life` in the output ("they lose twice that much life instead": 614.6), and
+      effects on paying don't apply to it. A payment of 2 isn't one of 4. If the amount stays
+      the same, or only an effect on paying changes it, the event stays a `pay_life`.
+    - **Paying 0 life** is always possible, "even if an effect says players can't pay life"
+      (119.4b, 118.3b), and no life is lost by it: no effect on losing life applies, as none on
+      gaining life does to a gain of 0 (119.10). An effect on paying life is still offered such
+      a payment; no text says whether it should be.
+    - **A player who can't lose life can't pay any** but 0 (119.8, 614.17b; Platinum Emperion's
+      ruling): a cost with life isn't payable, and a `pay_life` in a step is `ignored`,
+      unreplaced (614.17c). The same goes for a `pay_life` restriction.
+
+    "If your life total would be reduced to 0 or less, instead ..." (Enduring Angel) doesn't say
+    "lose", but paying life is subtracting it from the life total (118.3b, 119.4), so it is
+    about payments too (pattern `life_reduced`, reading 25). It is an effect on the loss, not on
+    paying: 2 life paid for Breeding Pool at 2 life become a gain of 1, and the land enters
+    untapped. An effect on paying comes before it, also when the player loses other life in the
+    step. What it replaces is a `pay_life` if that is all the player loses, else one
+    `lose_life` of all of it.
+    (Until engine-fixes-dec24-2's second change to this crate, effects on losing life, and
+    "can't lose life", ignored payments, and `modify_count` did nothing to a payment.)
 
 ## What it covers
 
@@ -693,8 +1274,9 @@ CR 614.1–614.13 (614.1a–d kinds, 614.4 timing, 614.5, 614.6, 614.7/614.7a, 6
 regeneration, 614.9 redirection, 614.10 skips and 614.10a–b, 614.11/614.11a draws,
 614.12 and 614.12a–c, 614.13 and 614.13a–b), 614.15 self-replacement, 614.16, 614.17/614.17c/614.17d;
 615.1 through 615.13; 616.1, 616.1a–g, 616.2; and the replacement effects of counters
-(122.1c–d, 122.1h, 122.6a), 119.7, 119.10, 120.3–120.4, 121.2/121.4/121.6, 306.5b, 310.4b,
-121.1, 121.7 and 122.2 (added by replace-ref-update), 701.4a (behold), 701.8, 701.19, 701.20b, 702.89a (umbra armor), 707.2.
+(122.1c–d, 122.1h, 122.6a), 119.5, 119.7, 119.10, 120.3–120.4, 121.2/121.4/121.6, 306.5b, 310.4b,
+121.1, 121.7 and 122.2 (added by replace-ref-update), 701.4a (behold), 701.8, 701.17a (milling),
+701.19, 701.20b, 702.89a (umbra armor), 707.2, 707.9e.
 
 Tests: every example in CR 614–616 (`cr_example!`), the rules above (`cr!`), and the
 rulings of the replacement and prevention cards named by the work item (`ruling!`):
@@ -732,7 +1314,7 @@ the permanents, by default all); instructions worked out in order, CR 119.5, 608
 and `{"kind": "move_all", "player": 0, "zones": ["hand"], "to": "library"}`.
 
 Added by diff-triage-3: costs paid in full or not at all, CR 118.3, 118.12, 614.17b (reading
-4; `costs_in_full`), with Assault Suit's rulings.
+4; `costs_in_full`), with Assault Suit's rulings; with a player who has left, 800.4f.
 
 Added by nversion-replacement-3 (each with a test): one effect doing several
 modifications (`Action::All`, CR 614.1c, 616.1; `cards_counters::one_ability_entering_tapped_with_counters_is_one_effect`);
@@ -742,9 +1324,9 @@ life instead", CR 614.1a, Boon Reflection's and Rhox Faithmender's rulings;
 `Template::SetLife` ("your life total becomes N", CR 119.5) and `Template::MoveAll`
 (everything a player owns in some zones, permanents whoever controls them: Lich's
 Mirror's rulings; `cards_zones::lich_s_mirror_moves_what_its_controller_owns_draws_seven_and_sets_life`);
-`Action::PreventEach` (a prevention whose additional effect happens for each damage event
-it prevents: "If a source would deal damage to you, prevent that damage. Put an
-incarnation counter on ~", Nine Lives's and Ironscale Hydra's rulings;
+`Action::PreventEach` (a prevention whose additional effect happens for each source and
+recipient of the damage it applies to, reading 26: "If a source would deal damage to you,
+prevent that damage. Put an incarnation counter on ~", Nine Lives's and Ironscale Hydra's rulings;
 `cr615::r615_5_a_source_wording_prevention_puts_a_counter_for_each_source`). Fixed by
 nversion-replacement-3: `prevent`'s additional effect (CR 615.5) happens once for all the
 damage it prevents to one recipient at the same time, not once per damage event
@@ -786,7 +1368,7 @@ forms are pinned by `json::json_forms_of_the_nversion_replacement_4_constructs`)
   "counters_by": {"+1/+1": 0}}` (a kind not listed: its controller), and the
   `put_counters` pattern's `"by": "you" | "opponent" | "any" | {"is": id}` (left out: any
   player). An effect with a `by` pattern modifies, of the counters a permanent enters
-  with, only the kinds that player puts. `modify_count` takes `"divide": n` (default 1):
+  with, only the kinds that player puts (or that player's part of a kind, reading 6). `modify_count` takes `"divide": n` (default 1):
   `count * multiply / divide + add`, rounded down. Vorinclex is two static effects:
   `{"kind": "put_counters", "on": {"player": "any", "object": {"zone": "battlefield"}},
   "by": "you"}` with `{"kind": "modify_count", "multiply": 2, "add": 0}`, and `"by":
@@ -827,31 +1409,271 @@ forms are pinned by `json::json_forms_of_the_nversion_replacement_4_constructs`)
   "enter_optional_cost", "cost": [{"kind": "reveal", "player": "you", "filter":
   {"subtypes": ["Plains", "Island"]}}]}`. Reading 18.
 
+Added by engine-fixes-dec24-1 (each with tests):
+
+- **A prevention's additional effect as a new event, and loops of them** (Channel Harm,
+  Comeuppance, Deflecting Palm; CR 104.4b, 614.5, 615.5, 733.3–733.5; reading 27;
+  `prevention_loops`): template `{"kind": "may", "template": <template>}`, the effect's
+  controller deciding; the output's `"draw": true`. Channel Harm:
+  `{"kind": "prevent", "amount": "all", "then": [{"kind": "may", "template": {"kind":
+  "damage", "source": "source", "to": {"object": {"is": 10}}, "amount": "event_amount"}}]}`.
+- **"That many" of a prevention's additional effect, for damage that can't be prevented**
+  (Polukranos, Unchained, Protean Hydra, Jared Carthalion, True Heir, Gatta and Luzzu, Sekki,
+  Seasons' Guide, Gloom Surgeon; CR 615.5, 615.12, 615.12a; reading 28; `that_many`): the
+  amount `"event_damage"`, wherever `"event_amount"` can be. `{"kind": "prevent", "amount":
+  "all", "then": [{"kind": "remove_counters", "on": {"object": "source"}, "counter":
+  "+1/+1", "amount": "event_damage"}]}`.
+- **"Sacrifice that many permanents instead"** (Dralnu, Lich Lord, the only card worded so; CR
+  609.3, 614.5, 616.1, 701.21a; reading 3; `that_many`): template `{"kind":
+  "sacrifice_that_many", "player": "you"}`, with a `filter` (default: any permanent).
+- **Entering as a copy of one of two exiled cards, with counters for the power of the other**
+  (The Mimeoplasm; CR 107.1b, 614.12a, 614.13a, 616.1c, 616.1f, 707.9e; reading 29;
+  `mimeoplasm`): action `{"kind": "enter_as_copy_of_one_exiled", "of": {"types":
+  ["creature"]}, "optional": true}`, and `"counter"` (default `"+1/+1"`).
+- **Counters that go with a copy effect** (Altered Ego, Dominion Saboteur; CR 707.9e; reading 29;
+  `mimeoplasm`, `copy_counters`; added by deep-review-dec25-2). No new field: in an `all` that has
+  an `enter_as_copy` (or `enter_as_copy_of_one_exiled`), each `enter_with_counters` is part of the
+  copy effect. The counters are given only if something is copied, and a copy effect applied
+  later takes them away, with what a `modify_count` has made of them: `{"kind": "all", "actions": [{"kind": "enter_as_copy", "of":
+  {"types": ["creature"]}, "optional": true}, {"kind": "enter_with_counters", "counter":
+  "+1/+1", "amount": 3}]}`. (Before, such an `all` gave them whether or not it copied, and they
+  stayed.) The number and kind are fixed: counters that depend on what is chosen to be copied
+  (Dominion Saboteur's "the same number and kinds of counters the copied permanent has",
+  Moritte of the Frost's "if it's a creature") have to be given for the choice that is made.
+- **Turning other creatures face down as a permanent enters** (Ixidron; CR 614.4, 614.12,
+  708.2–708.2b, 708.9, 712.13, 713.7; reading 30; `ixidron`): action `{"kind":
+  "enter_turn_face_down", "filter": {"types": ["creature"], "token": false, "other": true}}`,
+  event `{"kind": "turn_face_down", "object": 12}`, and `"face_down"`, `"face_up_chars"` and
+  `"no_abilities"` of an object.
+- **Who controls what when a control effect ends, and the choices of players who left** (CR
+  110.2, 110.2b, 400.7a, 800.4a, 800.4c, 800.4f–h; readings 24 and 31; `control_effects`): of an
+  object `"control_effects": [{"player": 1}, {"player": 0, "source": 20}, {"source": 21}]` and
+  `"default_controller": 2` (defaults: none, and the owner); the decision kind
+  `choose_player`, rule `800.4g`.
+
+Added by engine-fixes-dec24-2 (reading 32; CR 614.5, 614.6, 616.1, 616.1f, 700.1;
+`once_or_each`):
+
+- An effect's `"once_for": {"each_source": true, "each_recipient": false}` (each default
+  false): what damage dealt at the same time one application is for. Left out, it's what the
+  action usually stands for: `multiply_damage`, `add_damage`, `prevent_each` and `prevent` of a
+  number or half are for each source and recipient; `prevent` of all, shields and redirections for
+  all sources; `replace_with` and the rest for each source if the pattern's `source` filter
+  says anything, else for all. So an effect worded "If a source would deal damage to you, [do
+  this] instead", or a redirection worded so (Harsh Judgment), has to say `each_source`, and one
+  worded "If damage would be dealt to you by an artifact, [do this] instead" has to give
+  `"once_for": {}`.
+  In a `prevent`, `each_source` also has its additional effect happen for each source, as
+  `prevent_each`.
+- Action `{"kind": "may_redirect", "to": {"player": 0}}`: an `optional` decision (rule
+  `614.1a`) of the effect's controller.
+- One `apply_effect` decision may be for several damage events (`about` is the first of them), and
+  `applications` has a record for each. A prevention of a number over several recipients (Cover
+  of Winter) is divided by `shield_amount` decisions, rule `615.10`.
+
+- Effects on losing life apply to paying it (reading 33; CR 118.3b, 118.11, 119.4, 119.4b, 119.8,
+  616.1g; `paying_life`). No new input. In `groups` a payment whose loss an effect changed is a
+  `lose_life`.
+
+Added by replace-ref-614-16:
+
+- **"If an effect would put", of counters whose number another effect has changed** (CR 614.16,
+  616.1f, 616.2; readings 5 and 6; `put_by_an_effect`), with the rulings of Doubling Season and
+  Selesnya Loft Gardens on what isn't an effect: no new pattern or action. A pattern with
+  `"effect_only": true` matches a `put_counters` event if an effect puts at least one part of it, and
+  the effect then applies to those parts. `by_effect` of a part, and of the events in the output, is
+  under "Counters several players put" below. Doubling Season's second ability: `{"kind":
+  "put_counters", "on": {"object": {"controller": "you", "zone": "battlefield"}}, "effect_only":
+  true}` with `{"kind": "modify_count", "multiply": 2, "add": 0}`.
+- **"If an effect would create one or more tokens"**, and tokens created as a cost (Doubling Season,
+  Primal Vigor, with B.O.B.'s rulings, and Varchild's War-Riders; CR 118.12, 614.16, 702.24a;
+  reading 5; `put_by_an_effect`): the `create_tokens` pattern takes `"effect_only": true` (default
+  false: "If one or more tokens would be created"), and then matches only events with a true
+  `by_effect`. An event has `"by_effect": false` (default true) for tokens created as a cost, and
+  true in the output once a `modify_count` has applied to it. Doubling Season's first ability:
+  `{"kind": "create_tokens", "controller": "you", "effect_only": true}` with `{"kind":
+  "modify_count", "multiply": 2, "add": 0}`; the War-Riders' cost: `{"kind": "create_tokens",
+  "controller": 1, "count": 1, "token": {"chars": {"name": "Survivor", "types": ["creature"],
+  "power": 1, "toughness": 1}}, "by_effect": false}`.
+
+- **"If your life total would be reduced to 0 or less, instead ..."** (Enduring Angel; CR 119.5,
+  120.4d, 614.5, 616.1f; reading 25; `life_reduced`): pattern `{"kind": "life_reduced", "player":
+  "you", "to": 0}` (default: any player, 0). It matches the player's `lose_life` and `pay_life`
+  events when the step as a whole takes their total down, to `to` or less. In a step in which a
+  player with such an effect loses life, those losses are worked out after everything else. The
+  effect's action then replaces one event, `{"kind": "lose_life", "player": 0, "amount": <all they
+  would lose>, "from_damage": <true if all of it is>}`, which is what `applications` has and what
+  `event_amount` counts (a single loss or payment stays as it is). Before it applies,
+  `applications` and `decisions` name the losses one by one. In a restriction the pattern matches
+  nothing. Enduring Angel:
+
+  ```json
+  {"id": 1, "source": 10, "controller": 0, "origin": {"kind": "static"},
+   "pattern": {"kind": "life_reduced", "player": "you", "to": 0},
+   "action": {"kind": "replace_with", "events": [
+     {"kind": "set_life", "player": "you", "amount": {"fixed": 3}}]}}
+  ```
+
+  If it can't transform (a token, a single-faced copy: its ruling of 2021-09-24), the events end
+  with the new template `{"kind": "lose_game", "player": "you"}`.
+- **`set_life` counts everything else in its step** (reading 25): `[{"kind": "set_life", "player":
+  0, "amount": 10}, {"kind": "lose_life", "player": 0, "amount": 4}]` leaves P0 at 10,
+  whatever the order. In a group it is, as before, the `gain_life` or `lose_life` it takes.
+
+- **"If a source you control would deal damage to an opponent, prevent that damage and ..."**
+  (The Mindskinner, Hostility; CR 615.5, 615.10; readings 26 and 32; `each_source`): the action
+  `prevent_each` is the one for these words, as for Nine Lives. Its additional effect happens for
+  each source and each recipient, each in a group of its own after the damage's. `prevent`, for a
+  static ability, is for "If damage would be dealt to ..." (once for each recipient, over all
+  sources), and for resolved spells and abilities. ("each_source" in a `prevent`'s `once_for`
+  still does as `prevent_each`.) The Mindskinner, with the new template `{"kind": "mill",
+  "player": ..., "count": ...}`:
+
+  ```json
+  {"id": 1, "source": 20, "controller": 0, "origin": {"kind": "static"},
+   "pattern": {"kind": "damage", "source": {"controller": "you"}, "recipient": {"player": "opponent"}},
+   "action": {"kind": "prevent_each", "amount": "all", "then": [
+     {"kind": "for_each", "players": "each_opponent",
+      "template": {"kind": "mill", "player": "each", "count": "event_damage"}}]}}
+  ```
+
+  Hostility's count is `"event_amount"` ("for each 1 damage prevented this way", reading 28).
+- **Effects on milling** (The Water Crystal, Bruvac the Grandiloquent; CR 614.1a, 701.17a;
+  `each_source`): the pattern `{"kind": "mill", "player": "opponent"}` (default: any player)
+  matches a `mill` of one or more cards, counted as instructed, however many are in the library, and
+  `modify_count` changes its `count`: The Water Crystal's is `{"kind": "modify_count",
+  "multiply": 1, "add": 4}`. The player who mills chooses among several. Neither `exile_top` nor
+  another way into a graveyard is a `mill`. A `mill` that replaces another event is offered to
+  these effects too, and then takes its cards before the player's next event in the step takes any.
+
+### Counters several players put
+
+Added by user-decisions-dec23-d (reading 6; tests in `counter_parts`).
+
+**Input, a step's event.** `put_counters` takes `parts`, one entry for each player who puts
+counters:
+
+```json
+{"kind": "put_counters", "target": {"object": 10}, "counter": "-1/-1", "by_effect": false,
+ "parts": [{"by": 1, "amount": 2}, {"by": 2, "amount": 3}]}
+```
+
+- With `parts`, `amount` may be left out; it's set to their sum, and `by` to null, whatever
+  the input says. Entries of the same player are added up, entries of 0 dropped, and the rest
+  put in the order of the players' ids. If one entry is left, the event is the same as one
+  without `parts` and with that `by`, `amount` and `by_effect`.
+- An entry may say whether an effect puts that player's counters, `"by_effect": true` or `false`
+  (added by replace-ref-614-16; readings 5 and 6). Left out, the event's own `by_effect` holds for
+  it, which in turn is true if left out. Entries of the same player are put by an effect
+  only if each of them is:
+
+  ```json
+  {"kind": "put_counters", "target": {"object": 10}, "counter": "-1/-1", "by_effect": false,
+   "parts": [{"by": 1, "amount": 4, "by_effect": true}, {"by": 2, "amount": 3}]}
+  ```
+- Without `parts`, an event is one player's, as before. **Separate `put_counters` events of a
+  step are never joined**, whoever puts them: each is an event of its own, to which every
+  effect can apply (an effect's several instructions, Winding Constrictor's ruling). A caller
+  whose counters are one event gives one event with `parts`.
+
+**Input, an entering permanent.** `enter.counter_parts` gives the parts of a kind, and
+`enter.counters` of that kind is set to their sum (it may be left out):
+
+```json
+"enter": {"counter_parts": {"+1/+1": [{"by": 0, "amount": 1}, {"by": 1, "amount": 2}]}}
+```
+
+Counters that effects add as it enters (`enter_with_counters` and the like) are put by the
+player `counters_by` names for the kind, else by the permanent's controller (122.6a). They go
+into that player's part if the kind has `counter_parts` (a list of one part is allowed, and
+says that only those counters are that player's). A kind without `counter_parts` is all put
+by one player, as before. An effect puts all of them (reading 5): a part's `by_effect` is ignored
+here, and never in the output.
+
+**Damage.** The reference joins the poison counters, and the -1/-1 counters, that all the
+damage of a step has put on one player or creature, and gives them the parts itself. They
+aren't joined with `put_counters` events of the input, or with counters that replacement and
+prevention effects have put. Toxic (CR 120.3g, 702.164c) counts if
+the source's `chars` have its total toxic value, `"toxic": 2` (default 0: none): once for a
+creature that deals combat damage to a player. A `"toxic 2"` among the `keywords` does
+nothing. A caller who gives the toxic counters as events must leave `chars.toxic` out.
+
+**Output.** In `groups`, `applications`, `ignored` and a decision's `about`, a
+`put_counters` event of two or more players has `parts` in the order of the players' ids,
+`amount` their sum and `"by": null`. An event of one player has no `parts` field, and
+`by` (as given: null if the input didn't say).
+
+Every `put_counters` event has `by_effect`, true if an effect puts all of the counters: that is
+so after a `modify_count` that applied to an event the input or damage gave as `"by_effect": false`
+(reading 5). A part has a `by_effect` only if effects put some of the parts and not others: the
+event's is then false, the parts an effect puts have `"by_effect": true`, and the others have no
+such field, exactly as in the JSON above. So an event is never given as true with parts that are
+false. The `applications` record of an effect has the event before it applied, with the
+`by_effect` it had then.
+
+An entering permanent's `enter.counter_parts` has every kind given with parts, also when one part
+is left; a kind of which nothing is left is in neither map. `state` has the totals.
+
+**The choice.** Each time a fixed change can be made in two or more parts, a decision follows
+the `apply_effect` decision for that effect, if there was one:
+
+```json
+{"seq": 1, "chooser": 0, "kind": "counter_part", "rule": "616.1", "about": "<event>",
+ "options": [{"player": 1}, {"player": 2}], "min": 1, "max": 1, "chosen": [0], "defaulted": false}
+```
+
+- The options are the players whose parts the change can be made in, in the order of their
+  ids; the answer is `{"value": {"player": 2}}` (or an index). `about` is the `put_counters`
+  event before the effect applies, as a JSON string. For an entering permanent it is a
+  `put_counters` event for the kind in question, with the permanent as its target, one
+  decision for each kind, in the alphabetical order of the kinds.
+- `modify_count` multiplies and divides each part, then makes `add` in the chosen part. A
+  pattern without `by` (or with `"any"`) changes the total as a whole, so what the parts lose
+  by being rounded separately is put in the chosen part too. Doubling needs no choice.
+  Melira, the Living Cure is `{"kind": "modify_count", "multiply": 0, "add": 1}`: the
+  choice is whose part the one counter is.
+- If the part has less than is to be taken away, the rest is taken from another part, with
+  another decision if two or more are left.
+- The choice is recorded even if nothing depends on it. With only one part, nothing is
+  recorded.
+
+**Other effects that ask who puts the counters**: one that replaces the event (`replace_with`,
+`skip`) replaces those players' parts (`event_amount` is theirs), and the others' stay as an
+event. A "can't" effect stops only those players' parts (each `ignored` on its own).
+
 ## What it doesn't cover
 
-- Loops of prevention effects: damage dealt by a prevention's additional effect keeps the
-  effects already applied to the damage prevented (614.5), so two Channel Harms on each
-  other's creatures stop after one round, with the last damage dealt. Channel Harm's ruling
-  has them form a loop that a player breaks, and "no damage will be dealt in either case".
+- Loops in a game with limited range of influence (104.4f), and any number of rounds a player
+  would like a loop to make (733.2).
+- "Can't" effects that ask who puts the counters a permanent enters with: a restriction's
+  `by` isn't looked at there (no card has one).
 - 614.11b / 121.6c (an additional action on a drawn card when the draw is replaced),
   614.14 (linked "exiled with" abilities), 614.17a — no
   events for them in the model. 614.17b (can't-effects on costs) beyond objects that can't
-  be moved (reading 4). Of 614.17d, the "can't" effects that modify *how* a
+  be moved (reading 4) and life that can't be paid or lost (reading 33). Of 614.17d, the "can't" effects that modify *how* a
   permanent enters (rather than whether) aren't modeled, beyond counters it can't get.
 - Replacement effects on the *number* of cards drawn by one instruction (121.2a), on
   mana, on casting, on turning face up (614.1e), and "excess damage" (120.4a).
 - Layers: characteristics are given by the caller (`chars`, `enter.chars`, `copiable`).
-  A copy takes the copied object's copiable values plus the "except" types.
+  A copy takes the copied object's copiable values plus the "except" types. What a permanent is
+  only with enough counters (a creature: an Idol of False Gods, reading 29; station cards,
+  722.2b) doesn't follow the counters it would enter with, and no filter asks for a number of
+  counters.
 - 101.4d (restarting APNAP order); team play; "as though" effects.
-- "Sacrifice that many permanents" (Dralnu, Lich Lord): `sacrifice` takes a fixed `count`, so
-  its caller gives the number for the damage in question.
-- "It enters as a copy of one of those cards with ... counters ... equal to the power of the
-  other" (The Mimeoplasm), and turning other permanents face down as one enters (Ixidron).
+- Face-down permanents beyond reading 30: entering face down (708.3), being turned face up,
+  and which cards can't be turned face down.
+- Peregrin Took's Food (reading 26) is a different token from those created: `modify_count` can only
+  make one more of the same.
+- Amounts that are a multiple or a part of the damage ("mill twice that many cards", Angel of
+  Suffering; "half that many", Sokrates, Athenian Teacher), and what counts the counters
+  really removed (Bloatfly Swarm's rad counters, Magma Pummeler's triggered ability).
 - "Any target" chosen for damage an effect's instruction deals (`choose_any`) is chosen as
   the effect is applied, not when that instruction is carried out.
-- Of a player leaving the game: control effects are only what `control_effect` says (after
-  one ends, the object is its owner's, not that of an earlier control effect), and the ante
-  zone (800.4n), limited range of influence (104.3h) and the choices of 800.4g aren't modeled.
+- Of a player leaving the game: the ante zone (800.4n), limited range of influence (104.3h),
+  teams, and effects controlling players aren't modeled. Copies of spells and abilities on the
+  stack are exiled like cards, rather than ceasing to exist (800.4a). Nothing in a step gives
+  a player control of an object that's already on the battlefield: control effects come
+  with the input, and those that end at a time (end of turn) are for the caller to remove.
 - Shield counters' "destroyed as the result of an effect" is `cause: destroy`; a
   destruction by lethal damage or deathtouch (CR 704.5g–h) is `state_based_destroy`
   (`Pattern::destroyed` matches both, `Pattern::destroyed_by_effect` only the first), so
@@ -865,6 +1687,8 @@ forms are pinned by `json::json_forms_of_the_nversion_replacement_4_constructs`)
   permanent entering transformed has (701.27j, 712.11a; the caller gives `enter.chars`
   only for the face as proposed). ("Can't enter the battlefield" effects, 614.17d, were
   added by nversion-replacement-4.)
+- Of Enduring Angel (reading 25): transforming it, whether it can, and what it is afterwards; and
+  life totals shared by a team, for this and every other effect on life.
 - "Enchanted permanent": the model has no attachments; an Aura's effect names the
   permanent it enchants (`{"is": id}`).
 

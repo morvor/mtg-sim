@@ -88,8 +88,11 @@ fn a_revealed_companion_is_put_into_hand_once_for_three_as_a_special_action() {
     assert!(offered(&t));
     assert_eq!(t.g.companion_of(P0), Some(lurrus));
     // It remains revealed outside the game.
+    let revealed = |t: &TestGame| mtg_engine::reveal::is_revealed(&t.g, t.g.current(lurrus));
     assert_eq!(t.zone(lurrus), Zone::Outside(P0));
+    assert!(revealed(&t));
     t.advance_to(P0, Step::PrecombatMain);
+    assert!(revealed(&t));
     let lands = t.lands(P0, "Mountain", 3);
     // Not during an opponent's turn, not outside a main phase, not with a nonempty stack.
     t.set_step(P1, Step::PrecombatMain);
@@ -109,6 +112,7 @@ fn a_revealed_companion_is_put_into_hand_once_for_three_as_a_special_action() {
     t.g.perform_action(P0, Action::Special(to_hand(lurrus)))
         .unwrap();
     assert!(t.in_hand(P0, "Lurrus of the Dream-Den"));
+    assert!(!revealed(&t));
     assert!(lands.iter().all(|l| t.obj_now(*l).tapped));
     assert_eq!(t.stack_len(), 0);
     // Once per game.
@@ -435,4 +439,25 @@ fn a_shared_card_type_condition_needs_one_type_every_card_has() {
     assert!(revealable(&["Ornithopter", "Grizzly Bears", "Hill Giant"]));
     // Artifact creature, artifact, and creature: no one type.
     assert!(!revealable(&["Ornithopter", "Mind Stone", "Grizzly Bears"]));
+}
+
+/// https://bsky.app/profile/wotcmatt.bsky.social/post/3lgybnchg2s2p (Matt Tabak, Jan 30, 2025):
+/// Zirda's condition ("Each permanent card in your starting deck has an activated ability.") isn't
+/// met by a card whose only activated ability is one max speed grants: nobody has max speed yet.
+#[test]
+fn an_ability_max_speed_grants_doesnt_count_for_zirda() {
+    cr!("702.139a", "702.178a", "702.178b");
+    for (name, counts) in [
+        ("Endrider Catalyzer", false),
+        ("Goblin Surveyor", false),
+        // It has "{T}: Add {C}." too.
+        ("Muraganda Raceway", true),
+    ] {
+        let mut deck = copies("Mountain", 40);
+        deck.extend(copies(name, 20));
+        let zirda = vec![card("Zirda, the Dawnwaker")];
+        let (t, side) = start_with(config(), deck, zirda, Some(0));
+        let revealed = t.g.companion_of(P0) == Some(side[0]);
+        assert_eq!(revealed, counts, "{name}");
+    }
 }

@@ -1,16 +1,17 @@
 //! CR 605.3a, 601.2g: a mana ability that costs mana (a filter, such as a Signet's
 //! "{1}, {T}: Add {B}{G}") may be activated while paying a cost, its own cost paid first
 //! with other mana. The automatic payment plans one such ability when a cost can't be
-//! paid without it. What it makes is what it makes once its cost is paid: it may count what
-//! that cost takes (devotion, artifacts, Swamps). (Found by the review of item
-//! engine-fixes-dec23, which paid random costs on random boards: until then such a payment was
-//! planned and then failed; the filter's cost took the first sources there were, even if the
-//! rest of the cost needed them, and mana left over from it wasn't counted.)
+//! paid without it (or several: `engine_fixes_dec23_6.rs`). What it makes is what it makes once
+//! its cost is paid: it may count what that cost takes (devotion, artifacts, Swamps). (Found by
+//! the review of item engine-fixes-dec23, which paid random costs on random boards: until then
+//! such a payment was planned and then failed; the filter's cost took the first sources there
+//! were, even if the rest of the cost needed them, and mana left over from it wasn't counted.)
 
+use crate::r601_audit_common::can_cast;
 use mtg_engine::decision::{Action, Decision};
 use mtg_engine::mana::{ManaCost, ManaType, SpendContext};
 use mtg_engine::mana_abilities::{pay_mana, plan_payment};
-use mtg_engine::object::Zone;
+use mtg_engine::object::{CastMethod, Zone};
 use mtg_engine::testing::*;
 use mtg_engine::turn::Step;
 use mtg_engine::*;
@@ -282,6 +283,90 @@ fn mana_only_for_some_spells_doesnt_pay_a_filters_cost() {
     );
 }
 
+/// Mana for artifacts only pays for an artifact's mana ability, as for any other (CR 106.6): Dalakos,
+/// Crafter of Wonders ("{T}: Add {C}{C}. Spend this mana only to cast artifact spells or activate
+/// abilities of artifacts.") pays for Izzet Signet's {1}, and what's left of it for Golgari Signet's.
+/// Before the review of property-tests-3's merge the payment was planned as if it didn't, so
+/// that Goblin Electromancer ({U}{R}) wasn't offered, or its cast was reversed.
+#[test]
+fn mana_for_artifacts_only_pays_an_artifacts_mana_ability() {
+    cr!("106.6", "601.2g", "602.2b", "605.3a");
+    interp!("automatic-mana-payment");
+    ruling!(
+        "Dalakos, Crafter of Wonders",
+        "to activate abilities of artifact cards that aren’t on the battlefield"
+    );
+    let goblin = "Goblin Electromancer";
+    let castable = |t: &mut TestGame| {
+        t.set_step(P0, Step::PrecombatMain);
+        t.g.turn.priority = Some(P0);
+        let card = t.hand(P0, goblin);
+        let casts = |a: &Action| matches!(a, Action::Cast { card: c, .. } if *c == card);
+        let offered = t.g.legal_actions(P0).iter().any(casts);
+        assert_eq!(t.cast(P0, card).try_go().is_ok(), offered);
+        offered
+    };
+    for maker in ["Dalakos, Crafter of Wonders", "Renowned Weaponsmith"] {
+        // Shimmering Grotto ("{1}, {T}: Add one mana of any color.") is no artifact.
+        for (filters, pays) in [
+            (&["Izzet Signet"][..], true),
+            (&["Terrarion"], true),
+            (&["Prismatic Lens", "Prismatic Lens"], true),
+            (&["Shimmering Grotto", "Shimmering Grotto"], false),
+            (&[], false),
+        ] {
+            let mut t = TestGame::new(2);
+            t.battlefield(P0, maker);
+            for f in filters {
+                t.battlefield(P0, f);
+            }
+            assert_eq!(castable(&mut t), pays, "{maker} with {filters:?}");
+        }
+        // Nor does it pay for the ability of a card in the graveyard: Jack-o'-Lantern, "{1}, Exile
+        // this card from your graveyard: Add one mana of any color."
+        for (other, pays) in [("Grizzly Bears", false), ("Wastes", true)] {
+            let mut t = TestGame::new(2);
+            for c in [maker, "Island", other] {
+                t.battlefield(P0, c);
+            }
+            t.graveyard(P0, "Jack-o'-Lantern");
+            assert_eq!(castable(&mut t), pays, "{maker} with {other}");
+        }
+    }
+    let mut t = TestGame::new(2);
+    t.battlefield(P0, "Dalakos, Crafter of Wonders");
+    t.battlefield(P0, "Izzet Signet");
+    t.battlefield(P0, "Golgari Signet");
+    check(&t, &["{U}{R}{B}{G}"], &["{U}{R}{B}{G}{1}", "{C}"]);
+}
+
+/// Mana that may be spent as though it were of any color pays for a mana ability so too (CR
+/// 609.4b), if that's what it may be spent on: with Agatha's Soul Cauldron ("You may spend mana as
+/// though it were mana of any color to activate abilities of creatures you control.") a Forest's
+/// {G} pays the {B} of Blood Celebrant's "{B}, Pay 1 life: Add one mana of any color.", but not
+/// Graven Cairns' {B/R}. (Such a payment wasn't planned.)
+#[test]
+fn mana_spent_as_though_of_any_color_pays_a_creatures_mana_ability() {
+    cr!("609.4b", "601.2g", "605.3a");
+    interp!("automatic-mana-payment");
+    for (cauldron, filter, pays) in [
+        (true, "Blood Celebrant", true),
+        (false, "Blood Celebrant", false),
+        (true, "Graven Cairns", false),
+    ] {
+        let mut t = TestGame::new(2);
+        t.lands(P0, "Forest", 1);
+        t.battlefield(P0, filter);
+        if cauldron {
+            t.battlefield(P0, "Agatha's Soul Cauldron");
+        }
+        assert_eq!(payable(&t, "{R}"), pays, "{filter}, {cauldron}");
+        let bolt = t.hand(P0, "Lightning Bolt");
+        assert_eq!(t.cast(P0, bolt).target(P1).try_go().is_ok(), pays);
+        assert_eq!(t.life(P0), if pays { 19 } else { 20 });
+    }
+}
+
 #[test]
 fn what_pays_a_filters_cost_may_be_what_it_counts() {
     cr!("601.2g", "605.3a", "700.5", "118.3");
@@ -424,6 +509,78 @@ fn the_cards_of_what_pays_a_filters_cost_may_be_exiled_for_the_rest() {
                 );
             }
         }
+    }
+}
+
+/// The card of a permanent whose mana pays for the first of two filters is in the graveyard as the
+/// total cost is paid too, so what only that card pays for can be cast. It wasn't offered: with
+/// several filters, only the cards of permanents sacrificed after the first of them were planned
+/// with.
+#[test]
+fn the_card_of_what_pays_for_the_first_of_two_filters_may_be_exiled_too() {
+    cr!("601.2g", "601.2h", "605.3a", "702.66a");
+    interp!("default-cost-helpers");
+    // Blood Pet ("Sacrifice this creature: Add {B}.") pays for Izzet Signet ("{1}, {T}: Add
+    // {U}{R}."), whose {R} pays for Dimir Signet ("{1}, {T}: Add {U}{B}."): {U}{U}{B}. The Pet is
+    // the creature card Stitched Drake ({1}{U}{U}) exiles as an additional cost, or one of three
+    // cards exiled for the delve of Tasigur, the Golden Fang ({5}{B}).
+    let castable = |spell: &str, permanents: &[&str], cards: usize| {
+        let mut t = TestGame::new(2);
+        let pet = t.battlefield(P0, "Blood Pet");
+        for c in permanents {
+            t.battlefield(P0, c);
+        }
+        for _ in 0..cards {
+            t.graveyard(P0, "Forest");
+        }
+        t.set_step(P0, Step::PrecombatMain);
+        let card = t.hand(P0, spell);
+        let offered = can_cast(&mut t, P0, card, CastMethod::Normal);
+        let cast = t.cast(P0, card).try_go().is_ok();
+        assert_eq!(offered, cast, "{spell}, {permanents:?}, {cards} cards");
+        if cast {
+            assert_eq!(t.g.obj(t.g.current(pet)).zone, Zone::Exile, "{spell}");
+        }
+        cast
+    };
+    let signets = ["Izzet Signet", "Dimir Signet"];
+    assert!(castable("Stitched Drake", &signets, 0));
+    assert!(!castable("Stitched Drake", &signets[..1], 0));
+    assert!(castable("Tasigur, the Golden Fang", &signets, 2));
+    assert!(!castable("Tasigur, the Golden Fang", &signets, 1));
+}
+
+/// The mana for a symbol that life could pay is planned for where there's too little life, also with
+/// two filters: K'rrik, Son of Yawgmoth ("For each {B} in a cost, you may pay 2 life rather than pay
+/// that mana.") and Tasigur, the Golden Fang ({5}{B}, delve) with Reckless Barbarian ("Sacrifice this
+/// creature: Add {R}{R}."), an Island and two Signets. That's five mana, Dimir Signet's {B} among
+/// them, and the Barbarian's card. With 1 life it wasn't offered: the {B} was left to K'rrik.
+#[test]
+fn a_symbol_that_life_could_pay_is_paid_with_two_filters_mana_if_theres_too_little_life() {
+    cr!("119.4", "601.2g", "601.2h", "605.3a", "702.66a");
+    interp!("automatic-mana-payment");
+    // (How many cards are exiled, if it can be cast.)
+    for (life, signets, exiled) in [
+        (1, ["Izzet Signet", "Dimir Signet"], Some(1)),
+        // Nothing makes {B}: only life pays for it.
+        (1, ["Izzet Signet", "Boros Signet"], None),
+        (3, ["Izzet Signet", "Boros Signet"], Some(0)),
+    ] {
+        let mut t = TestGame::new(2);
+        for c in ["K'rrik, Son of Yawgmoth", "Reckless Barbarian", "Island"] {
+            t.battlefield(P0, c);
+        }
+        for c in signets {
+            t.battlefield(P0, c);
+        }
+        t.g.players[P0.idx()].life = life;
+        t.set_step(P0, Step::PrecombatMain);
+        let tasigur = t.hand(P0, "Tasigur, the Golden Fang");
+        let case = format!("{life} life, {signets:?}");
+        let offered = can_cast(&mut t, P0, tasigur, CastMethod::Normal);
+        assert_eq!(offered, exiled.is_some(), "{case}");
+        let cast = t.cast(P0, tasigur).try_go();
+        assert_eq!(cast.ok().map(|_| t.g.exile.len()), exiled, "{case}");
     }
 }
 
@@ -655,4 +812,50 @@ fn each_mana_ability_that_costs_mana_is_tried() {
     t.battlefield(P0, "Prismatic Lens");
     t.lands(P0, "Wastes", 1);
     check(&t, &["{G}", "{2}{G}"], &["{G}{G}"]);
+}
+
+#[test]
+fn several_filters_make_the_colors_of_monocolored_hybrid_symbols() {
+    cr!("107.4e", "601.2g", "605.3a");
+    ruling!(
+        "Beseech the Queen",
+        "you can choose a different way to pay for each symbol"
+    );
+    // Beseech the Queen ({2/B}{2/B}{2/B}) with two Chromatic Stars ("{1}, {T}, Sacrifice this
+    // artifact: Add one mana of any color.") and four Islands: two of those for {B}{B}, and {2}.
+    // Reaper King ({2/W}{2/U}{2/B}{2/R}{2/G}) with three Stars and six Islands.
+    for (card, stars, islands) in [("Beseech the Queen", 2, 4), ("Reaper King", 3, 6)] {
+        for enough in [false, true] {
+            let mut t = TestGame::new(2);
+            for _ in 0..stars {
+                t.battlefield(P0, "Chromatic Star");
+            }
+            t.lands(P0, "Island", islands - usize::from(!enough));
+            let card = t.hand(P0, card);
+            t.set_step(P0, Step::PrecombatMain);
+            assert_eq!(can_cast(&mut t, P0, card, CastMethod::Normal), enough);
+            assert_eq!(t.cast(P0, card).try_go().is_ok(), enough);
+        }
+    }
+    // Any number of them. An Island pays for {2/U}, and two do for one of the others, as one does
+    // with a Star: each Star used saves an Island.
+    for (cost, blue, others) in [
+        ("{2/B}", 0, 1),
+        ("{2/B}{2/B}{2/B}", 0, 3),
+        ("{2/U}{2/B}{2/R}", 1, 2),
+        ("{2/W}{2/U}{2/B}{2/R}{2/G}", 1, 4),
+    ] {
+        for stars in 0..=3 {
+            let mut t = TestGame::new(2);
+            for _ in 0..stars {
+                t.battlefield(P0, "Chromatic Star");
+            }
+            for islands in 1..=blue + 2 * others {
+                t.lands(P0, "Island", 1);
+                let enough = islands + islands.min(stars).min(others) >= blue + 2 * others;
+                let with = format!("{cost} with {stars} Stars and {islands} Islands");
+                assert_eq!(payable(&t, cost), enough, "{with}");
+            }
+        }
+    }
 }

@@ -14,7 +14,7 @@ use mtg_engine::*;
 
 /// Whether `p` was asked a yes/no question ("you may").
 fn may_asked(t: &TestGame, p: PlayerId) -> bool {
-    t.asked()
+    t.offered()
         .iter()
         .any(|(q, d)| *q == p && matches!(d, Decision::YesNo { .. }))
 }

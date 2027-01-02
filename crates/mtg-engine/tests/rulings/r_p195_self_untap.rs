@@ -532,7 +532,7 @@ fn torchling_redirects_spells_that_target_only_it() {
 
 #[test]
 fn tap_or_untap_is_chosen_on_resolution() {
-    cr!("608.2d", "701.26a");
+    cr!("608.2d", "701.26a", "701.26b");
     ruling!(
         "Elder Druid",
         "The decision of whether to tap or untap is made on resolution."
@@ -543,26 +543,35 @@ fn tap_or_untap_is_chosen_on_resolution() {
     );
     for name in ["Elder Druid", "Puppeteer"] {
         supported(name);
-        for untap in [false, true] {
-            let mut t = TestGame::new(2);
-            let d = t.battlefield(P0, name);
-            let bears = t.battlefield(P1, "Grizzly Bears");
-            if untap {
-                tap(&mut t, bears);
+        // The Bears are untapped or tapped as the ability resolves (some tapped only in
+        // response to it); P0 then says whether to tap or untap them, as is possible.
+        for (before, then) in [(false, false), (true, true), (false, true)] {
+            for yes in [true, false] {
+                let mut t = TestGame::new(2);
+                let d = t.battlefield(P0, name);
+                let bears = t.battlefield(P1, "Grizzly Bears");
+                if before {
+                    tap(&mut t, bears);
+                }
+                act_only(&mut t, P0, d, 0, &[obj(bears)]);
+                let questions = |t: &TestGame| {
+                    (t.asked().iter())
+                        .filter(|(p, d)| *p == P0 && matches!(d, Decision::YesNo { .. }))
+                        .count()
+                };
+                assert_eq!(questions(&t), 0);
+                if then && !before {
+                    tap(&mut t, bears);
+                }
+                t.answer_yes(P0, yes);
+                t.resolve();
+                assert_eq!(questions(&t), 1);
+                assert_eq!(
+                    tapped(&t, bears),
+                    then != yes,
+                    "{name} {before} {then} {yes}"
+                );
             }
-            act_only(&mut t, P0, d, 0, &[obj(bears)]);
-            let asked = t.asked().len();
-            assert!(!t
-                .asked()
-                .iter()
-                .any(|(_, d)| matches!(d, Decision::ChooseOption { .. })));
-            t.answer_yes(P0, true);
-            t.answer(P0, DecisionKind::Option, Answer::Index(untap as usize));
-            t.resolve();
-            assert!(t.asked()[asked..]
-                .iter()
-                .any(|(_, d)| matches!(d, Decision::ChooseOption { .. })));
-            assert_eq!(tapped(&t, bears), !untap, "{name} untap={untap}");
         }
     }
 }

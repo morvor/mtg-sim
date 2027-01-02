@@ -170,20 +170,28 @@ inventory::submit! {
     EffectPattern { name: "dig: mill that many cards", priority: 200, parse: mill_that_many }
 }
 inventory::submit! {
-    EffectPattern { name: "dig: draw a card and reveal it", priority: 200, parse: draw_and_reveal }
+    EffectPattern { name: "dig: draw [N] cards and reveal them", priority: 200, parse: draw_and_reveal }
 }
 
-/// "draw a card and reveal it" (Sindbad, Pact Weapon): the card drawn is revealed
-/// (CR 701.20a), and is what "it" and "that card" mean next.
+/// "draw a card and reveal it" (Sindbad, Pact Weapon), "draw three cards and reveal them"
+/// (Mad Wizard's Lair, a room of Dungeon of the Mad Mage): the cards drawn are revealed (CR
+/// 701.20a), and are what "it" and "that card" (or "those cards") mean next.
 fn draw_and_reveal(l: &str, b: &mut Builder) -> Option<Effect> {
-    if end(l) != "draw a card and reveal it" {
-        return None;
-    }
+    let (n, r) = parse_number(end(l).strip_prefix("draw ")?)?;
+    let several = match r.trim_start() {
+        "card and reveal it" => false,
+        "cards and reveal them" => true,
+        _ => return None,
+    };
     let mut in_place = Destination::library_top();
     in_place.position = LibraryPosition::FromTop(0);
     // "that card" is the card drawn; "it" and "the creature" keep meaning what they did
     // (Pact Weapon: "The creature gets +X/+X ..., where X is that card's mana value").
-    for p in ["that card", "the revealed card"] {
+    let names = match several {
+        true => ["those cards", "the revealed cards"],
+        false => ["that card", "the revealed card"],
+    };
+    for p in names {
         b.named.push((p.to_string(), Sel::Var(vars::IT)));
     }
     // "Draw a card and reveal it. If it isn't a land card, discard it." (Sindbad): "it"
@@ -191,11 +199,13 @@ fn draw_and_reveal(l: &str, b: &mut Builder) -> Option<Effect> {
     if !b.in_trigger {
         b.it = Sel::Var(vars::IT);
     }
-    b.named.push((DRAWN_MARK.to_string(), Sel::Var(vars::IT)));
+    if !several {
+        b.named.push((DRAWN_MARK.to_string(), Sel::Var(vars::IT)));
+    }
     Some(Effect::seq(vec![
         Effect::Draw {
             who: PlayerRef::You,
-            n: Value::c(1),
+            n,
         },
         Effect::DigStep(Box::new(DigStep::Take {
             from: Sel::Var(vars::REVEALED),
@@ -204,11 +214,19 @@ fn draw_and_reveal(l: &str, b: &mut Builder) -> Option<Effect> {
             each_of: vec![],
             count: None,
             up_to: false,
+            one_or_more: false,
             random: false,
             reveal: true,
             to: in_place,
         })),
     ]))
+}
+
+/// Whether the step reveals the cards just drawn, which stay in the hand
+/// ([`draw_and_reveal`]).
+pub(super) fn reveals_drawn(s: &DigStep) -> bool {
+    matches!(s, DigStep::Take { from: Sel::Var(v), reveal: true, to, .. }
+        if *v == vars::REVEALED && crate::dig_steps::in_place(to))
 }
 inventory::submit! {
     EffectPattern { name: "dig: return [this] to [a zone] and [cards milled this way] to [another]", priority: 200, parse: return_two_ways }
@@ -286,6 +304,7 @@ fn take_after_cast(l: &str, prev: &mut Effect, b: &mut Builder) -> bool {
                     each_of,
                     count,
                     up_to,
+                    one_or_more,
                     random,
                     reveal,
                     to,
@@ -297,6 +316,7 @@ fn take_after_cast(l: &str, prev: &mut Effect, b: &mut Builder) -> bool {
                     each_of,
                     count,
                     up_to,
+                    one_or_more,
                     random,
                     reveal,
                     to,
@@ -564,6 +584,7 @@ fn split_selection(prev: &mut Effect) -> Option<usize> {
                 each_of: vec![],
                 count: Some(take.clone()),
                 up_to: *take_up_to,
+                one_or_more: false,
                 random: false,
                 reveal: false,
                 to: take_to.clone(),
@@ -1122,6 +1143,7 @@ pub(super) fn choose_in_place(chooser: PlayerRef, count: Value, b: &mut Builder)
         each_of: vec![],
         count: Some(count),
         up_to: false,
+        one_or_more: false,
         random: false,
         reveal: false,
         to,
@@ -1281,14 +1303,18 @@ pub(super) fn destination(s: &str) -> Option<(Destination, &str)> {
         if let Some(x) = r.strip_prefix(" under your control") {
             r = x;
         }
-        // "with a shield counter on it", "with an indestructible counter on it".
-        if let Some(x) = r
-            .strip_prefix(" with a ")
-            .or_else(|| r.strip_prefix(" with an "))
-        {
+        // "with a shield counter on it", "with three +1/+1 counters on it".
+        if let Some(x) = r.strip_prefix(" with ") {
+            let (n, x) = parse_number(x)?;
+            let one = n.as_const() == Some(1);
             let (k, x) = crate::oracle::costs::counter_kind(x)?;
-            let x = x.trim_start().strip_prefix("counter on it")?;
-            d.with_counters.push((k, Value::c(1)));
+            let noun = if one {
+                "counter on it"
+            } else {
+                "counters on it"
+            };
+            let x = x.trim_start().strip_prefix(noun)?;
+            d.with_counters.push((k, n));
             r = x;
         }
         return Some((d, r));
@@ -1860,9 +1886,8 @@ fn parse_take(l: &str, b: &mut Builder) -> Option<Vec<Effect>> {
             (false, d, t)
         }
     };
-    // A revealed card goes to a hidden zone or stays in the library (CR 701.20a); "put
-    // all ... onto the battlefield" needs no reveal.
-    if reveal && matches!(to.zone, ZoneKind::Battlefield | ZoneKind::Graveyard) {
+    // (No card reveals one from among them and puts it into a graveyard.)
+    if reveal && to.zone == ZoneKind::Graveyard {
         return None;
     }
     let chosen_in_place = crate::dig_steps::in_place(&to);
@@ -1871,6 +1896,8 @@ fn parse_take(l: &str, b: &mut Builder) -> Option<Vec<Effect>> {
         from,
         chooser: PlayerRef::You,
         filter: c.filter,
+        // ("Choose [one] and/or [another]", without "may".)
+        one_or_more: !c.up_to && !c.each_of.is_empty(),
         each_of: c.each_of,
         count: c.count,
         up_to: c.up_to,
@@ -2117,6 +2144,7 @@ fn finish_put_found(from: Sel, to: Destination, tail: &str, b: &Builder) -> Opti
         each_of: vec![],
         count: None,
         up_to: false,
+        one_or_more: false,
         random: false,
         reveal: false,
         to,
@@ -2197,6 +2225,7 @@ fn chooses_from_among(l: &str, b: &mut Builder) -> Option<Effect> {
         count: Some(Value::c(each.len() as i32)),
         each_of: each,
         up_to: false,
+        one_or_more: false,
         random: false,
         reveal: false,
         to,
@@ -2232,6 +2261,7 @@ fn reveal_that_card(l: &str, b: &mut Builder) -> Option<Vec<Effect>> {
         each_of: vec![],
         count: Some(Value::c(1)),
         up_to: false,
+        one_or_more: false,
         random: false,
         reveal: true,
         to,
@@ -2376,6 +2406,7 @@ fn one_other_rest(l: &str, b: &mut Builder) -> Option<Effect> {
             each_of: vec![],
             count,
             up_to: false,
+            one_or_more: false,
             random: false,
             reveal: false,
             to,

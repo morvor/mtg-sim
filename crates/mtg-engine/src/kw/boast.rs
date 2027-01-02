@@ -76,7 +76,7 @@ impl KeywordRules for Boast {
         let used = g
             .obj(src)
             .activations_this_turn
-            .get(&a.uid)
+            .get(&crate::ability_origin::counted_as(a.uid))
             .copied()
             .unwrap_or(0);
         used < boasts_per_turn(g, src)

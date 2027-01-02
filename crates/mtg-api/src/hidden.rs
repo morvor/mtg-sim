@@ -26,6 +26,9 @@
 //! since). The cards a decision offers from a library (a search) are left alone, since the
 //! decision shows them.
 //!
+//! At every decision, the hidden cards it shows must be those the effect being followed
+//! entitles the player to ([`crate::shown`]).
+//!
 //! [`check_start`] checks object ids where they're made: two games whose decks are the
 //! same cards in different orders (so each library holds them in another order) must look
 //! the same to each player at their first decision.
@@ -52,6 +55,8 @@ pub struct HiddenSummary {
     pub checked: u64,
     /// Objects whose identity or position the copies changed, in all.
     pub changed: u64,
+    /// The checks of what decisions show of hidden zones ([`crate::shown`]).
+    pub shown: crate::shown::Shown,
     pub turns: u32,
 }
 
@@ -316,6 +321,11 @@ impl Agent for Checker {
         let check = {
             let mut s = self.shared.lock().unwrap();
             s.summary.decisions += 1;
+            if s.violation.is_none() {
+                if let Err(e) = crate::shown::check(g, player, d, &mut s.summary.shown) {
+                    s.violation = Some(e);
+                }
+            }
             s.violation.is_none()
                 && (!matches!(d, Decision::Priority { .. })
                     || s.summary.decisions % self.every == 0)
@@ -381,7 +391,7 @@ pub fn check_game(
         } else {
             g.advance();
         }
-        if g.turn.number > g.config.max_turns || g.actions_taken > g.config.max_actions {
+        if g.past_its_limits() {
             g.draw_game();
         }
     }

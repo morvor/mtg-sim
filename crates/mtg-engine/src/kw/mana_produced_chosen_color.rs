@@ -21,11 +21,7 @@ impl super::KeywordRules for ProducedChosenColor {
         if name != PRODUCED_CHOSEN_COLOR {
             return None;
         }
-        let Some(c) = ctx
-            .source
-            .and_then(|s| g.try_obj(s))
-            .and_then(|o| o.choices.color)
-        else {
+        let Some(c) = g.source_choices(ctx).and_then(|c| c.color) else {
             return Some(false);
         };
         let t = ManaType::from_color(c);

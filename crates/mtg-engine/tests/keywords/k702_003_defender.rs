@@ -102,6 +102,45 @@ fn can_attack_as_though_it_didnt_have_defender_when_its_own_condition_is_met() {
 }
 
 #[test]
+fn can_attack_as_though_it_didnt_have_defender_after_a_noncreature_spell_of_its_controller() {
+    cr!("702.3b", "609.4", "611.3a");
+    assert_supported("Starfleet Spanner Jockey");
+    let mut t = TestGame::new(2);
+    // Starfleet Spanner Jockey: 3/3 defender, "As long as you've cast a noncreature spell this
+    // turn, this creature can attack as though it didn't have defender."
+    let jockey = t.battlefield(P0, "Starfleet Spanner Jockey");
+    for p in [P0, P1] {
+        t.lands(p, "Mountain", 1);
+        for _ in 0..3 {
+            t.library_top(p, "Mountain");
+        }
+    }
+    // A creature spell doesn't count, nor an opponent's spell.
+    let goblin = t.hand(P0, "Raging Goblin");
+    t.cast(P0, goblin).go();
+    t.resolve_all();
+    t.set_step(P0, Step::BeginningOfCombat);
+    let shock = t.hand(P1, "Shock");
+    t.cast(P1, shock).target(P0).go();
+    t.resolve_all();
+    assert!(!can_attack(&mut t, jockey));
+    // Having cast it is enough; the spell may still be on the stack.
+    t.lands(P0, "Mountain", 1);
+    let shock = t.hand(P0, "Shock");
+    t.cast(P0, shock).target(P1).go();
+    assert!(can_attack(&mut t, jockey));
+    t.resolve_all();
+    assert!(t.obj_now(jockey).has_keyword(KeywordKind::Defender));
+    declare(&mut t, &[(jockey, Entity::Player(P1))]);
+    go_to(&mut t, Step::EndOfCombat);
+    assert_eq!(t.life(P1), 15);
+    // In the next turn it's another "this turn".
+    t.advance_to(P1, Step::Upkeep);
+    t.advance_to(P0, Step::BeginningOfCombat);
+    assert!(!can_attack(&mut t, jockey));
+}
+
+#[test]
 fn can_attack_this_turn_as_though_it_didnt_have_defender() {
     cr!("702.3b");
     assert_supported("Krotiq Nestguard");

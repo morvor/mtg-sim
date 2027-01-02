@@ -122,12 +122,14 @@ pub fn life_to_be_paid(g: &Game, p: PlayerId) -> i32 {
 }
 
 /// Pays the costs chosen while applying the replacement effects of objects entering the
-/// battlefield. (An object that turned out not to enter has nothing paid for it,
-/// `entry_actions::doesnt_enter`.)
+/// battlefield, all at once, as a part of their entering ([`Game::batch_hold`]). (An object that
+/// turned out not to enter has nothing paid for it, `entry_actions::doesnt_enter`.)
 pub fn pay_deferred(g: &mut Game, payments: Vec<EntryPayment>) {
+    g.batch_hold += 1;
     for e in payments {
         let mut ctx = e.ctx;
         ctx.entering = None;
         g.pay_cost(e.player, &e.cost, ctx.source, &ctx);
     }
+    g.batch_hold -= 1;
 }

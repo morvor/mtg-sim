@@ -39,7 +39,8 @@ fn secretly_choose(l: &str, b: &mut Builder) -> Option<Effect> {
         return None;
     }
     let e = e.filter(is_choice)?;
-    Some(Effect::seq(vec![custom(SECRET_NEXT), e]))
+    let marked = mark_secret(serde_json::to_value(&e).ok()?, &mut 0);
+    serde_json::from_value(marked).ok()
 }
 
 inventory::submit! { EffectPattern { name: "secretly choose", priority: 60, parse: secretly_choose } }

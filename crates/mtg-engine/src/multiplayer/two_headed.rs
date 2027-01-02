@@ -169,7 +169,8 @@ pub fn custom_effect(g: &mut Game, name: &str, ctx: &mut crate::eval::Ctx) -> bo
 
 /// "Redistribute any number of players' life totals": the controller chooses players,
 /// then which of their life totals each of them gets; each gains or loses the life needed
-/// (CR 119.5). With shared team life totals, no more than one member of each team can be
+/// (CR 119.5), and a player who can't gain or lose life can't get a higher or a lower one (CR
+/// 119.7, 119.8). With shared team life totals, no more than one member of each team can be
 /// affected this way (CR 810.9f).
 fn redistribute_life(g: &mut Game, ctx: &crate::eval::Ctx) {
     let me = ctx.controller;
@@ -199,19 +200,18 @@ fn redistribute_life(g: &mut Game, ctx: &crate::eval::Ctx) {
     }
     let mut totals: Vec<i32> = players.iter().map(|p| g.player(*p).life).collect();
     let mut assigned: Vec<(PlayerId, i32)> = Vec::new();
-    for p in &players {
-        let options: Vec<String> = totals.iter().map(|t| t.to_string()).collect();
-        let i = g
-            .ask_option(me, ctx.source, &format!("Life total for {p}"), options)
-            .min(totals.len() - 1);
-        assigned.push((*p, totals.remove(i)));
+    for (n, p) in players.iter().enumerate() {
+        let can = crate::life_totals::totals_for_the_first(g, &players[n..], &totals);
+        let options: Vec<String> = can.iter().map(|i| totals[*i].to_string()).collect();
+        let i = g.ask_option(me, ctx.source, &format!("Life total for {p}"), options);
+        // (Each can keep their own.)
+        let Some(i) = can.get(i).or(can.first()) else {
+            return;
+        };
+        assigned.push((*p, totals.remove(*i)));
     }
-    for (p, to) in assigned {
-        let cur = g.player(p).life;
-        if to > cur {
-            g.gain_life(p, (to - cur) as u32);
-        } else if to < cur {
-            g.lose_life(p, (cur - to) as u32);
-        }
-    }
+    let changes: Vec<(PlayerId, i64)> = (assigned.into_iter())
+        .map(|(p, to)| (p, i64::from(to) - i64::from(g.player(p).life)))
+        .collect();
+    g.change_life_together(&changes);
 }

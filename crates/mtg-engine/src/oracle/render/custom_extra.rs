@@ -21,6 +21,9 @@ pub(crate) struct ExtraState {
     pub x_paid: bool,
     /// That amount is of {E} (an X in a cost reads "{1} for each {E} paid this way").
     pub x_energy: bool,
+    /// What the Aura token whose text is being rendered enchants ("player"), and the quote
+    /// depth of that text (see `combat_7.rs`).
+    pub token_enchants: Option<(String, u32)>,
     /// The card pays any amount of life as it enters: its chosen number is that life.
     pub life_paid: bool,
     /// How X reads after "pay any amount" when it was redefined ("twice that many").
@@ -95,7 +98,7 @@ impl Renderer<'_> {
                             HistoryWindow::PlayersLastCombat(PlayerRef::You),
                             t,
                             Tally::Events,
-                        ), Cmp::Ge, _) if matches!(t.as_ref(), TriggerCond::AttacksRecipient {
+                        ), Cmp::Ge, Value::Const(1)) if matches!(t.as_ref(), TriggerCond::AttacksRecipient {
                             attacker: Filter::Source,
                             recipient: DamageRecipient::Player(PlayerRel::Iterated),
                         })))) =>
@@ -544,7 +547,10 @@ impl Renderer<'_> {
         let SpecialActionEffect::Effect(Effect::Custom(n)) = &def.action else {
             return None;
         };
-        if n.as_str() != crate::kw::end_this_effect::END_THIS_EFFECT || def.mana_timing {
+        if n.as_str() != crate::kw::end_this_effect::END_THIS_EFFECT
+            || def.mana_timing
+            || !matches!(def.who, PlayerFilter::You)
+        {
             return None;
         }
         let c = self.cost(&def.cost);
@@ -763,9 +769,6 @@ impl Renderer<'_> {
         if let Some(r) = self.counter_if_it_would_destroy(v) {
             return Some(r);
         }
-        if let Some(r) = self.enters_with_if(v) {
-            return Some(r);
-        }
         if let Some(r) = self.seq_more(v) {
             return Some(r);
         }
@@ -774,6 +777,19 @@ impl Renderer<'_> {
         }
         if let Some(r) = self.countered_source(v) {
             return Some(r);
+        }
+        // "Destroy all lands. Creatures destroyed this way can't be regenerated."
+        if let [Effect::Store {
+            var: crate::ability::vars::NOT_REGENERATED,
+            sel: Sel::All(Filter::And(f)),
+        }, destroy @ Effect::Destroy { .. }, ..] = v
+        {
+            if let Some(Filter::Type(t)) = f.last() {
+                let e = self.effect(destroy);
+                let those = capitalize(&plural(t.word()));
+                let ban = format!("{those} destroyed this way can't be regenerated");
+                return Some((format!("{e}. {ban}"), 2));
+            }
         }
         // "You may look at and play those cards for as long as they remain exiled."
         if let [Effect::Custom(n), next, ..] = v {
@@ -897,6 +913,10 @@ impl Renderer<'_> {
         let mut q = pp.clone();
         q.terms.limit = None;
         let s = self.play_permission(&q);
+        // "You may play the top card of your library": each card, while it's on top.
+        if s.contains("may play the top card of ") {
+            return Some(self.gap("one card played from the top"));
+        }
         let s = s.replace(
             " without paying their mana costs",
             " without paying its mana cost",
@@ -1027,17 +1047,19 @@ impl Renderer<'_> {
             return None;
         };
         let DigStep::Take {
+            filter: Filter::Any,
             count: Some(Value::Const(1)),
             reveal: true,
             up_to: false,
             random: false,
+            chooser: PlayerRef::You,
             to,
             ..
         } = step.as_ref()
         else {
             return None;
         };
-        if to.zone != ZoneKind::Library || !matches!(otherwise.as_ref(), Effect::Noop) {
+        if !crate::dig_steps::in_place(to) || !matches!(otherwise.as_ref(), Effect::Noop) {
             return None;
         }
         let (
@@ -1080,8 +1102,9 @@ impl Renderer<'_> {
 impl Renderer<'_> {
     /// "Counter target activated ability. If a permanent's ability is countered this way,
     /// destroy that permanent." / "That permanent's activated abilities can't be
-    /// activated this turn.": the source of the targeted ability remembered before it's
-    /// countered, then "that permanent".
+    /// activated this turn." / "... and destroy that artifact if it's on the battlefield",
+    /// whether or not the ability was countered: the source of the targeted ability
+    /// remembered before it's countered, then "that permanent".
     fn countered_source(&mut self, v: &[Effect]) -> Option<(String, usize)> {
         let [Effect::Store {
             var,
@@ -1123,13 +1146,8 @@ impl Renderer<'_> {
             let n = self.noun(k, Num::One);
             with_article(&n)
         });
-        let destroys = matches!(
-            rest.first(),
-            Some(Effect::If {
-                cond: Condition::PrevHappened,
-                ..
-            })
-        );
+        let destroys =
+            matches!(rest.first(), Some(Effect::Destroy { what: Sel::Var(v), .. }) if v == var);
         let that = if destroys {
             "{alt:that permanent|that artifact}"
         } else {
@@ -1151,14 +1169,20 @@ impl Renderer<'_> {
                     ));
                 }
                 Some((
-                    format!(
-                        "{{alt:{c}. If a permanent's ability is countered this way, {e}|{c} and {e} if it's on the battlefield|if it's on the battlefield, {c} and {e}}}"
-                    ),
+                    format!("{c}. If a permanent's ability is countered this way, {e}"),
                     3,
                 ))
             }
             Some(next) => {
                 let e = self.effect(next);
+                if destroys {
+                    return Some((
+                        format!(
+                            "{{alt:{c} and {e} if it's on the battlefield|if it's on the battlefield, {c} and {e}}}"
+                        ),
+                        3,
+                    ));
+                }
                 Some((format!("{c}. {e}"), 3))
             }
             None => None,

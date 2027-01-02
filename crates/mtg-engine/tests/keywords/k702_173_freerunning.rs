@@ -210,6 +210,68 @@ fn assassin_spells_you_cast_have_freerunning() {
     assert_eq!(t.named_on_battlefield("Royal Assassin").len(), 1);
 }
 
+/// Puts `card` onto the battlefield under P0's control with Assassin chosen as it enters.
+fn enter_naming_assassin(t: &mut TestGame, card: &str) {
+    assert_supported(card);
+    let types = &mtg_engine::types::subtype_lists().creature;
+    let i = types.iter().position(|s| s == "Assassin").unwrap();
+    t.answer(P0, DecisionKind::Option, Answer::Index(i));
+    t.enter(P0, card);
+}
+
+/// Ashes of the Fallen ("Each creature card in your graveyard has the chosen creature type in
+/// addition to its other types.") makes an Assassin of the card in the graveyard, not of the spell:
+/// Ezio doesn't give it freerunning, and Brotherhood Headquarters' mana can't be spent on it.
+/// Arcane Adaptation ("The same is true for creature spells you control and creature cards you own
+/// that aren't on the battlefield.") makes one of both. The same whoever allows the casting: the
+/// card itself (Gravecrawler, while its owner controls a Zombie) or Muldrotha.
+#[test]
+fn a_spell_is_given_freerunning_for_the_types_it_has_on_the_stack() {
+    cr!("702.173a", "601.2a", "106.6");
+    for (types, assassin) in [
+        (None, false),
+        (Some("Ashes of the Fallen"), false),
+        (Some("Arcane Adaptation"), true),
+    ] {
+        for (card, allowed_by) in [
+            ("Gravecrawler", "Walking Corpse"),
+            ("Hill Giant", "Muldrotha, the Gravetide"),
+        ] {
+            let what = format!("{card} with {types:?}");
+            let mut t = TestGame::new(2);
+            t.battlefield(P0, allowed_by);
+            let ezio = t.battlefield(P0, "Ezio Auditore da Firenze");
+            if let Some(c) = types {
+                enter_naming_assassin(&mut t, c);
+            }
+            let in_graveyard = t.graveyard(P0, card);
+            attack_then_main(&mut t, &[ezio], &[]);
+            t.lands(P0, "Swamp", 2);
+            assert_eq!(
+                castable(&mut t, P0, in_graveyard, FREERUNNING),
+                assassin,
+                "{what}"
+            );
+            let spell = t.cast(P0, in_graveyard).method(FREERUNNING).try_go();
+            assert_eq!(spell.is_ok(), assassin, "{what}");
+            // For its mana cost, {B} or {3}{R}, with the Headquarters' mana only.
+            let mut t = TestGame::new(2);
+            t.battlefield(P0, allowed_by);
+            if let Some(c) = types {
+                enter_naming_assassin(&mut t, c);
+            }
+            let in_graveyard = t.graveyard(P0, card);
+            t.lands(P0, "Brotherhood Headquarters", 4);
+            let spell = t.cast(P0, in_graveyard).try_go();
+            assert_eq!(
+                spell.is_ok(),
+                assassin,
+                "{what}: with the Headquarters' mana"
+            );
+        }
+    }
+}
+
 #[test]
 fn ezio_makes_a_player_with_10_or_less_life_lose() {
     cr!("603.12");

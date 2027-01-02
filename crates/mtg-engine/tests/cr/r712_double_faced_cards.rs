@@ -24,7 +24,7 @@ const HALVAR: &str = "Halvar, God of Battle // Sword of the Realms";
 /// Sea Gate Restoration ({4}{U}{U}{U} sorcery) // Sea Gate, Reborn (land).
 const SEA_GATE: &str = "Sea Gate Restoration // Sea Gate, Reborn";
 
-fn transform(t: &mut TestGame, id: ObjectId) {
+pub fn transform(t: &mut TestGame, id: ObjectId) {
     run_effect(
         t,
         P0,

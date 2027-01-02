@@ -30,17 +30,24 @@ pub fn connive(g: &mut Game, obj: ObjectId, n: u32, source: Option<ObjectId>) {
     else {
         return;
     };
+    // (Between the steps, what each caused is checked for triggers: CR 603.2, 608.2c.)
+    g.sequential_step();
     g.draw_cards(p, n);
+    g.sequential_step();
     let hand = g.player(p).hand.clone();
     let k = n.min(hand.len() as u32);
     let picks = g.ask_objects(p, source, "Connive: choose cards to discard", hand, k, k);
     let mut nonland = 0;
-    for c in picks {
-        let is_land = g.obj(c).chars.is_land();
-        if g.discard(p, c, source).is_some() && !is_land {
+    let lands: Vec<bool> = picks.iter().map(|c| g.obj(*c).chars.is_land()).collect();
+    // Discarded at the same time (CR 701.9a; their owner arranges them in the graveyard, 404.3).
+    let cards: Vec<_> = picks.into_iter().map(|c| (p, c)).collect();
+    for (new, is_land) in g.discard_together(&cards, source).into_iter().zip(lands) {
+        // (Undefined characteristics: not a nonland card, CR 701.9c.)
+        if new.is_some_and(|d| !crate::discard_rules::is_undefined(g, d)) && !is_land {
             nonland += 1;
         }
     }
+    g.sequential_step();
     if nonland > 0 && on_battlefield(g, obj) {
         g.add_counters(Entity::Object(obj), counters::PLUS1, nonland, source);
     }

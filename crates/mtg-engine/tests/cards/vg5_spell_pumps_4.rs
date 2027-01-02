@@ -369,9 +369,9 @@ fn creatures_you_control() {
                 &[(a, (2, 2)), (b, (3, 3)), (c, (2, 2)), (d, (5, 3))],
                 "each opponent's creatures",
             );
+            let o = last_offered(t);
             crewed_later(t, copter);
             assert!(!t.on_battlefield(elf), "toughness 0");
-            let o = last_offered(t);
             assert_eq!(o.len(), 2, "creatures you control: {o:?}");
             assert!(o.contains(&obj(a)) && o.contains(&obj(b)));
             assert_eq!(ring_bearer(&t.g, P0), Some(a));

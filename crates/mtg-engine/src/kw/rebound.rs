@@ -102,7 +102,8 @@ impl KeywordRules for Rebound {
         }
         // CR 702.88b: an alternative cost; timing restrictions based on its card type are
         // ignored as it's cast during the ability's resolution (CR 608.2g).
-        let mut opt = CastOption::normal(FaceState::Front);
+        let face = crate::casting::choose_face_to_cast(g, p, card, None);
+        let mut opt = CastOption::normal(face);
         opt.method = CastMethod::Free;
         opt.alt_cost = Some(Cost::free());
         opt.any_time = true;

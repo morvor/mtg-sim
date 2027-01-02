@@ -332,6 +332,26 @@ fn day_of_the_moon_goads_every_creature_with_a_name_chosen_for_it() {
 }
 
 #[test]
+fn day_of_the_moon_goads_a_creature_that_has_the_name_among_others() {
+    cr!("612.7", "701.15a");
+    // Spy Kit: "Equipped creature gets +1/+1 and has all names of nonlegendary creature cards
+    // in addition to its name."
+    for (name, goaded) in [("Grizzly Bears", true), ("Yarok, the Desecrated", false)] {
+        let mut t = TestGame::new(2);
+        t.set_step(P0, Step::PrecombatMain);
+        let angel = t.battlefield(P1, "Serra Angel");
+        let kit = t.battlefield(P1, "Spy Kit");
+        t.g.attach(kit, Entity::Object(angel));
+        let saga = t.battlefield(P0, "Day of the Moon");
+        t.answer(P0, DecisionKind::Name, Answer::Text(name.into()));
+        t.g.add_counters(Entity::Object(saga), "lore", 1, None);
+        t.settle();
+        t.resolve_all();
+        assert_eq!(t.obj_now(angel).goaded_by == [P0], goaded, "{name}");
+    }
+}
+
+#[test]
 fn selective_obliteration_keeps_colorless_and_the_color_each_controller_chose() {
     cr!("101.4", "105.2");
     compiles("Selective Obliteration");

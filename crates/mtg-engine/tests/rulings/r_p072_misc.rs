@@ -501,7 +501,8 @@ fn neheb_the_worthy_pumps_itself_and_discards_in_apnap_order() {
     t.advance_to(P0, Step::CombatDamage);
     t.resolve_all();
     assert_eq!(t.life(P1), 16);
-    let choosers: Vec<PlayerId> = t.asked()[from..]
+    let choosers: Vec<PlayerId> = t
+        .offered_since(from)
         .iter()
         .filter(|(_, d)| matches!(d, Decision::ChooseEntities { .. }))
         .map(|(p, _)| *p)

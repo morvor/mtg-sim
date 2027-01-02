@@ -24,7 +24,7 @@ impl KeywordRules for FilterQualities {
                     .into_iter()
                     .filter(|p| {
                         let pl = g.player(*p);
-                        pl.has_lost || pl.left_game
+                        (pl.has_lost || pl.left_game) && !g.end.never_played.contains(p)
                     })
                     .count() as i64,
             ),
@@ -47,11 +47,11 @@ impl KeywordRules for FilterQualities {
             n if n.starts_with(q::COUNTERS_PUT_BY_YOU_THIS_TURN) => {
                 let kind = &n[q::COUNTERS_PUT_BY_YOU_THIS_TURN.len()..];
                 Some(g.turn_events.iter().any(|e| {
-                    matches!(e, crate::events::Event::CountersAdded { target, kind: k, by, n, .. }
+                    matches!(e, crate::events::Event::CountersAdded { target, kind: k, .. }
                         if *target == Entity::Object(id)
                             && k.as_str() == kind
-                            && *by == Some(ctx.controller)
-                            && *n > 0)
+                            && (e.counters_put().iter())
+                                .any(|s| s.by == Some(ctx.controller) && s.n > 0))
                 }))
             }
             q::MOST_COMMON_COLOR => {

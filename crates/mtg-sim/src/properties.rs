@@ -2,19 +2,21 @@
 //! (`mtg_engine::properties`, and `mtg_api::replay` for replays) over random games.
 //!
 //! Usage: mtg-sim --properties [--property NAME]... [--games N] [--seed S] [--only G]
-//!                [--players N] [--max-turns N] [--slow SECS] [--jobs N]
+//!                [--players N] [--kind KIND] [--max-turns N] [--slow SECS] [--jobs N]
 //!
 //! NAME is `seat`, `snapshot`, `rollback`, `determinism`, `replay` or `all` (the default).
 //! Each game gets new random decks of any fully supported cards (every tier from
 //! "compiled" up, `card_tiers.rs`: the properties are about the engine, on every card);
-//! without `--players`, games cycle through 2, 2, 3 and 4 players. A violation or a panic is reported with the command that reproduces it, and
+//! without `--players`, games cycle through 2, 2, 3 and 4 players. `--kind` plays a
+//! multiplayer variant instead (`2hg`, `emperor`, `grand-melee`, `range`, or `all`, which
+//! cycles through them), whose players concede now and then. A violation or a panic is reported with the command that reproduces it, and
 //! the process exits with status 1 at the end; a game still going after `--slow` seconds
 //! is reported as slow (a replay after three times as long). `--jobs N` checks N games
 //! at a time.
 
 use crate::decks::random_deck;
 use crate::runner::{install_panic_hook, take_panic};
-use mtg_engine::properties::{self, GameSetup};
+use mtg_engine::properties::{self, GameKind, GameSetup};
 use mtg_engine::*;
 use rand::rngs::StdRng;
 use rand::SeedableRng;
@@ -26,8 +28,9 @@ use std::time::{Duration, Instant};
 const ALL: [&str; 5] = ["seat", "snapshot", "rollback", "determinism", "replay"];
 
 enum Outcome {
-    /// Decisions made and reversed actions checked.
-    Held(usize, u64, u64),
+    /// Decisions made, reversed actions checked (and those keeping library actions), and
+    /// players who had left the game when it ended.
+    Held(usize, u64, u64, usize),
     Violated(String),
     Panicked(String),
     Slow,
@@ -48,6 +51,7 @@ fn check(property: &'static str, setup: GameSetup, slow: Duration) -> Outcome {
                             s.decisions,
                             s.rollbacks,
                             s.rollbacks_keeping_library_actions,
+                            s.left,
                         )
                     })
                 }
@@ -58,6 +62,7 @@ fn check(property: &'static str, setup: GameSetup, slow: Duration) -> Outcome {
                             s.decisions,
                             s.rollbacks,
                             s.rollbacks_keeping_library_actions,
+                            s.left,
                         )
                     })
                 }
@@ -66,6 +71,7 @@ fn check(property: &'static str, setup: GameSetup, slow: Duration) -> Outcome {
                         s.decisions,
                         s.rollbacks,
                         s.rollbacks_keeping_library_actions,
+                        s.left,
                     )
                 }),
                 "determinism" => properties::determinism(&setup).map(|s| {
@@ -73,6 +79,7 @@ fn check(property: &'static str, setup: GameSetup, slow: Duration) -> Outcome {
                         s.decisions,
                         s.rollbacks,
                         s.rollbacks_keeping_library_actions,
+                        s.left,
                     )
                 }),
                 _ => {
@@ -82,14 +89,14 @@ fn check(property: &'static str, setup: GameSetup, slow: Duration) -> Outcome {
                         seed: setup.seed,
                         max_turns: setup.max_turns.min(25),
                         max_actions: setup.max_actions,
-                        ..Default::default()
+                        ..setup.config.clone()
                     };
                     mtg_api::replay::replay_check(config, setup.decks.clone(), setup.seed, 100_000)
-                        .map(|(s, _)| (s.requests, 0, 0))
+                        .map(|(s, _)| (s.requests, 0, 0, 0))
                 }
             }));
             let out = match r {
-                Ok(Ok((d, rb, kept))) => Outcome::Held(d, rb, kept),
+                Ok(Ok((d, rb, kept, left))) => Outcome::Held(d, rb, kept, left),
                 Ok(Err(e)) => Outcome::Violated(e),
                 Err(_) => Outcome::Panicked(take_panic().unwrap_or_else(|| "panic".into())),
             };
@@ -107,6 +114,8 @@ struct Tally {
     rollbacks: u64,
     /// Reversals that kept library actions (CR 734.1).
     rollbacks_kept: u64,
+    /// Players who left games before they ended.
+    left: u64,
     violations: Vec<u64>,
     panics: Vec<u64>,
     slow: Vec<u64>,
@@ -128,6 +137,7 @@ pub fn run(args: &[String]) {
     let mut only: Option<u64> = None;
     let mut players: Option<usize> = None;
     let mut max_turns = 40u32;
+    let mut kinds: Vec<GameKind> = Vec::new();
     let mut slow = 120u64;
     let mut jobs = 1usize;
     let mut chosen: Vec<&'static str> = Vec::new();
@@ -150,6 +160,14 @@ pub fn run(args: &[String]) {
             "--max-turns" => max_turns = value(i, "--max-turns").parse().expect("--max-turns N"),
             "--slow" => slow = value(i, "--slow").parse().expect("--slow SECS"),
             "--jobs" => jobs = value(i, "--jobs").parse().expect("--jobs N"),
+            "--kind" => {
+                let v = value(i, "--kind");
+                kinds = match GameKind::ALL.iter().find(|k| k.name() == v) {
+                    Some(k) => vec![*k],
+                    None if v == "all" => GameKind::ALL.to_vec(),
+                    None => panic!("unknown kind {v} (2hg, emperor, grand-melee, range or all)"),
+                };
+            }
             "--property" => {
                 let v = value(i, "--property");
                 if v == "all" {
@@ -185,17 +203,24 @@ pub fn run(args: &[String]) {
     std::thread::scope(|scope| {
         for _ in 0..jobs.max(1) {
             let tx = tx.clone();
-            let (next, games_list, chosen) = (&next, &games_list, &chosen);
+            let (next, games_list, chosen, kinds) = (&next, &games_list, &chosen, &kinds);
             scope.spawn(move || loop {
                 let k = next.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
                 let Some(&gi) = games_list.get(k) else { break };
                 let s = seed.wrapping_mul(1_000_003).wrapping_add(gi);
-                let n = players.unwrap_or([2, 2, 3, 4][(gi % 4) as usize]);
+                let kind = (!kinds.is_empty()).then(|| kinds[gi as usize % kinds.len()]);
+                let n = match kind {
+                    Some(k) => k.players(),
+                    None => players.unwrap_or([2, 2, 3, 4][(gi % 4) as usize]),
+                };
                 let mut deck_rng = StdRng::seed_from_u64(s ^ 0x5eed_dec5);
                 let decks: Vec<Vec<std::sync::Arc<CardDef>>> = (0..n)
                     .map(|_| random_deck(&mut deck_rng, None).main)
                     .collect();
-                let mut setup = GameSetup::new(decks, s);
+                let mut setup = match kind {
+                    Some(k) => k.setup(decks, s),
+                    None => GameSetup::new(decks, s),
+                };
                 setup.max_turns = max_turns;
                 for &property in chosen {
                     let t0 = Instant::now();
@@ -212,13 +237,19 @@ pub fn run(args: &[String]) {
             let t = tallies.entry(property).or_default();
             t.games += 1;
             t.time += took;
+            let table = if kinds.is_empty() {
+                format!("--players {n}")
+            } else {
+                format!("--kind {}", kinds[gi as usize % kinds.len()].name())
+            };
             let repro = format!(
                 "mtg-sim --properties --property {property} --seed {seed} --only {gi} \
-                 --players {n} --max-turns {max_turns}"
+                 {table} --max-turns {max_turns}"
             );
             match out {
-                Outcome::Held(d, rb, kept) => {
+                Outcome::Held(d, rb, kept, left) => {
                     t.held += 1;
+                    t.left += left as u64;
                     t.decisions += d as u64;
                     t.rollbacks += rb;
                     t.rollbacks_kept += kept;
@@ -256,6 +287,10 @@ pub fn run(args: &[String]) {
                     ", {} reversed actions checked ({} keeping library actions)",
                     t.rollbacks, t.rollbacks_kept
                 )
+            } else {
+                String::new()
+            } + &if t.left > 0 {
+                format!(", {} players left", t.left)
             } else {
                 String::new()
             },

@@ -381,6 +381,7 @@ fn draws_that_replace_an_event_come_after_the_step() {
         amount: 1,
         by_effect: true,
         by: Some(P0),
+        parts: vec![],
     };
     assert_eq!(out.groups.len(), 4);
     assert_eq!(out.groups[0], vec![energy("energy"), Event::destroy(10)]);
@@ -578,7 +579,10 @@ fn what_replaces_draws_of_several_players_isnt_simultaneous() {
 /// many cards in it, exile that many cards from the top of your library instead."
 #[test]
 fn payments_made_together_exile_different_cards() {
-    cr!("614.13b", "614.12b", "614.6");
+    cr!("614.13", "614.12a", "614.6");
+    // Neither Breeding Pool enters from the library, so 614.13b has no part in this: each
+    // payment, chosen before the lands enter, is replaced by exiling two cards, and no card
+    // is exiled for both.
     for (cards, life_left) in [(4, 20), (3, 18)] {
         let mut s = S::new(2);
         breeding_pool(&mut s, 1, 10, P0, Zone::Hand);
@@ -878,22 +882,28 @@ fn damage_that_replaces_a_result_of_damage_doesnt_restart_the_effect() {
 }
 
 /// Dralnu, Lich Lord: "If damage would be dealt to Dralnu, sacrifice that many permanents
-/// instead.", for damage of 1.
+/// instead.", for damage of 1, but applied to each source's damage as "If a source would deal
+/// damage to Dralnu" would be (her own wording is applied once to all of it: README reading 32,
+/// `that_many::dralnu_dealt_damage_by_two_sources_at_once`), to have two instructions to
+/// sacrifice in one step.
 fn dralnu(s: &mut S, eff: EffectId, id: ObjectId) {
     s.creature(id, P0, "Dralnu, Lich Lord", 3, 3);
-    s.eff(Effect::self_ability(
-        eff,
-        id,
-        P0,
-        Pattern::damage(ObjFilter::any(), RecipientFilter::object(ObjFilter::this())),
-        Action::ReplaceWith {
-            events: vec![Template::Sacrifice {
-                player: PlayerExpr::You,
-                filter: ObjFilter::any(),
-                count: Some(1),
-            }],
-        },
-    ));
+    s.eff(
+        Effect::self_ability(
+            eff,
+            id,
+            P0,
+            Pattern::damage(ObjFilter::any(), RecipientFilter::object(ObjFilter::this())),
+            Action::ReplaceWith {
+                events: vec![Template::Sacrifice {
+                    player: PlayerExpr::You,
+                    filter: ObjFilter::any(),
+                    count: Some(1),
+                }],
+            },
+        )
+        .once_for(true, false),
+    );
 }
 
 #[test]
@@ -907,7 +917,7 @@ fn two_sacrifices_in_a_step_take_two_permanents() {
         "Dralnu, Lich Lord",
         "If Dralnu would be dealt more damage than the number of permanents you control, instead you sacrifice all permanents you control."
     );
-    // Two sources deal 1 damage each to Dralnu: P0 sacrifices a permanent for each, and the
+    // Two sources deal 1 damage each: P0 sacrifices a permanent for each, and the
     // one chosen for the first can't be sacrificed again for the second.
     for others in [vec![21, 22], vec![21], vec![]] {
         let mut s = S::new(2);

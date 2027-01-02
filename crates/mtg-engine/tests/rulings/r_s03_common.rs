@@ -94,6 +94,10 @@ pub fn respond(
                 None => self.inner.decide(g, p, d),
             }
         }
+
+        fn only_choice(&mut self, g: &mtg_engine::game::Game, p: PlayerId, d: &Decision) {
+            self.inner.only_choice(g, p, d);
+        }
     }
     let script = t.script.clone();
     let mut agents = t.g.agents.0.lock().unwrap();
@@ -129,7 +133,7 @@ pub fn priority_asked_since(t: &TestGame, from: usize) -> Vec<PlayerId> {
 /// The candidates of the entity choices whose prompt contains `prompt`, asked since
 /// decision `from`.
 pub fn choice_candidates(t: &TestGame, from: usize, prompt: &str) -> Vec<Vec<Entity>> {
-    t.asked()[from..]
+    t.offered_since(from)
         .iter()
         .filter_map(|(_, d)| match d {
             Decision::ChooseEntities {

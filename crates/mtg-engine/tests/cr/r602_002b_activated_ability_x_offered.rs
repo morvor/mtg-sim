@@ -122,3 +122,54 @@ fn an_abilitys_x_offered_counts_its_cost_reductions() {
     t.resolve_all();
     assert_eq!(t.obj(dreadmaw).damage, 5);
 }
+
+/// Life may pay for a Phyrexian symbol, and for {B} with K'rrik, Son of Yawgmoth, so the mana
+/// available needn't cover it: with Training Grounds and one Swamp, Hex Parasite's "{X}{B/P}"
+/// is {1}{B/P} for X = 3, which the Swamp and 2 life pay; with K'rrik and two Swamps, Drana,
+/// Kalastria Bloodchief's "{X}{B}{B}" is {2}{B}{B} for X = 4, which the Swamps and 4 life pay.
+/// X is offered up to the greatest value that can be paid, and one more can't be. (Before the
+/// review of work item property-tests-3 those symbols counted as mana, and X was offered up to
+/// 2 for both: found by the costs reference's check of X + 1.)
+#[test]
+fn an_abilitys_x_offered_counts_the_symbols_life_may_pay() {
+    cr!("602.2b", "107.3a", "107.4f", "601.2f", "601.2h", "119.4");
+    interp!("default-numbers");
+    ruling!(
+        "K'rrik, Son of Yawgmoth",
+        "K'rrik's ability doesn't modify or reduce costs you pay. It changes only how you may pay those costs."
+    );
+    let drana = "Drana, Kalastria Bloodchief";
+    // The source, whether K'rrik is there, the Swamps, the life, the greatest X and the life
+    // left once it's paid.
+    let cases = [
+        ("Hex Parasite", false, 1, 20, 3, 18),
+        // 1 life can't pay for {B/P}: the Swamp pays it for X = 2.
+        ("Hex Parasite", false, 1, 1, 2, 1),
+        ("Hex Parasite", false, 2, 1, 3, 1),
+        (drana, true, 2, 20, 4, 16),
+        // 3 life pays for one {B}: a Swamp pays the other, and one the {1} of X = 3.
+        (drana, true, 2, 3, 3, 1),
+        (drana, false, 2, 20, 2, 20),
+    ];
+    for (creature, krrik, swamps, life, greatest, left) in cases {
+        let what = format!("{creature}, K'rrik: {krrik}, {swamps} Swamps, {life} life");
+        let activated = |x: i64| {
+            let mut t = TestGame::new(2);
+            t.set_step(P0, Step::PrecombatMain);
+            t.battlefield(P0, "Training Grounds");
+            if krrik {
+                t.battlefield(P0, "K'rrik, Son of Yawgmoth");
+            }
+            let source = t.battlefield(P0, creature);
+            let bears = t.battlefield(P1, "Grizzly Bears");
+            t.lands(P0, "Swamp", swamps);
+            t.g.players[0].life = life;
+            t.answer(P0, DecisionKind::X, Answer::Number(x));
+            let paid = t.activate(P0, source, 0, &[Entity::Object(bears)]).is_ok();
+            assert_eq!(offered_x_max(&t), Some(greatest), "{what}");
+            (paid, t.life(P0))
+        };
+        assert_eq!(activated(greatest), (true, left), "{what}");
+        assert_eq!(activated(greatest + 1), (false, life), "{what}");
+    }
+}

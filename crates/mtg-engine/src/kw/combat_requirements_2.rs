@@ -21,10 +21,11 @@ use crate::types::*;
 
 pub struct CombatRequirements2;
 
-/// Whether each declared creature under a companion restriction has a companion among the
-/// other declared creatures.
+/// Whether each of `creatures` under a companion restriction has a companion among the other
+/// declared creatures.
 fn companions_ok(
     g: &Game,
+    creatures: &[ObjectId],
     declared: &[ObjectId],
     pick: impl Fn(&Restriction) -> Option<(&Filter, &Filter)>,
 ) -> bool {
@@ -33,7 +34,7 @@ fn companions_ok(
             continue;
         };
         let ctx = Ctx::new(s, c);
-        for a in declared {
+        for a in creatures {
             if g.restriction_applies(*a, who, &ctx, &locked)
                 && !declared
                     .iter()
@@ -44,6 +45,22 @@ fn companions_ok(
         }
     }
     true
+}
+
+/// "[Attackers] can't attack unless [companion] also attacks".
+fn attack_companion(r: &Restriction) -> Option<(&Filter, &Filter)> {
+    match r {
+        Restriction::AttackOnlyWith {
+            attackers,
+            companion,
+        } => Some((attackers, companion)),
+        _ => None,
+    }
+}
+
+/// Whether what `creature` can't attack without, if anything, is among `attackers`.
+pub(crate) fn has_attack_companion(g: &Game, creature: ObjectId, attackers: &[ObjectId]) -> bool {
+    companions_ok(g, &[creature], attackers, attack_companion)
 }
 
 impl KeywordRules for CombatRequirements2 {
@@ -92,13 +109,7 @@ impl KeywordRules for CombatRequirements2 {
 
     fn attack_declaration_ok(&self, g: &Game, decl: &[(ObjectId, Entity)]) -> bool {
         let declared: Vec<ObjectId> = decl.iter().map(|(a, _)| *a).collect();
-        companions_ok(g, &declared, |r| match r {
-            Restriction::AttackOnlyWith {
-                attackers,
-                companion,
-            } => Some((attackers, companion)),
-            _ => None,
-        })
+        companions_ok(g, &declared, &declared, attack_companion)
     }
 
     fn block_declaration_ok(
@@ -110,7 +121,7 @@ impl KeywordRules for CombatRequirements2 {
         let mut declared: Vec<ObjectId> = decl.iter().map(|(b, _)| *b).collect();
         declared.sort();
         declared.dedup();
-        companions_ok(g, &declared, |r| match r {
+        companions_ok(g, &declared, &declared, |r| match r {
             Restriction::BlockOnlyWith {
                 blockers,
                 companion,

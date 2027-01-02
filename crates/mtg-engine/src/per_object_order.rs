@@ -16,6 +16,10 @@
 //!   resolves), or, inside "each player ...", that player. Such a player orders each
 //!   player's group in turn, the groups still in APNAP order.
 //!
+//! The same goes for objects several players may pay for ("unless any opponent pays 3 life"):
+//! what's done to them is done at the same time, but each player decides for one object knowing
+//! what was decided for the ones before (`simultaneous::choose_next_to_pay_for`).
+//!
 //! Nobody is asked when the order can't matter: when the action isn't a process of several
 //! steps, and so is processed for all the objects at the same time (608.2f: "In most
 //! cases, each such action is processed simultaneously"; doubling each creature's power,

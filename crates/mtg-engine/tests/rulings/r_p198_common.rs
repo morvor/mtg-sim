@@ -129,6 +129,10 @@ pub fn choose_words(
             }
             self.inner.decide(g, p, d)
         }
+
+        fn only_choice(&mut self, g: &mtg_engine::game::Game, p: PlayerId, d: &Decision) {
+            self.inner.only_choice(g, p, d);
+        }
     }
     let seen = std::sync::Arc::new(std::sync::Mutex::new(vec![]));
     let mut agents = t.g.agents.0.lock().unwrap();

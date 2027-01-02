@@ -374,7 +374,7 @@ fn cast_after_upkeep(block: &str, _ctx: &CompileContext) -> Option<Vec<Ability>>
         .strip_prefix("cast ~ only ")
         .or_else(|| l.strip_prefix("cast this spell only "))?;
     let whose = match r {
-        "during an opponent's turn after their upkeep step" => Condition::NotYourTurn,
+        "during an opponent's turn after their upkeep step" => Condition::opponents_turn(),
         "during your turn after your upkeep step" => Condition::YourTurn,
         _ => return None,
     };

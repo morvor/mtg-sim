@@ -146,3 +146,51 @@ fn neyith_draws_once_when_two_of_your_creatures_fight_and_one_dies() {
     assert!(!t.on_battlefield(bears));
     assert_eq!(t.hand_size(P0), hand + 1);
 }
+
+/// Ezuri's Predation: three fights at once, of three Beasts and three creatures of P1's. Each
+/// of the six fought, whatever became of it.
+#[test]
+fn the_beasts_of_ezuris_predation_and_the_creatures_they_fight_all_fought() {
+    cr!("701.14a", "603.2c");
+    ruling!(
+        "Ezuri's Predation",
+        "Each of the \"fights\" happens at the same time."
+    );
+    ruling!(
+        "Neyith of the Dire Hunt",
+        "You draw just one card as Neyith’s first ability resolves, no matter how many creatures you control fought or became blocked."
+    );
+    let mut t = TestGame::new(2);
+    t.set_step(P0, Step::PrecombatMain);
+    // "Whenever one or more creatures you control fight or become blocked, draw a card."
+    t.battlefield(P0, "Neyith of the Dire Hunt");
+    // "Whenever a creature you control fights, put two +1/+1 counters on it at the beginning
+    // of the next end step."
+    t.battlefield(P0, "Foe-Razer Regent");
+    // "{T}: Create a Treasure token. Activate only if you control a creature that fought this
+    // turn."
+    let ring = t.battlefield(P0, "Boxing Ring");
+    t.battlefield(P1, "Neyith of the Dire Hunt");
+    t.battlefield(P1, "Craw Wurm");
+    t.battlefield(P1, "Wall of Stone");
+    t.lands(P0, "Forest", 8);
+    let predation = t.hand(P0, "Ezuri's Predation");
+    // The Ring's own trigger ("a creature you control enters, it fights ...") has no target:
+    // no creature of P1's has mana value 0.
+    t.cast(P0, predation).go();
+    assert!(t.activate(P0, ring, 0, &[]).is_err());
+    t.resolve_all();
+    // P1's creatures: the Wurm died with its Beast, Neyith died, the Wall (0/8) is left.
+    assert_eq!(t.named_on_battlefield("Wall of Stone").len(), 1);
+    assert_eq!(t.named_on_battlefield("Craw Wurm").len(), 0);
+    let beasts = t.named_on_battlefield("Phyrexian Beast Token");
+    assert_eq!(beasts.len(), 2);
+    // One card for each Neyith, though P1's died in the fight.
+    assert_eq!((t.hand_size(P0), t.hand_size(P1)), (1, 1));
+    t.activate(P0, ring, 0, &[]).unwrap();
+    t.resolve_all();
+    t.advance_to(P0, Step::End);
+    t.resolve_all();
+    assert_eq!(t.pt(beasts[0]), (6, 6));
+    assert_eq!(t.pt(beasts[1]), (6, 6));
+}

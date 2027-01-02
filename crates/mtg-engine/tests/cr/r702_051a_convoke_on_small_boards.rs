@@ -1,7 +1,8 @@
 //! CR 601.2g-h, 702.51a: on random small boards, a spell with convoke can be cast exactly
 //! when some choice of the creatures to tap and of the mana each pays leaves a rest that
-//! mana can pay, and a cast that's offered is paid for by default. Every choice is tried
-//! ([`Board::payable`]); nothing of the engine's payment code is used.
+//! mana can pay (or life, for a Phyrexian symbol: CR 107.4f), and a cast that's offered is paid
+//! for by default, with the greatest X that can be paid for (`default-numbers`). Every choice is
+//! tried ([`Board::payable`]); nothing of the engine's payment code is used.
 
 use crate::r601_audit_common::*;
 use mtg_engine::object::CastMethod;
@@ -42,7 +43,7 @@ const JEGANTHA: (&str, &str) = ("Jegantha, the Wellspring", "RG");
 const ALTAR: &str = "Ashnod's Altar";
 
 /// Spells with convoke, and multicolored ones Fallaji Wayfarer gives it.
-const SPELLS: [(&str, bool); 10] = [
+const SPELLS: [(&str, bool); 14] = [
     ("March of the Multitudes", false),
     ("Chord of Calling", false),
     ("Stoke the Flames", false),
@@ -53,6 +54,10 @@ const SPELLS: [(&str, bool); 10] = [
     ("Obelisk Spider", true),
     ("Siege Rhino", true),
     ("Kitchen Finks", true),
+    ("Ajani, Sleeper Agent", true),
+    ("Tamiyo, Compleated Sage", true),
+    ("Lukka, Bound to Ruin", true),
+    ("Nahiri, the Unforgiving", true),
 ];
 
 /// One mana: the types it can be, and whether it may pay generic mana.
@@ -87,8 +92,8 @@ struct Board {
     /// The spell has convoke only from Fallaji Wayfarer.
     given: bool,
     card: ObjectId,
-    /// Its mana cost: the colors of each colored symbol, generic mana, and how often X is
-    /// in it.
+    /// Its mana cost: the colors of each colored symbol (with P for a Phyrexian one), generic
+    /// mana, and how often X is in it.
     symbols: Vec<String>,
     generic: usize,
     xs: usize,
@@ -158,6 +163,8 @@ impl Board {
                 tapped,
             });
         }
+        let life = [20, 20, 2, 1][r.below(4)];
+        t.g.players[P0.idx()].life = life;
         t.g.dirty = true;
         t.set_step(P0, Step::PrecombatMain);
         let card = t.hand(P0, spell);
@@ -172,7 +179,7 @@ impl Board {
             }
         }
         Board {
-            on: format!("seed {seed}: {spell} {cost} with {names:?}"),
+            on: format!("seed {seed}: {spell} {cost} with {names:?} at {life} life"),
             t,
             lands,
             creatures,
@@ -210,7 +217,8 @@ impl Board {
         let Some(creature) = self.creatures.get(i) else {
             // The spell must still have convoke as its cost is paid.
             let convoke = c.convoked == 0 || !self.given || c.wayfarers > 0;
-            return convoke && pays(&c.symbols, c.generic, &c.mana);
+            let for_life = self.t.life(P0) as usize / 2;
+            return convoke && pays(&c.symbols, c.generic, &c.mana, for_life);
         };
         let next = |f: &dyn Fn(&mut Choice)| {
             let mut c = c.clone();
@@ -220,8 +228,23 @@ impl Board {
         if next(&|_| ()) {
             return true;
         }
+        // The mana it makes, tapped for it.
+        let made: &[Mana] = match creature.name {
+            _ if creature.tapped => &[],
+            n if n == ELVES.0 => &[("G", true)],
+            n if n == JEGANTHA.0 => &[
+                ("W", false),
+                ("U", false),
+                ("B", false),
+                ("R", false),
+                ("G", false),
+            ],
+            _ => &[],
+        };
+        // Sacrificed, after making its mana.
         if self.altar
             && next(&|c| {
+                c.mana.extend(made);
                 c.mana.extend([("C", true); 2]);
                 c.wayfarers -= (creature.name == WAYFARER) as usize;
             })
@@ -231,10 +254,7 @@ impl Board {
         if creature.tapped {
             return false;
         }
-        if creature.name == ELVES.0 && next(&|c| c.mana.push(("G", true)))
-            || creature.name == JEGANTHA.0
-                && next(&|c| c.mana.extend(["W", "U", "B", "R", "G"].map(|t| (t, false))))
-        {
+        if !made.is_empty() && next(&|c| c.mana.extend(made)) {
             return true;
         }
         c.generic > 0
@@ -252,25 +272,28 @@ impl Board {
     }
 }
 
-/// Whether each of `symbols` can be paid with a different one of `mana`, and `generic` more
-/// with the others.
-fn pays(symbols: &[String], generic: usize, mana: &[Mana]) -> bool {
+/// Whether each of `symbols` can be paid with a different one of `mana`, or with life if it's a
+/// Phyrexian one (`for_life` of them at most), and `generic` more with the others.
+fn pays(symbols: &[String], generic: usize, mana: &[Mana], for_life: usize) -> bool {
     let Some((s, rest)) = symbols.split_first() else {
         return mana.iter().filter(|m| m.1).count() >= generic;
     };
+    if for_life > 0 && s.contains('P') && pays(rest, generic, mana, for_life - 1) {
+        return true;
+    }
     (0..mana.len()).any(|i| {
         !mana[..i].contains(&mana[i]) && s.contains(|k| mana[i].0.contains(k)) && {
             let mut left = mana.to_vec();
             left.remove(i);
-            pays(rest, generic, &left)
+            pays(rest, generic, &left, for_life)
         }
     })
 }
 
 #[test]
 fn a_spell_is_castable_exactly_when_creatures_and_mana_pay_for_it() {
-    cr!("601.2g", "601.2h", "702.51a");
-    interp!("default-cost-helpers");
+    cr!("601.2g", "601.2h", "702.51a", "107.4f");
+    interp!("default-cost-helpers", "default-numbers");
     let from_env = |k: &str| std::env::var(k).ok().and_then(|v| v.parse::<u64>().ok());
     let first = from_env("MTG_CONVOKE_SEED").unwrap_or(1);
     let boards = from_env("MTG_CONVOKE_BOARDS").unwrap_or(200);
@@ -283,10 +306,11 @@ fn a_spell_is_castable_exactly_when_creatures_and_mana_pay_for_it() {
         if expected || !b.counted_twice() {
             assert_eq!(offered, expected, "{on}");
         }
-        if !expected || (b.counted_twice() && b.xs > 0) {
+        if !expected {
             continue;
         }
         castable += 1;
+        let life = b.t.life(P0);
         let id = match b.t.cast_with(P0, b.card, &[]) {
             Ok(id) => id,
             Err(e) => panic!("{on}: offered, but {}", e.0),
@@ -294,16 +318,18 @@ fn a_spell_is_castable_exactly_when_creatures_and_mana_pay_for_it() {
         let mut generic = b.generic;
         if b.xs > 0 {
             let x = x_of(&b.t, id).unwrap() as usize;
-            assert_eq!(offered_x_max(&b.t, P0), Some(x as i64), "{on}");
+            let most = offered_x_max(&b.t, P0).unwrap() as usize;
+            assert!(most == x || most > x && b.counted_twice(), "{on}: {most}");
             assert!(
-                b.payable(x) && !(x + 1..x + 9).any(|x| b.payable(x)),
+                b.payable(x) && !(x + 1..most + 9).any(|x| b.payable(x)),
                 "{on}: X = {x}"
             );
             generic += b.xs * x;
         }
         let convoked = b.t.obj(id).stack.as_ref().unwrap().cast.convoked.len();
+        let for_life = (life - b.t.life(P0)) as usize / 2;
         assert_eq!(
-            mana_spent(&b.t, id) + convoked,
+            mana_spent(&b.t, id) + convoked + for_life,
             b.symbols.len() + generic,
             "{on}"
         );

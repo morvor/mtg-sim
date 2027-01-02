@@ -756,6 +756,13 @@ impl Agent for HandWatcher {
         }
         self.inner.decide(g, p, d)
     }
+
+    fn only_choice(&mut self, g: &Game, p: PlayerId, d: &Decision) {
+        if !matches!(d, Decision::Priority { .. }) {
+            self.seen.lock().unwrap().push(g.player(p).hand.len());
+        }
+        self.inner.only_choice(g, p, d);
+    }
 }
 
 #[test]

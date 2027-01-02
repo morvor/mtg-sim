@@ -1,8 +1,9 @@
 //! CR 601.2g-h, 702.66a: on random small boards, a spell with delve can be cast exactly when
 //! some way of using the mana abilities there pays for it, with the permanents sacrificed
 //! for their own mana then exiled for delve, and a cast that's offered is paid for by
-//! default. What each permanent's mana abilities give is written out by hand ([`ways`]) and
-//! every combination is tried; nothing of the engine's payment planner is used.
+//! default, with the greatest X that can be paid for (`default-numbers`). What each permanent's
+//! mana abilities give is written out by hand ([`ways`]) and every combination is tried; nothing
+//! of the engine's payment planner is used.
 
 use crate::r601_audit_common::*;
 use mtg_engine::eval::Ctx;
@@ -318,7 +319,7 @@ fn pays(symbols: &str, mana: &[Mana]) -> bool {
 #[test]
 fn a_spell_is_castable_exactly_when_mana_and_the_cards_it_feeds_to_delve_pay_for_it() {
     cr!("601.2g", "601.2h", "702.66a");
-    interp!("default-cost-helpers");
+    interp!("default-cost-helpers", "default-numbers");
     let from_env = |k: &str| std::env::var(k).ok().and_then(|v| v.parse::<u64>().ok());
     let first = from_env("MTG_DELVE_SEED").unwrap_or(1);
     let boards = from_env("MTG_DELVE_BOARDS").unwrap_or(150);
@@ -334,7 +335,7 @@ fn a_spell_is_castable_exactly_when_mana_and_the_cards_it_feeds_to_delve_pay_for
         } else {
             more += offered as u32;
         }
-        if !offered || (b.counted_twice && (!expected || b.price.xs > 0)) {
+        if !offered || (b.counted_twice && !expected) {
             continue;
         }
         castable += 1;
@@ -345,13 +346,15 @@ fn a_spell_is_castable_exactly_when_mana_and_the_cards_it_feeds_to_delve_pay_for
         let mut generic = b.price.generic;
         if b.price.xs > 0 {
             let x = x_of(&b.t, id).unwrap() as usize;
-            assert_eq!(offered_x_max(&b.t, P0), Some(x as i64), "{on}");
-            if b.others.is_empty() {
-                assert!(
-                    b.payable(x) && !(x + 1..x + 9).any(|x| b.payable(x)),
-                    "{on}: X = {x}"
-                );
-            }
+            let most = offered_x_max(&b.t, P0).unwrap() as usize;
+            assert!(
+                most == x || most > x && b.counted_twice,
+                "{on}: X = {x} of {most}"
+            );
+            assert!(
+                (b.payable(x) || !b.others.is_empty()) && !(x + 1..most + 9).any(|x| b.payable(x)),
+                "{on}: X = {x}"
+            );
             generic += b.price.xs * x;
         }
         // Each generic mana was paid with mana or with a card exiled.
@@ -390,4 +393,41 @@ fn a_permanent_is_tapped_for_mana_before_its_other_ability_sacrifices_it() {
     assert_eq!(mana_spent(&t, spell), 6);
     assert_eq!(t.obj_now(skull).zone, Zone::Exile);
     assert!(swamps.iter().all(|s| is_tapped(&t, *s)));
+}
+
+/// A payment that needs the card of a permanent sacrificed for mana is planned with one whose
+/// ability takes nothing else, where there's one: Lotus Petal's rather than Overeager Apprentice's
+/// ("Discard a card, Sacrifice this creature: Add {B}{B}{B}."), which it isn't planned with
+/// (register `default-cost-helpers`). Before the review of work item property-tests-3 Empty the
+/// Pits ({X}{X}{B}{B}{B}{B}) was offered with X = 3 (found by the random boards above, seed
+/// 1750), but the cheapest payment used the Apprentice's card, no other was looked for, and the
+/// casting was reversed.
+#[test]
+fn a_card_fed_to_delve_is_of_a_permanent_whose_ability_takes_nothing_else() {
+    cr!("601.2g", "601.2h", "702.66a");
+    interp!("default-cost-helpers", "default-numbers");
+    for card in ["Empty the Pits", "Lotus Petal", "Overeager Apprentice"] {
+        supported(card);
+    }
+    let mut t = TestGame::new(2);
+    let lands = [t.lands(P0, "Swamp", 1), t.lands(P0, "Mountain", 1)].concat();
+    let petals = [(); 2].map(|_| t.battlefield(P0, "Lotus Petal"));
+    let apprentice = t.battlefield(P0, "Overeager Apprentice");
+    t.hand(P0, "Hill Giant");
+    for _ in 0..2 {
+        t.graveyard(P0, "Hill Giant");
+    }
+    t.set_step(P0, Step::PrecombatMain);
+    let pits = t.hand(P0, "Empty the Pits");
+    // Seven mana and three cards: the two there, and a Petal's.
+    let spell = t.cast(P0, pits).go();
+    assert_eq!(offered_x_max(&t, P0), Some(3));
+    assert_eq!(x_of(&t, spell), Some(3));
+    assert_eq!(mana_spent(&t, spell), 7);
+    let cast = &t.obj(spell).stack.as_ref().unwrap().cast;
+    assert_eq!(cast.delved.len(), 3);
+    let exiled = |o: &ObjectId| t.obj_now(*o).zone == Zone::Exile;
+    assert_eq!(petals.iter().filter(|p| exiled(p)).count(), 1);
+    assert_eq!(t.obj_now(apprentice).zone, Zone::Graveyard(P0));
+    assert!(lands.iter().all(|l| is_tapped(&t, *l)));
 }

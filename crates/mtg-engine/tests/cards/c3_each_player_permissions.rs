@@ -362,7 +362,7 @@ fn suspend_aggression_each_owner_plays_their_card_until_the_end_of_their_next_tu
 
 #[test]
 fn apple_of_eden_plays_the_opponents_exiled_hand_and_returns_the_rest() {
-    cr!("406.3b", "611.2a", "118.14", "603.7");
+    cr!("406.3", "406.3b", "611.2a", "118.14", "603.7");
     ruling!(
         "Apple of Eden, Isu Relic",
         "Only cards still exiled with Apple of Eden’s ability will be returned to their owner’s hand at the beginning of the next end step."
@@ -379,6 +379,9 @@ fn apple_of_eden_plays_the_opponents_exiled_hand_and_returns_the_rest() {
     let bolt_x = t.g.current(bolt);
     assert_eq!(t.zone(bolt_x), Zone::Exile);
     assert!(t.g.obj(bolt_x).face_down);
+    // CR 406.3: P0, told to look at the cards and exile them face down, may still look at them.
+    let looks = |p| mtg_engine::zones::may_look(&t.g, p, bolt_x);
+    assert_eq!([P0, P1].map(looks), [true, false]);
     assert_eq!(t.hand_size(P1), 0);
     assert_eq!(t.life(P0), 16);
     // A Plains pays for the Bolt; its owner draws a card.

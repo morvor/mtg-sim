@@ -96,8 +96,15 @@ impl KeywordRules for Champion {
             return false;
         }
         // Only a card exiled by the ability of a permanent still on the battlefield is
-        // linked to it (and so "championed with" it).
+        // linked to it (and so "championed with" it). (One permanent is championed, whatever
+        // the number of cards a melded or merged one became, CR 702.72c.)
+        let mut championed = Vec::new();
         for o in ctx.var_objects(vars::IT) {
+            let permanent = g.obj(o).prev;
+            if championed.contains(&permanent) {
+                continue;
+            }
+            championed.push(permanent);
             g.emit(Event::Custom {
                 name: CHAMPIONED_EVENT.into(),
                 player: Some(ctx.controller),

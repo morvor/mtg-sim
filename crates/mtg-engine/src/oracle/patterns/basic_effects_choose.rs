@@ -247,7 +247,8 @@ pub(crate) fn may_pay_action(l: &str, b: &mut Builder) -> Option<Effect> {
             // exiled card"), which a cost doesn't record.
             matches!(
                 p,
-                CostPart::TapUntapped { .. }
+                CostPart::And
+                    | CostPart::TapUntapped { .. }
                     | CostPart::Sacrifice { .. }
                     | CostPart::Exile {
                         zone: ZoneKind::Battlefield,

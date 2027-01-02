@@ -20,7 +20,7 @@ fn compiles(name: &str) {
 
 /// The candidates of the choices `p` was asked to make since `from`.
 fn choices_asked(t: &TestGame, from: usize, p: PlayerId) -> Vec<Vec<Entity>> {
-    t.asked()[from..]
+    t.offered_since(from)
         .iter()
         .filter(|(q, _)| *q == p)
         .filter_map(|(_, d)| match d {
@@ -114,7 +114,8 @@ fn release_each_player_sacrifices_one_of_each_kind() {
     // P0 sacrificed a land too.
     assert_eq!(t.g.permanents_controlled_by(P0).len(), 5);
     // The active player chooses first, then each other player in turn order.
-    let order: Vec<PlayerId> = t.asked()[from..]
+    let order: Vec<PlayerId> = t
+        .offered_since(from)
         .iter()
         .filter(|(_, d)| matches!(d, Decision::ChooseEntities { .. }))
         .map(|(p, _)| *p)

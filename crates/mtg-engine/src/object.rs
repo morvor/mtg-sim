@@ -2,6 +2,7 @@
 
 use crate::ability::{Ability, AbilityKind, ZoneKind};
 use crate::card::CardDef;
+use crate::game::Layer1;
 use crate::keywords::{Keyword, KeywordKind};
 use crate::mana::{ManaCost, ManaType};
 use crate::types::*;
@@ -55,9 +56,28 @@ pub struct Characteristics {
     /// Adventure, Omen or prepare spell (CR 716.2b, 721.2b, 723.2b).
     #[serde(skip)]
     pub printed: Option<crate::card::PrintedCard>,
+    /// A Room beneath the topmost component of a merged permanent: the merged permanent has
+    /// its abilities (CR 702.140e), the static abilities its shared type line represents
+    /// included, and so its halves (CR 709.5, `rooms.rs`).
+    #[serde(skip)]
+    pub room_beneath: Option<crate::card::PrintedCard>,
+    /// An effect has it lose all its abilities, all but its mana abilities (Blood Sun), or those
+    /// of its rules text and types as it becomes a basic land type (CR 305.7). The intrinsic
+    /// abilities by which a planeswalker, a battle or a Saga enters with counters (CR 306.5b,
+    /// 310.4b, 715.3a) aren't among `abilities`; one entering as this has lost them too
+    /// (CR 614.12; interpretations `no-intrinsic-entering-counters-without-abilities` and
+    /// `urzas-saga-under-blood-moon-enters-without-a-lore-counter`).
+    #[serde(default)]
+    pub lost_abilities: bool,
 }
 
 impl Characteristics {
+    /// It loses all its abilities, the intrinsic ones that aren't listed among them included
+    /// (see [`Characteristics::lost_abilities`]).
+    pub fn lose_all_abilities(&mut self) {
+        self.abilities.clear();
+        self.lost_abilities = true;
+    }
     pub fn is(&self, t: CardType) -> bool {
         self.card_types.contains(t)
     }
@@ -67,8 +87,12 @@ impl Characteristics {
     pub fn is_land(&self) -> bool {
         self.is(CardType::Land)
     }
+    /// Whether it's a permanent card, or a permanent spell (CR 110.4a, 110.4b). An instant or
+    /// sorcery is neither, whatever card types an effect has given it (it keeps its own, CR
+    /// 205.1a): it can't enter the battlefield (CR 110.4) and resolves as one (CR 608.2).
     pub fn is_permanent_type(&self) -> bool {
-        self.card_types.has_permanent_type()
+        let spell_type = self.is(CardType::Instant) || self.is(CardType::Sorcery);
+        self.card_types.has_permanent_type() && !spell_type
     }
     pub fn has_supertype(&self, s: Supertype) -> bool {
         self.supertypes.contains(s)
@@ -336,6 +360,9 @@ pub struct CastInfo {
     /// time it was when you started announcement").
     #[serde(default)]
     pub announced_colors: Option<ColorSet>,
+    /// The other players who spent mana to cast it, with assist (CR 702.132a).
+    #[serde(default)]
+    pub assisted_by: Vec<PlayerId>,
 }
 
 /// Data from the event that caused a triggered ability to trigger, used by "that
@@ -360,10 +387,14 @@ pub struct EventInfo {
     /// "whenever a land enters without being played"): see `kw::trigger_event_causes`.
     #[serde(default)]
     pub cause: Option<crate::events::MoveCause>,
-    /// For counters being put on something, the kind ("put the same number and kind of
-    /// counters on ~").
+    /// For counters being put on something, how many of each kind ("put the same number and
+    /// kind of counters on ~", "put one of each of those kinds of counters on ..."): every
+    /// kind put on it at the same time, for a "one or more counters" trigger (CR 603.2c).
     #[serde(default)]
-    pub counter_kind: Option<CounterKind>,
+    pub counters: Vec<(CounterKind, u32)>,
+    /// For counters put on a player, that player (`player` is the one who put them).
+    #[serde(default)]
+    pub recipient: Option<PlayerId>,
     /// For a permanent becoming tapped: it was tapped by being declared as an attacker
     /// (CR 508.1f; "if it isn't being declared as an attacker").
     #[serde(default)]
@@ -382,12 +413,20 @@ pub struct EventInfo {
     /// dice"), each event's amount (the results of those dice), in order.
     #[serde(default)]
     pub amounts: Vec<i32>,
-    /// For a spell being cast, the objects it targeted as the ability triggered: "that
-    /// creature" of "whenever you cast a spell that targets only a single creature" is
-    /// that target even if the spell's targets change later or it leaves its zone (then
-    /// as it last existed, CR 608.2h).
+    /// For a batch of events with recipients (damage), each event's recipient, in the order
+    /// of `amounts` ("at least one permanent or player was dealt exactly 2 of that damage").
     #[serde(default)]
-    pub spell_targets: Vec<ObjectId>,
+    pub recipients: Vec<Entity>,
+    /// For a spell being cast, or a spell or ability something became the target of, what it
+    /// targeted as the ability triggered, of what the trigger condition speaks of: "that
+    /// creature" of "whenever you cast a spell that targets only a single creature" and "those
+    /// creatures" of "... that targets one or more creatures" are those targets even if the
+    /// spell's targets change later (Vesuvan Duplimancy ruling), one of them is no creature any
+    /// more (CR 608.2k) or leaves its zone (then as it last existed, CR 608.2h). "Each other
+    /// creature" of an effect that copies the spell is other than those
+    /// (`copy_rules::first_targets`).
+    #[serde(default)]
+    pub spell_targets: Vec<Entity>,
     /// The kind of event that made the ability trigger, for abilities that trigger on
     /// another ability triggering ("whenever a permanent entering causes a triggered
     /// ability to trigger", CR 603.2): whatever the wording of that ability's trigger
@@ -438,9 +477,10 @@ pub struct EventInfo {
     /// source may have left. `None` when it isn't known (`Game::detect_triggers`).
     #[serde(default)]
     pub seen_by: Option<Arc<Vec<(ObjectId, PlayerId, Ability)>>>,
-    /// For "whenever [a player] attacks [a player or permanent]" (CR 508.3e), the player whose
-    /// attack made the ability trigger: "that player" of "Whenever an opponent attacks you,
-    /// ... that player" and "that attacking player", even when several players attack
+    /// For "whenever [a player] attacks ([a player or permanent])" (CR 508.3d-e), the player
+    /// whose attack made the ability trigger: "that player" of "Whenever an opponent attacks
+    /// you, ... that player", "that attacking player" and "the attacking player" (Norn's
+    /// Decree), even when several players attack
     /// together (shared team turns, CR 805.10a; register
     /// `attacking-player-with-shared-team-turns`).
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -498,6 +538,10 @@ pub struct StackInfo {
     /// 611.2b; see `duration_windows`).
     #[serde(default)]
     pub window: crate::duration_windows::Window,
+    /// The text of the cards spliced onto it, in order (CR 702.47c): a choice made as it was
+    /// cast, which a copy of it has too, also of a spell that has left the stack.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub spliced: Vec<crate::ability::Modification>,
 }
 
 /// Values chosen for a permanent ("as this enters, choose a color").
@@ -505,7 +549,12 @@ pub struct StackInfo {
 pub struct Choices {
     pub color: Option<Color>,
     pub creature_type: Option<Subtype>,
+    /// The card name chosen last.
     pub card_name: Option<SmolStr>,
+    /// The card names chosen, in order, by an ability of the object that another one refers
+    /// to: all of them are "the chosen name" (`Choices::chosen_names`).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub card_names: Vec<SmolStr>,
     pub number: Option<i32>,
     pub player: Option<PlayerId>,
     /// The chosen basic land type ("choose a basic land type"), or any land type ("choose
@@ -523,12 +572,16 @@ pub struct Choices {
     #[serde(default)]
     pub by_player: Vec<(PlayerId, Choices)>,
     /// The players whose choices for this object are secret: made without showing them
-    /// to the other players, until they're revealed ("secretly choose an opponent").
+    /// to the other players, until they're revealed ("secretly choose an opponent"); with
+    /// each, what they chose in secret.
     #[serde(default)]
-    pub secret: Vec<PlayerId>,
-    /// The choices made for this object from now on are secret (until revealed).
+    pub secret: Vec<(PlayerId, Choices)>,
+    /// The next choice made for this object is secret (until revealed).
     #[serde(default)]
     pub secret_next: bool,
+    /// The secret choices revealed so far, in order (`choices::REVEALED_CHOICE`).
+    #[serde(default)]
+    pub revealed: Vec<(PlayerId, Choices)>,
     /// For a player's own choices (`by_player`): the spell or ability on the stack whose
     /// resolution they were made in, if any.
     #[serde(default)]
@@ -538,6 +591,10 @@ pub struct Choices {
     /// type"; "choose two abilities from among ..." + "each of the chosen abilities").
     #[serde(default)]
     pub list: Vec<SmolStr>,
+    /// The words of a choice of several different ones ("choose two abilities from among
+    /// ..."), in order: what the choice is shown as.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub several: Vec<SmolStr>,
     /// The players chosen for this object by a choice of several players ("choose two
     /// players").
     #[serde(default)]
@@ -552,13 +609,31 @@ pub struct Choices {
     pub mana: Vec<ManaType>,
 }
 
-/// What the engine computed for a permanent (`GameObject::controller`, `chars`, `copiable`
-/// and `base_pt`), kept aside while it's phased out.
+/// How an object's copiable values came from the face of its card that's up, in layer 1a (CR
+/// 613.2a). A copy of a double-faced object is one too, and each of its faces has what the same
+/// face of the original has (CR 707.8a, 707.10g): the changes, which the face that isn't up has
+/// as well, are read from here (`copy_rules::face_effects`).
+#[derive(Clone, Debug, Default, Serialize, Deserialize)]
+pub struct CopiableChanges {
+    /// A copy effect gives it the values of something else, whichever face is up.
+    pub is_copy: bool,
+    /// The timestamp of the last copy effect that did, if the object was there before that
+    /// effect: the abilities it gave are as new as it is (CR 613.7a, [`GameObject::copied_at`]).
+    #[serde(default)]
+    pub copied_at: Option<Timestamp>,
+    /// The changes made to the values of the face that's up, in the order they applied.
+    pub changes: Vec<Layer1>,
+}
+
+/// What the engine computed for a permanent (`GameObject::controller`, `chars`, `copiable`,
+/// `copiable_changes` and `base_pt`), kept aside while it's phased out.
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct ComputedValues {
     pub controller: PlayerId,
     pub chars: Characteristics,
     pub copiable: Characteristics,
+    #[serde(default)]
+    pub copiable_changes: Option<Box<CopiableChanges>>,
     pub base_pt: (Option<i32>, Option<i32>),
 }
 
@@ -583,6 +658,9 @@ pub struct GameObject {
     pub base: Characteristics,
     /// Copiable values after layer 1 (CR 707.2).
     pub copiable: Characteristics,
+    /// What layer 1a changed to get them from `base` (nothing for most objects).
+    #[serde(default)]
+    pub copiable_changes: Option<Box<CopiableChanges>>,
     /// Current characteristics after all layers.
     pub chars: Characteristics,
     // Status (CR 110.5)
@@ -632,7 +710,15 @@ pub struct GameObject {
     /// 608.2h).
     #[serde(default)]
     pub unattached_while: Option<ObjectId>,
+    /// The timestamp it got as it became attached to what it's attached to; what became
+    /// attached at the same moment, whose timestamps follow one another (CR 613.7m), has the
+    /// earliest of theirs ([`crate::attach::attached_simultaneously`]).
+    #[serde(default)]
+    pub attached_since: Timestamp,
     pub timestamp: Timestamp,
+    /// The timestamp it got as it came into existence, whatever new ones it has received.
+    #[serde(default)]
+    pub created_at: Timestamp,
     /// Hasn't been continuously controlled since its controller's most recent turn began
     /// (CR 302.6 "summoning sickness").
     pub summoning_sick: bool,
@@ -686,8 +772,13 @@ pub struct GameObject {
     pub triggers_ever: BTreeMap<u64, u32>,
     /// Timestamp when this permanent gained the world supertype (CR 704.5k).
     pub world_since: Option<Timestamp>,
-    /// Sticker/merge/other extra state for rarely used rules.
+    /// The components of a merged or melded permanent, topmost first (`merge.rs`).
     pub merged_with: Vec<ObjectId>,
+    /// For a component of a merged permanent: when it merged with the permanent, the timestamp
+    /// of what that made of the permanent (CR 731.2a). `None` for the component the permanent
+    /// was before anything merged with it.
+    #[serde(default)]
+    pub merged_at: Option<Timestamp>,
     /// For objects representing an emblem, plane, etc., this is where extra flags live.
     pub monstrous: bool,
     pub renowned: bool,
@@ -723,6 +814,23 @@ pub struct GameObject {
     /// `kw/grant_conditions.rs`.
     #[serde(default)]
     pub dealt_damage: (bool, bool),
+    /// Stands, in no zone, for a card that was discarded into a hidden zone: what is known of
+    /// that card, which can't be found where it is (`discard_rules::known`).
+    #[serde(default)]
+    pub stand_in: Option<StandIn>,
+    /// The zone a token or a copy of a card was in as it ceased to exist there (CR 704.5d,
+    /// 704.5e), which leaves it in no zone.
+    #[serde(default)]
+    pub ceased_in: Option<ZoneKind>,
+}
+
+/// What is known of the card an object stands for ([`GameObject::stand_in`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum StandIn {
+    /// Nothing: its characteristics are undefined (CR 701.9c).
+    Undefined,
+    /// What it was in the hand: every player saw it on its way to the hidden zone.
+    Seen,
 }
 
 /// Status a permanent had as it last existed on the battlefield ("if it was attacking",
@@ -792,6 +900,25 @@ pub fn etb_trigger_cast_info(
 }
 
 impl GameObject {
+    /// When the copy effect began that gave the object the abilities it has in its copiable
+    /// values, if that was after the object came into existence. The continuous effects of those
+    /// static abilities have "the timestamp of the effect that created the ability" when it's
+    /// later than the object's own (CR 613.7a; register
+    /// `copied-static-ability-timestamped-from-the-copy-effect`). A face-down permanent has
+    /// none of them (CR 613.2b, 708.2).
+    pub fn copied_at(&self) -> Option<Timestamp> {
+        let changes = self.copiable_changes.as_deref();
+        changes
+            .and_then(|c| c.copied_at)
+            .filter(|_| !self.face_down)
+    }
+
+    /// The timestamp of the continuous effects of the static abilities the object has of its own
+    /// or as a copy (CR 613.7a), rather than from an effect that granted them.
+    pub fn statics_timestamp(&self) -> Timestamp {
+        self.timestamp.max(self.copied_at().unwrap_or(0))
+    }
+
     /// Marks `amount` damage dealt by `source` (CR 120.3e, 120.6).
     pub fn mark_damage(&mut self, source: ObjectId, amount: u32) {
         self.damage = self.damage.saturating_add(amount);
@@ -858,6 +985,7 @@ impl GameObject {
             card: None,
             face: FaceState::Front,
             copiable: base.clone(),
+            copiable_changes: None,
             chars: base.clone(),
             base,
             tapped: false,
@@ -876,8 +1004,10 @@ impl GameObject {
             attached_to: None,
             last_attached_to: None,
             unattached_while: None,
+            attached_since: 0,
             timestamp: 0,
             summoning_sick: true,
+            created_at: 0,
             control_since: 0,
             stack: None,
             cast: None,
@@ -897,6 +1027,7 @@ impl GameObject {
             triggers_ever: BTreeMap::new(),
             world_since: None,
             merged_with: vec![],
+            merged_at: None,
             monstrous: false,
             renowned: false,
             suspected: false,
@@ -912,6 +1043,8 @@ impl GameObject {
             base_pt: (None, None),
             left_battlefield: None,
             dealt_damage: (false, false),
+            stand_in: None,
+            ceased_in: None,
         }
     }
 

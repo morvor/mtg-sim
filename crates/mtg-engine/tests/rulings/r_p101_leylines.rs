@@ -144,7 +144,7 @@ fn leyline_of_punishment_stops_prevention_but_not_its_other_effects() {
     );
     ruling!(
         "Leyline of Punishment",
-        "Static abilities that prevent damage (including protection abilities) don't do so. If they have additional effects that don't depend on the amount of damage prevented, those additional effects will still work. Such effects are applied only once per source of damage."
+        "Static abilities that prevent damage (including protection abilities) don't do so. If they have additional effects that don't depend on the amount of damage prevented, those additional effects will still work."
     );
     supported("Leyline of Punishment");
     // Druid's Deliverance ("Prevent all combat damage that would be dealt to you this
@@ -173,7 +173,7 @@ fn leyline_of_punishment_stops_prevention_but_not_its_other_effects() {
     // Protection from red (Paladin en-Vec, 2/2) doesn't prevent Pyroclasm's 2 damage.
     // Unbreathing Horde (0/0: "If this creature would be dealt damage, prevent that damage
     // and remove a +1/+1 counter from it.") with four counters is dealt the 2 damage and
-    // still loses one counter, once for the one source: a 3/3 with 2 damage.
+    // still loses one counter: a 3/3 with 2 damage.
     let mut t = TestGame::new(2);
     t.battlefield(P0, "Leyline of Punishment");
     let paladin = t.battlefield(P1, "Paladin en-Vec");

@@ -1164,7 +1164,8 @@ fn awaken_the_maelstrom_targets_two_and_chooses_the_rest_on_resolution() {
     let spell = *t.g.stack.last().expect("Awaken the Maelstrom wasn't cast");
     assert_eq!(t.obj(spell).chars.name, "Awaken the Maelstrom");
     // Only targets were chosen as it was cast.
-    let cast_choices: Vec<String> = t.asked()[from..]
+    let cast_choices: Vec<String> = t
+        .offered_since(from)
         .iter()
         .filter(|(_, d)| matches!(d, Decision::ChooseEntities { .. } | Decision::Divide { .. }))
         .map(|(_, d)| format!("{d:?}"))
@@ -1184,7 +1185,8 @@ fn awaken_the_maelstrom_targets_two_and_chooses_the_rest_on_resolution() {
     crate::r_s03_common::respond(&mut t, P0, distribute_to_the_token);
     t.resolve();
     // Every other choice was made as it resolved.
-    let kinds: Vec<&str> = t.asked()[res..]
+    let kinds: Vec<&str> = t
+        .offered_since(res)
         .iter()
         .filter_map(|(p, d)| match d {
             Decision::YesNo { .. } if *p == P0 => Some("may"),

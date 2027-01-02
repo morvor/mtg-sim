@@ -154,7 +154,7 @@ pub fn last_offers(t: &TestGame, yes: &[ObjectId], no: &[ObjectId]) {
 
 /// Every "choose entities" decision asked of `p` so far, as its candidates.
 pub fn entity_choices(t: &TestGame, p: PlayerId) -> Vec<Vec<Entity>> {
-    t.asked()
+    t.offered()
         .into_iter()
         .filter_map(|(q, d)| match d {
             Decision::ChooseEntities { candidates, .. } if q == p => Some(candidates),
@@ -221,7 +221,7 @@ pub fn refused_paying(
 /// (followed through its zone changes): "you may put a card ..." lets nothing be chosen,
 /// "up to two" caps the choice at two.
 pub fn choice_bounds(t: &TestGame, id: ObjectId) -> (u32, u32) {
-    t.asked()
+    t.offered()
         .into_iter()
         .rev()
         .find_map(|(_, d)| match d {
@@ -246,14 +246,14 @@ pub fn revealed(t: &TestGame, name: &str) -> bool {
 /// Whether `p` was asked to order cards (the rest "on the bottom of your library in any
 /// order"; nobody orders them for "in a random order").
 pub fn order_asked(t: &TestGame, p: PlayerId) -> bool {
-    t.asked()
+    t.offered()
         .iter()
         .any(|(q, d)| *q == p && matches!(d, Decision::Order { .. }))
 }
 
 /// Prints every decision asked so far (for debugging a row).
 pub fn dump_asked(t: &TestGame) {
-    for (p, d) in t.asked() {
+    for (p, d) in t.offered() {
         if !matches!(d, Decision::Priority { .. }) {
             eprintln!("{p:?}: {d:?}");
         }

@@ -226,7 +226,7 @@ fn a_this_turn_delayed_trigger_doesnt_outlast_the_turn() {
 }
 
 #[test]
-fn hardened_scales_adds_its_counter_to_the_controllers_part_when_vorinclex_doubles_the_tribute() {
+fn hardened_scales_adds_its_counter_to_the_part_the_creatures_controller_chooses() {
     cr!("614.5", "616.1", "616.1e", "122.6a", "702.104a");
     interp!("entering-counter-addition-goes-to-the-controllers-part");
     interp!("entering-counter-modifiers-after-enters-with");
@@ -244,8 +244,12 @@ fn hardened_scales_adds_its_counter_to_the_controllers_part_when_vorinclex_doubl
     );
     // P1's Vorinclex, Monstrous Raider halves the counters P0 puts (Master Biomancer's
     // two) and doubles those P1 puts (tribute 1). P0's Hardened Scales adds one counter in
-    // all, to P0's part, before or after the halving as P0 chooses.
-    for (scales_first, expected) in [(false, 4), (true, 3)] {
+    // all, to P0's part or to P1's, before or after the halving, as P0 chooses: P0's part is
+    // 2 halved, plus one = 2, or 2 plus one, halved = 1, and P1's 1 doubled = 2; or P0's is
+    // 2 halved = 1, and P1's 1 plus one, doubled = 4.
+    for (scales_first, part, expected) in
+        [(false, P0, 4), (true, P0, 3), (false, P1, 5), (true, P1, 5)]
+    {
         let mut t = TestGame::new(2);
         t.set_step(P0, Step::PrecombatMain);
         t.battlefield(P0, "Hardened Scales");
@@ -262,15 +266,19 @@ fn hardened_scales_adds_its_counter_to_the_controllers_part_when_vorinclex_doubl
             DecisionKind::Replacement,
             Answer::Index(if scales_first { 0 } else { 1 }),
         );
+        // (The opponent chosen for the tribute, then the part.)
+        t.answer_choose(P0, &[Entity::Player(P1)]);
+        t.answer_choose(P0, &[Entity::Player(part)]);
         t.lands(P0, "Mountain", 1);
         t.lands(P0, "Forest", 2);
         let f = t.hand(P0, "Fanatic of Xenagos");
         t.cast(P0, f).go();
         t.resolve_all();
         let f = t.named_on_battlefield("Fanatic of Xenagos")[0];
-        // P0's part: 2 halved, plus one = 2 (or 2 plus one, halved = 1); P1's: 1
-        // doubled = 2. (Under the other reading, the one more counter on P1's part,
-        // doubled after it: 1 + 4 = 5.)
+        assert_eq!(
+            last_entity_candidates(&t, P0),
+            [Entity::Player(P0), Entity::Player(P1)]
+        );
         assert_eq!(t.counters(f, "+1/+1"), expected, "{}", t.dump_log());
         let choices: Vec<Vec<String>> = t
             .asked()

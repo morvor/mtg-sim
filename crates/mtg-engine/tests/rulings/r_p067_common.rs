@@ -60,7 +60,7 @@ pub fn move_to(t: &mut TestGame, id: ObjectId, zone: Zone) -> ObjectId {
 
 /// The cards offered by every choice among entities asked of anyone since `from`.
 pub fn offered_since(t: &TestGame, from: usize) -> Vec<Vec<Entity>> {
-    t.asked()[from..]
+    t.offered_since(from)
         .iter()
         .filter_map(|(_, d)| match d {
             Decision::ChooseEntities { candidates, .. } => Some(candidates.clone()),
@@ -102,6 +102,10 @@ pub fn target_named_when_offered(t: &mut TestGame, p: PlayerId, name: &str) {
                 }
             }
             self.inner.decide(g, p, d)
+        }
+
+        fn only_choice(&mut self, g: &mtg_engine::game::Game, p: PlayerId, d: &Decision) {
+            self.inner.only_choice(g, p, d);
         }
     }
     let mut agents = t.g.agents.0.lock().unwrap();

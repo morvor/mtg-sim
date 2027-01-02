@@ -20,7 +20,7 @@ use mtg_engine::*;
 /// The candidates of the non-targeted choices asked of `p` since decision `from` whose
 /// prompt contains `text` (all of them when `text` is empty).
 pub fn choices(t: &TestGame, p: PlayerId, from: usize, text: &str) -> Vec<Vec<Entity>> {
-    t.asked()[from..]
+    t.offered_since(from)
         .iter()
         .filter_map(|(q, d)| match d {
             Decision::ChooseEntities {

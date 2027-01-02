@@ -458,6 +458,12 @@ pub(crate) fn delayed_instruction(l: &str, b: &mut Builder) -> Option<Effect> {
     if inner.is_empty() || inner.contains(" at the beginning of ") || inner.starts_with("at ") {
         return None;
     }
+    // "When it dies this turn, return that card to the battlefield ... at the beginning of
+    // the next end step." (Dr. Leonard "Bones" McCoy): the time belongs to the instruction of
+    // the ability that triggers, which is what waits.
+    if super::triggers_delayed::has_own_event(inner) {
+        return None;
+    }
     // "At the beginning of the next end step, you may pay {3}{B}. If you don't, ...": what
     // the payment decides is in the next sentence, which the delayed ability must include
     // (the payment patterns read the pair).
@@ -702,6 +708,49 @@ fn last_delayed(e: &mut Effect) -> Option<&mut Effect> {
     }
 }
 
+/// Whether an effect's last instruction creates a delayed ability.
+fn ends_with_delayed(e: &Effect) -> bool {
+    match e {
+        Effect::Seq(v) => v.last().is_some_and(ends_with_delayed),
+        Effect::If { then, .. } => ends_with_delayed(then),
+        Effect::DelayedTrigger { .. } | Effect::AtNext { .. } => true,
+        _ => false,
+    }
+}
+
+/// Whether an effect's last instruction creates a delayed ability that will put an object
+/// onto the battlefield.
+fn ends_with_delayed_entry(e: &Effect) -> bool {
+    match e {
+        Effect::Seq(v) => v.last().is_some_and(ends_with_delayed_entry),
+        Effect::If { then, .. } => ends_with_delayed_entry(then),
+        Effect::DelayedTrigger { body, .. } => {
+            enters_battlefield(&body.effect) || ends_with_delayed_entry(&body.effect)
+        }
+        Effect::AtNext { effect, .. } => {
+            enters_battlefield(effect) || ends_with_delayed_entry(effect)
+        }
+        _ => false,
+    }
+}
+
+/// Whether a sentence is about what a delayed ability does, right after the sentence that
+/// creates the ability: it asks if that was done ("When it dies this turn, you may pay {2}.
+/// If you do, draw a card.") or is about the object the ability will put onto the battlefield
+/// ("When it dies this turn, return that card to the battlefield. It gains haste."). Only a
+/// reading that puts it into the ability can be right (`f_delayed_continues`,
+/// `f_when_delayed_done`, `this_turn_trigger_followup`, `damage_removal`): the creating
+/// ability would perform it at once, about nothing or about another object.
+pub(crate) fn is_about_delayed(s: &str, prev: Option<&Effect>) -> bool {
+    let l = s.trim().to_lowercase();
+    prev.is_some_and(|e| {
+        let asks = ["if you do, ", "if you don't, ", "when you do, "]
+            .iter()
+            .any(|p| l.starts_with(p));
+        asks && ends_with_delayed(e) || mentions_object(&l) && ends_with_delayed_entry(e)
+    })
+}
+
 /// The sequence the delayed ability is the last effect of (to put captures before it); a
 /// delayed ability on its own is made a sequence of one.
 fn delayed_seq(e: &mut Effect) -> Option<&mut Vec<Effect>> {
@@ -828,7 +877,13 @@ fn f_when_delayed_done(l: &str, prev: &mut Effect, b: &mut Builder) -> bool {
         // `damage_removal` reads "it" as the sacrificed permanent.
         Some(Effect::SacrificeObjects { .. }) if l.starts_with("if you do, ") => false,
         Some(_) => when || if_you,
-        None => when && last_delayed(prev).is_some(),
+        // (Not when what the delayed ability does waits too: "When it dies this turn, return
+        // that card to its owner's hand at the beginning of the next end step. When you do,
+        // ..." is about the second delay.)
+        None => {
+            when && matches!(last_delayed(prev),
+                Some(Effect::DelayedTrigger { body, .. }) if !ends_with_delayed(&body.effect))
+        }
     };
     if !follows || split_delay(l).is_some() {
         return false;
@@ -1140,6 +1195,20 @@ fn referent_subject(s: &str, b: &mut Builder) -> Option<(Sel, Filter)> {
         }
         let f = Filter::and(vec![f, Filter::In(Box::new(Sel::Var(REFERENT)))]);
         return Some((Sel::Var(vars::DAMAGED), f));
+    }
+    // "a creature that fought this way": the creatures that fought as the text said (none
+    // if they didn't, CR 701.14b), of that kind.
+    if let Some(r) = s
+        .strip_prefix("a ")
+        .or_else(|| s.strip_prefix("an "))
+        .and_then(|r| r.strip_suffix(" that fought this way"))
+    {
+        let (f, plural, rest) = parse_object_phrase(r)?;
+        if plural || !rest.trim().is_empty() {
+            return None;
+        }
+        let f = Filter::and(vec![f, Filter::In(Box::new(Sel::Var(REFERENT)))]);
+        return Some((Sel::Var(vars::FOUGHT), f));
     }
     // "a creature dealt damage by that creature": what the referent dealt damage to this
     // turn.
@@ -1843,6 +1912,8 @@ inventory::submit! { EffectPattern { name: "delayed grammar: exile [objects] unt
 /// this way"), recorded right after it (each time, for an instruction each player
 /// performs).
 const EXILED_THIS_WAY: Var = vars::USER + 6403;
+/// How many such cards the ability had exiled as its reflexive ability triggered.
+const COUNT_EXILED_THIS_WAY: Var = vars::USER + 6406;
 
 /// Puts `store` right after the last instruction of `e` that `is`, through sequences,
 /// optional and conditional parts and per-player repetitions. Returns whether it found
@@ -1951,7 +2022,7 @@ fn f_when_exiled_this_way(l: &str, prev: &mut Effect, b: &mut Builder) -> bool {
         return false;
     };
     let effect = if uses_x {
-        match amount_is(&effect, &Value::CountSel(Box::new(found.clone()))) {
+        match amount_is(&effect, &Value::Var(COUNT_EXILED_THIS_WAY)) {
             Some(e) => e,
             None => return false,
         }
@@ -1967,15 +2038,24 @@ fn f_when_exiled_this_way(l: &str, prev: &mut Effect, b: &mut Builder) -> bool {
     if !store_after_last(&mut new_prev, &is_exile, &store) {
         return false;
     }
+    let mut then = Effect::Reflexive {
+        body: Box::new(Body {
+            targets: sub.targets,
+            effect,
+            modal: None,
+        }),
+    };
+    if uses_x {
+        // Counted as it triggers: a card that has left exile since was exiled all the same.
+        let count = Effect::StoreValue {
+            var: COUNT_EXILED_THIS_WAY,
+            value: Value::CountSel(Box::new(found.clone())),
+        };
+        then = Effect::seq(vec![count, then]);
+    }
     let reflexive = Effect::If {
         cond: Condition::SelNonEmpty(found),
-        then: Box::new(Effect::Reflexive {
-            body: Box::new(Body {
-                targets: sub.targets,
-                effect,
-                modal: None,
-            }),
-        }),
+        then: Box::new(then),
         otherwise: Box::new(Effect::Noop),
     };
     *prev = Effect::seq(vec![new_prev, reflexive]);

@@ -131,8 +131,8 @@ pub struct GameReport {
     /// What the combat checks run involved (blocks, deaths, triggers, keywords, ...).
     pub combat_features: BTreeMap<&'static str, usize>,
     pub combat_checks: Tally,
-    /// Creatures compared after bringing an old client's creature types up to date.
-    pub outdated_types: usize,
+    /// What the static checks counted besides what differs.
+    pub notes: checks::Notes,
     pub divergences: Vec<Divergence>,
 }
 
@@ -504,7 +504,7 @@ fn replay_game(
             }
         }
         if turn_starts || facts.every_state && tn > 0 && !st.post.over() {
-            let o = guarded(|| checks::static_check_with(&st.post, cards, &mut g.outdated_types));
+            let o = guarded(|| checks::static_check_with(&st.post, cards, &mut g.notes));
             let (check, tally) = if turn_starts {
                 ("static", &mut g.static_checks)
             } else {
@@ -696,10 +696,22 @@ pub fn run(args: &[String]) {
     };
     let mut cards = CardMap::with_scryfall();
     for m in &maps {
-        match cards.load_extra(m) {
-            Ok(n) => println!("grp map {}: {n} ids", m.display()),
+        match cards.load(m) {
+            Ok(n) => println!("grp map {}: {n}", m.display()),
             Err(e) => eprintln!("{e}"),
         }
+    }
+    let disputed = cards.disputed();
+    if !disputed.is_empty() {
+        let (changed, other): (Vec<_>, Vec<_>) =
+            (disputed.iter()).partition(|(_, _, n)| n.starts_with("A-"));
+        println!(
+            "ids 17lands gives to other cards than the maps before it, taken as it has them: {} \
+             cards changed by Arena; {} others {:?}",
+            changed.len(),
+            other.len(),
+            other.iter().map(|(id, ..)| id).collect::<Vec<_>>()
+        );
     }
     let mut base = if maps.is_empty() {
         None
@@ -787,8 +799,8 @@ pub fn run(args: &[String]) {
                 println!("    static+: {}", g.static_more.line());
             }
             println!("    combat: {}", g.combat_checks.line());
-            if g.outdated_types > 0 {
-                println!("    creature types since updated: {}", g.outdated_types);
+            if g.notes.outdated > 0 {
+                println!("    creature types since updated: {}", g.notes.outdated);
             }
             if !g.combat_features.is_empty() {
                 let parts: Vec<String> = g
@@ -832,7 +844,23 @@ pub fn run(args: &[String]) {
         println!("  static+: {}", total.static_more.line());
     }
     println!("  combat: {}", total.combat_checks.line());
-    println!("  creature types since updated: {}", total.outdated_types);
+    println!("  creature types since updated: {}", total.notes.outdated);
+    if total.notes.abilities > 0 {
+        let reworded = &total.notes.reworded;
+        println!(
+            "  abilities compared by text: {} ({} worded differently, {} ways); ids without a \
+             text: {}",
+            total.notes.abilities,
+            reworded.values().sum::<usize>(),
+            reworded.len(),
+            total.notes.untexted
+        );
+        if verbose {
+            for ((name, theirs, ours), n) in reworded {
+                println!("    x{n} {name}: Arena {theirs:?}, ours {ours:?}");
+            }
+        }
+    }
     let parts: Vec<String> = total
         .combat_features
         .iter()
@@ -851,7 +879,12 @@ fn merge(t: &mut GameReport, g: &GameReport) {
         + 1;
     t.messages += g.messages;
     t.snapshots += g.snapshots;
-    t.outdated_types += g.outdated_types;
+    t.notes.outdated += g.notes.outdated;
+    t.notes.abilities += g.notes.abilities;
+    t.notes.untexted += g.notes.untexted;
+    for (k, n) in &g.notes.reworded {
+        *t.notes.reworded.entry(k.clone()).or_default() += n;
+    }
     t.label = format!(
         "{games} games, {} messages, {} states",
         t.messages, t.snapshots
