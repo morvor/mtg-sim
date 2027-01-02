@@ -3615,6 +3615,14 @@ These came up beside answers of Wizards' rules people (`docs/wizards-answers/ind
   object gets a new timestamp, the second sentence of 613.7a keeps their order, but the reference seems to put the granted one first. No real card known to show it. For a
   clean-room agent (rule numbers and the crate only).
 
+## Left by the review of rulings-notes-4 (Jan 1), older than the item, found by reading
+
+- **"End this effect" ends every such effect of its permanent** (XS; 116.2c, 611.2; `kw/end_this_effect.rs`). A creature that has the abilities of two Licids (Experiment Kraj with +1/+1
+  counters on both) and used both pays for one and ends both: the marked effects are found by their source, not by the ability whose action is taken. No printed card has two.
+- **A text change doesn't reach what was found out as a spell was cast** (XS; 612.2; `text_change.rs`). Whether "you controlled a Faerie as you cast this spell" (Faerie Fencing; a Mount, Steer Clear) and
+  "the number of Mountains you control as you cast this spell" (Jaws of Stone) are found out as the spell is cast and kept. Should the word be changed while the spell is on the stack, the new one
+  would have to be asked about that moment.
+
 ## Left by xmage-tests-3, part 1 (Jan 1)
 
 - **A spell with {X} is never offered with an ability that depends on the mana value its X gives it** (M; 601.2b, 202.3e; `granted_casting_keyword` in `casting.rs`). Henzie "Toolbox" Torre: "Each creature spell you cast with mana value 4 or

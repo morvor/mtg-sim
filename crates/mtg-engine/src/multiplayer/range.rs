@@ -466,6 +466,7 @@ fn unnamed_parties(t: &crate::ability::TriggerCond, alternative: Option<u8>) -> 
         | T::Noncombat(trigger) => inner(trigger),
         T::Where { trigger, cond } => match cond {
             Condition::YourTurn | Condition::NotYourTurn => inner(trigger),
+            c if c.is_opponents_turn() => inner(trigger),
             // "Is dealt 3 or more damage" (but not "attacks with three or more creatures").
             Condition::Compare(Value::EventAmount, _, Value::Const(_))
                 if is_dealt_damage(trigger) =>

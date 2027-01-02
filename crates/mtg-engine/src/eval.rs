@@ -921,7 +921,14 @@ impl Game {
         let c = view.chars(self, id);
         match f {
             Filter::Any => true,
-            Filter::And(v) => v.iter().all(|x| self.matches_view(view, id, x, ctx)),
+            Filter::And(v) => v.iter().all(|x| {
+                // "The first [quality] spell you cast each turn": the other parts are the
+                // quality.
+                if crate::kw::first_spell_each_turn::is_marker(x) {
+                    return crate::kw::first_spell_each_turn::is_first(self, id, v, ctx);
+                }
+                self.matches_view(view, id, x, ctx)
+            }),
             Filter::Or(v) => v.iter().any(|x| self.matches_view(view, id, x, ctx)),
             Filter::Not(x) => !self.matches_view(view, id, x, ctx),
             Filter::Type(t) => c.card_types.contains(*t),

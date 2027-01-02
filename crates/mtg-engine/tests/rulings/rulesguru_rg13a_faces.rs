@@ -415,5 +415,5 @@ fn flickerform_enchants_the_one_of_two_cards_it_can() {
     let garrison = t.named_on_battlefield("Hanweir Garrison")[0];
     let aura = t.named_on_battlefield("Flickerform")[0];
     assert_eq!(attached_to(&t, aura), Some(o(garrison)));
-    assert!(choices(&t, P0, from).is_empty());
+    assert_eq!(choices(&t, P0, from), [vec![o(garrison)]]);
 }

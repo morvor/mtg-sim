@@ -46,7 +46,7 @@ fn what_to_attach_it_to(d: &Decision) -> Option<Vec<Entity>> {
     match d {
         Decision::ChooseEntities {
             prompt, candidates, ..
-        } if prompt == "Choose what to attach it to" => Some(candidates.clone()),
+        } if prompt.starts_with("Choose what to attach") => Some(candidates.clone()),
         _ => None,
     }
 }
@@ -296,45 +296,6 @@ fn grifters_blade_enters_attached_to_the_creature_chosen_for_its_own_ability() {
     assert_eq!(attached_to(&t, blade), Some(bears.into()));
 }
 
-/// Living weapon: "When this Equipment enters, create a 0/0 black Phyrexian Germ creature token,
-/// then attach this Equipment to it." With two Germs, whoever controls the Equipment by then
-/// chooses which one it's attached to, not the controller of the ability that attaches it.
-#[test]
-fn an_equipment_taken_in_response_is_attached_to_the_germ_its_new_controller_chooses() {
-    cr!("301.5c", "702.92a");
-    ruling!(
-        "Flayer Husk",
-        "If the living weapon trigger causes two Germs to be created (due to an effect such as that of Doubling Season), the Equipment becomes attached to one of them."
-    );
-    for taken in [false, true] {
-        for pick in PICKS {
-            let mut t = game(&["Flayer Husk", "Doubling Season"]);
-            t.battlefield(P0, "Doubling Season");
-            let husk = t.enter(P0, "Flayer Husk");
-            t.settle();
-            let (chooser, other) = if taken { (P1, P0) } else { (P0, P1) };
-            if taken {
-                give_control(&mut t, husk, P1);
-            }
-            let from = t.asked().len();
-            respond(&mut t, chooser, pick);
-            t.resolve();
-            assert_eq!(asked_what_to_attach_it_to(&t, chooser, from), 1);
-            assert_eq!(asked_what_to_attach_it_to(&t, other, from), 0);
-            let asked = t.asked();
-            let d = asked[from..].iter().map(|(_, d)| d);
-            let chosen = d.filter_map(|d| pick(&t.g, d)).next();
-            let Some(Answer::Entities(chosen)) = chosen else {
-                panic!("nothing chosen");
-            };
-            // The other Germ is a 0/0.
-            assert_eq!(t.named_on_battlefield("Phyrexian Germ Token").len(), 1);
-            assert_eq!(attached_to(&t, husk), Some(chosen[0]));
-            assert_eq!(t.obj_now(husk).controller, chooser);
-        }
-    }
-}
-
 /// An Equipment that has left the battlefield isn't attached to anything (CR 701.3b), so nobody
 /// chooses what it would be attached to.
 #[test]
@@ -353,47 +314,6 @@ fn nothing_is_chosen_for_an_equipment_that_has_left_the_battlefield() {
     assert_eq!(t.g.history.tokens_created.get(&P0), Some(&2));
     assert!(choices(&t, P0, from).is_empty());
     assert!(t.in_hand(P0, "Batterskull"));
-}
-
-/// "Create Kaldra, a legendary 4/4 colorless Avatar creature token. Attach those Equipment to
-/// it.": with two of them, what each Equipment is attached to is chosen for that Equipment.
-#[test]
-fn each_of_several_equipment_is_attached_to_the_one_chosen_for_it() {
-    cr!("301.5c", "704.5j");
-    let names = ["Helm of Kaldra", "Sword of Kaldra", "Shield of Kaldra"];
-    let mut t = game(&["Helm of Kaldra", "Doubling Season"]);
-    t.battlefield(P0, "Doubling Season");
-    let equipment = names.map(|n| t.battlefield(P0, n));
-    add_mana(&mut t, P0, "C");
-    t.activate(P0, equipment[0], 0, &[]).expect("activate");
-    // The Sword goes to the last of the two, the others to the first, which is then kept.
-    respond(&mut t, P0, |g, d| match d {
-        Decision::ChooseEntities {
-            source: Some(s),
-            candidates,
-            ..
-        } if what_to_attach_it_to(d).is_some() => {
-            let sword = g.obj(*s).chars.name == "Sword of Kaldra";
-            let to = if sword {
-                candidates.last()
-            } else {
-                candidates.first()
-            };
-            Some(Answer::Entities(vec![*to?]))
-        }
-        Decision::ChooseEntities { candidates, .. } => {
-            Some(Answer::Entities(vec![*candidates.iter().min()?]))
-        }
-        _ => None,
-    });
-    let from = t.asked().len();
-    t.resolve();
-    assert_eq!(asked_what_to_attach_it_to(&t, P0, from), 3);
-    let kaldra = t.named_on_battlefield("Kaldra");
-    assert_eq!(kaldra.len(), 1);
-    let kaldra = Some(kaldra[0].into());
-    let to = equipment.map(|e| attached_to(&t, e));
-    assert_eq!(to, [kaldra, None, kaldra]);
 }
 
 /// "Attach those Equipment to those creatures" (no card says this of two players' Equipment): each

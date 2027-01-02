@@ -1629,11 +1629,12 @@ impl Game {
             Effect::RegenerateWith { what, then } => self.regenerate(what, Some(then), ctx),
             Effect::Attach { what, to } => {
                 let objs = self.resolve_objects(what, ctx);
-                let to = &crate::attach::recipient_for_all(self, to, &objs, ctx);
-                let named = self.resolve_sel(to, ctx);
-                let pairs = crate::attach::recipients(self, named, objs);
                 // "Attach ~ to a creature you control. If you do, ...": whether anything
                 // became attached.
+                let to = &crate::attach::recipient_for_all(self, to, &objs, ctx);
+                let named = self.resolve_sel(to, ctx);
+                let pairs = crate::attach::choose_recipients(self, named, &objs, ctx);
+                let pairs = crate::attach::present_pairs(self, &pairs);
                 ctx.prev_happened = !self.attach_together(pairs).is_empty();
             }
             Effect::AttachAsCreature { what, to } => {
@@ -4342,7 +4343,7 @@ impl Game {
             ReplacementEvent::Destroy(f)
             | ReplacementEvent::Dies(f)
             | ReplacementEvent::EntersBattlefield(f)
-            | ReplacementEvent::ProduceMana(f) => f,
+            | ReplacementEvent::ProduceMana { filter: f, .. } => f,
             ReplacementEvent::ZoneChange { filter, .. } => filter,
             _ => return None,
         };
@@ -4938,7 +4939,7 @@ fn unlock_replacement_def(d: &ReplacementDef) -> ReplacementDef {
         ReplacementEvent::Destroy(f)
         | ReplacementEvent::Dies(f)
         | ReplacementEvent::EntersBattlefield(f)
-        | ReplacementEvent::ProduceMana(f) => *f = unlock(f),
+        | ReplacementEvent::ProduceMana { filter: f, .. } => *f = unlock(f),
         ReplacementEvent::ZoneChange { filter, .. } => *filter = unlock(filter),
         ReplacementEvent::Where { event, .. } => {
             let inner = ReplacementDef {

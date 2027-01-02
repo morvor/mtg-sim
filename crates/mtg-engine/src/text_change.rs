@@ -11,6 +11,7 @@
 use crate::ability::*;
 use crate::eval::Ctx;
 use crate::game::*;
+use crate::keywords::Keyword;
 use crate::object::Characteristics;
 use crate::types::*;
 use serde::{Deserialize, Serialize};
@@ -97,15 +98,53 @@ pub fn change_text(c: &mut Characteristics, from: &str, to: &str) {
         }
     }
     // Rules text.
+    let name = c.name.clone();
     c.abilities = c
         .abilities
         .iter()
-        .map(|a| change_ability_text(a, from, to))
+        .map(|a| match ability_says(a, &name, from) {
+            true => change_ability_text(a, from, to),
+            false => a.clone(),
+        })
         .collect();
     let text = replace_words(&c.rules_text, from, to);
     if text != *c.rules_text {
         c.rules_text = Arc::from(text.as_str());
     }
+}
+
+/// Whether an effect of a permanent changes words in the text of spells (Swirl the Mists).
+pub(crate) fn reaches_spells(g: &Game) -> bool {
+    let changes = |a: &Ability| match &a.kind {
+        AbilityKind::Static(s) => matches!(&s.effect, StaticEffect::Continuous { mods, .. }
+            if mods.iter().any(|m| matches!(m, Modification::ColorWordsToChosen))),
+        _ => false,
+    };
+    let reaches = |id: &crate::types::ObjectId| g.obj(*id).chars.abilities.iter().any(changes);
+    g.battlefield.iter().any(reaches)
+}
+
+/// Whether an ability's text (of an object named `name`) says `word`, alone or in another word
+/// ("nonblack", "swampwalk", "Elves"). What it only means stays: "each color", "every basic land
+/// type" and "outlaw" are no color words, land types or creature types (CR 612.2), though the
+/// compiled ability lists them.
+fn ability_says(a: &Ability, name: &str, word: &str) -> bool {
+    let says = |text: &str| {
+        let text = text.to_lowercase();
+        [word.to_string(), plural(word)]
+            .iter()
+            .any(|w| text.contains(&w.to_lowercase()))
+    };
+    // A keyword ability of a token may have the keyword's name as its text ("Landwalk"), and
+    // its words in the keyword's ("mountainwalk").
+    let named = |k: &Keyword| a.text.eq_ignore_ascii_case(k.kind.name());
+    let keyword = a.keyword().is_some_and(|k| match &k.text {
+        Some(text) => says(text),
+        None => named(k),
+    });
+    // "~" is the object's name, or a creature type with that name ("each other attacking
+    // Aurochs").
+    a.text.is_empty() || keyword || says(&a.text) || (a.text.contains('~') && says(name))
 }
 
 /// An ability with one word replaced (the same ability if the word doesn't appear).
@@ -141,6 +180,25 @@ fn rewrite_ability(a: &Ability, from: &str, to: &str) -> Option<Ability> {
     let def: AbilityDef = serde_json::from_value(new).ok()?;
     Some(Arc::new(def))
 }
+
+/// Names of named behaviors that end in a creature type, color word or landwalk ability of the
+/// card's text: "twice the number of Goblins it devoured", "if an Assassin crewed it this turn",
+/// "the top three black cards of your graveyard", "creatures without flying or islandwalk".
+const ENDING_IN_A_WORD: [&str; 5] = [
+    crate::kw::devour::DEVOURED_OF_TYPE,
+    crate::kw::crew::CREWED_BY_TYPE,
+    crate::kw::graveyard_top_n::AMONG_TOP_OF_GRAVEYARD,
+    crate::kw::landwalk::HAS_LANDWALK,
+    crate::kw::landwalk::BLOCKABLE_AS_THOUGH_NO_LANDWALK,
+];
+
+/// Names of what was found as the spell was cast and is remembered under that name: "if you
+/// controlled a Mount as you cast this spell". They keep the words the spell had then (nothing
+/// remembers what other words would have found).
+const FOUND_AS_CAST: [&str; 2] = [
+    crate::kw::basic_effects::CONTROLLED_AS_CAST,
+    crate::kw::referents_values_4::AS_CAST_VALUE,
+];
 
 struct Rewriter<'a> {
     from: &'a str,
@@ -178,6 +236,8 @@ impl Rewriter<'_> {
         match v {
             J::Object(m) => {
                 let is_token_spec = m.contains_key("subtypes") && m.contains_key("card_types");
+                // (What a keyword action such as a vote offers is counted under its name.)
+                let named_options = m.contains_key("action");
                 let mut out = serde_json::Map::new();
                 for (k, v) in m {
                     let nv = match (k.as_str(), v) {
@@ -220,6 +280,8 @@ impl Rewriter<'_> {
                                 })
                                 .collect(),
                         ),
+                        // What each option does, in words, and its effect.
+                        ("options", v) if !named_options => self.walk(v, Some("text")),
                         (_, v) => self.walk(v, Some(k.as_str())),
                     };
                     out.insert(k, nv);
@@ -232,6 +294,16 @@ impl Rewriter<'_> {
                 if matches!(key, Some("text")) {
                     let r = replace_words(&s, self.from, self.to);
                     return J::String(r);
+                }
+                if let Some(r) = self.in_named_behavior(&s) {
+                    return J::String(r);
+                }
+                // "choose black or red", "choose white Citizen, blue Camarid, ...", but not
+                // "choose Khans or Dragons": those are anchor words (CR 614.12c).
+                if matches!(key, Some("OneOf"))
+                    && (s.contains(' ') || s.eq_ignore_ascii_case(self.from))
+                {
+                    return J::String(self.replace_in_name(&s));
                 }
                 if let (Some(f), Some(t)) = (self.from_color, self.to_color) {
                     if s == Self::color_name(f) {
@@ -248,6 +320,37 @@ impl Rewriter<'_> {
             }
             other => other,
         }
+    }
+
+    /// The name of a named behavior with the words its parameters say changed, if they say any:
+    /// parameters written in the ability language ("...:{"Subtype":"Zombie"}"), or a word that
+    /// ends the name ([`ENDING_IN_A_WORD`]).
+    fn in_named_behavior(&mut self, s: &str) -> Option<String> {
+        if FOUND_AS_CAST.iter().any(|p| s.starts_with(p)) {
+            return None;
+        }
+        if ENDING_IN_A_WORD.iter().any(|p| s.starts_with(p)) {
+            let words = s.strip_suffix("walk").unwrap_or(s);
+            let start = words.len().checked_sub(self.from.len())?;
+            let word = words.get(start..)?;
+            let own = s[..start].ends_with([':', ' ']) && word.eq_ignore_ascii_case(self.from);
+            return own.then(|| {
+                self.changed = true;
+                let lower = word.chars().all(|c| !c.is_uppercase());
+                let to = match lower {
+                    true => self.to.to_lowercase(),
+                    false => self.to.to_string(),
+                };
+                format!("{}{to}{}", &s[..start], &s[words.len()..])
+            });
+        }
+        let start = s.find(['{', '[', '"'])?;
+        let parameters: J = serde_json::from_str(&s[start..]).ok()?;
+        let outside = std::mem::take(&mut self.changed);
+        let new = self.walk(parameters, None);
+        let inside = std::mem::replace(&mut self.changed, outside);
+        self.changed |= inside;
+        inside.then(|| format!("{}{}", &s[..start], renumber(new, self.from, self.to)))
     }
 
     fn replace_in_name(&mut self, s: &str) -> String {
@@ -290,9 +393,24 @@ fn derived_uid(uid: u64, from: &str, to: &str) -> u64 {
         .or_insert_with(next_ability_uid)
 }
 
-/// Replaces whole-word occurrences of `from` (case-insensitively, keeping the case of
-/// the first letter) in display text.
+/// The plural of a word a text-changing effect can change ("Elves"; for a color word, a word
+/// no text has).
+fn plural(word: &str) -> String {
+    crate::oracle::render::plural(word)
+}
+
+/// Replaces the word `from` with `to` in display text, in the plural too ("Elves") and where
+/// it's part of a word ("nonblack", "swampwalk", "islandcycling"), case-insensitively and
+/// keeping the case of the first letter.
 pub fn replace_words(text: &str, from: &str, to: &str) -> String {
+    let (many, new_many) = (plural(from), plural(to));
+    if many == from {
+        return replace_word(text, from, to);
+    }
+    replace_word(&replace_word(text, &many, &new_many), from, to)
+}
+
+fn replace_word(text: &str, from: &str, to: &str) -> String {
     if from.is_empty() || text.is_empty() {
         return text.to_string();
     }
@@ -301,25 +419,17 @@ pub fn replace_words(text: &str, from: &str, to: &str) -> String {
     if lower.len() != text.len() {
         return text.to_string();
     }
+    let ends_a_word = |s: &str| s.chars().next_back().is_none_or(|c| !c.is_alphanumeric());
     let mut out = String::with_capacity(text.len());
     let mut i = 0;
     while let Some(pos) = lower[i..].find(&lf) {
         let start = i + pos;
         let end = start + lf.len();
-        let before = lower[..start].chars().next_back();
-        let after = lower[end..].chars().next();
-        // A plural ("Mountains", "Islands") is the word followed by an "s" that ends it.
-        let plural = lower[end..].starts_with('s')
-            && lower[end + 1..]
-                .chars()
-                .next()
-                .is_none_or(|c| !c.is_alphabetic());
-        let boundary = before.is_none_or(|c| !c.is_alphanumeric())
-            && after
-                .is_none_or(|c| !c.is_alphabetic() || lower[end..].starts_with("walk") || plural);
-        // A replacement that already ends in "s" ("Plains") is its own plural: "Islands"
-        // becomes "Plains", not "Plainss".
-        let eat_s = boundary && plural && to.to_lowercase().ends_with('s');
+        let (before, after) = (&lower[..start], &lower[end..]);
+        let boundary = (ends_a_word(before) || before.strip_suffix("non").is_some_and(ends_a_word))
+            && (after.chars().next().is_none_or(|c| !c.is_alphabetic())
+                || after.starts_with("walk")
+                || after.starts_with("cycling"));
         out.push_str(&text[i..start]);
         if boundary {
             let upper = text[start..]
@@ -338,7 +448,7 @@ pub fn replace_words(text: &str, from: &str, to: &str) -> String {
         } else {
             out.push_str(&text[start..end]);
         }
-        i = if eat_s { end + 1 } else { end };
+        i = end;
     }
     out.push_str(&text[i..]);
     out

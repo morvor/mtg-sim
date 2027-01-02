@@ -354,7 +354,10 @@ pub fn lock_damage_history(g: &Game, f: &Filter, ctx: &Ctx) -> Filter {
     }
 }
 
-/// Locks the filters of a replacement definition (see [`lock_filter`]).
+/// Locks the filters of a replacement definition (see [`lock_filter`]). "Creatures" as sources
+/// of damage are creature permanents here (CR 109.2): only the effects of static abilities apply
+/// to other sources with that property (CR 609.7c; register
+/// `creatures-as-sources-for-resolved-effects`).
 pub fn lock_def(g: &Game, d: &ReplacementDef, ctx: &Ctx) -> ReplacementDef {
     let lf = |f: &Filter| lock_filter(g, f, ctx);
     let event = match &d.event {
@@ -374,7 +377,7 @@ pub fn lock_def(g: &Game, d: &ReplacementDef, ctx: &Ctx) -> ReplacementDef {
             to_objects,
             combat_only,
         } => ReplacementEvent::Damage {
-            source: lf(source),
+            source: lf(source).said_of_permanents(),
             to_players: to_players.as_ref().map(|p| lock_players(g, p, ctx)),
             to_objects: to_objects.as_ref().map(lf),
             combat_only: *combat_only,
@@ -384,7 +387,7 @@ pub fn lock_def(g: &Game, d: &ReplacementDef, ctx: &Ctx) -> ReplacementDef {
             to_players,
             to_objects,
         } => ReplacementEvent::NoncombatDamage {
-            source: lf(source),
+            source: lf(source).said_of_permanents(),
             to_players: to_players.as_ref().map(|p| lock_players(g, p, ctx)),
             to_objects: to_objects.as_ref().map(lf),
         },

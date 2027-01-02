@@ -43,12 +43,12 @@ pub fn record_phyrexian_life(g: &mut Game, spell: ObjectId, symbols: u32) {
 }
 
 /// How many Phyrexian mana symbols of the cost of the spell that became `id` its caster
-/// paid life for.
+/// paid life for. A copy of that spell has the same choices made for it (CR 707.10; register
+/// `copied-spell-counts-as-cast-for-the-originals-costs`), and so has the token it becomes.
 fn paid_with_life(g: &Game, id: ObjectId) -> u32 {
     g.obj(id)
         .cast
         .as_deref()
-        .filter(|c| c.was_cast)
         .map_or(0, |c| c.phyrexian_paid_with_life)
 }
 

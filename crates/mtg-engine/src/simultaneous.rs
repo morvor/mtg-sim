@@ -943,8 +943,8 @@ enum Plan {
         cause: crate::event_causes::Cause,
         no_regen: bool,
     },
-    /// Objects, each with what to attach it to, attached together with the other parts' (CR
-    /// 608.2f, 701.3).
+    /// Objects and what each is to become attached to, together with the other parts'
+    /// (CR 608.2f, 701.3).
     Attach(Vec<(ObjectId, Entity)>),
     Damage {
         srcs: Vec<ObjectId>,
@@ -1511,7 +1511,7 @@ fn plan_effect(
             earlier.note(g, what, &objs, ctx);
             let to = crate::attach::recipient_for_all(g, to, &objs, ctx);
             let named = g.resolve_sel(&to, ctx);
-            Plan::Attach(crate::attach::recipients(g, named, objs))
+            Plan::Attach(crate::attach::choose_recipients(g, named, &objs, ctx))
         }
         // "For each opponent, exile a creature card they revealed this way until ~ leaves the
         // battlefield" (Valki, God of Lies): the cards are chosen first.
@@ -2836,9 +2836,7 @@ fn perform_plans(
     let mut attach: Vec<(ObjectId, Entity)> = Vec::new();
     for plan in plans.iter().flatten() {
         if let Plan::Attach(pairs) = plan {
-            let present =
-                |(o, to): &&(ObjectId, Entity)| g.is_live(*o) && g.present_entity(*to).is_some();
-            attach.extend(pairs.iter().filter(present));
+            attach.extend(crate::attach::present_pairs(g, pairs));
         }
     }
     if !attach.is_empty() {
@@ -2849,7 +2847,10 @@ fn perform_plans(
             .collect();
         for (i, plan) in plans.iter().enumerate() {
             if let Some(Plan::Attach(pairs)) = plan {
-                out[i].attached = (pairs.iter()).any(|(o, to)| attached.contains(&(*o, Some(*to))));
+                let did = |(o, t): &(ObjectId, Option<Entity>)| {
+                    t.is_some_and(|t| pairs.contains(&(*o, t)))
+                };
+                out[i].attached = attached.iter().any(did);
             }
         }
     }

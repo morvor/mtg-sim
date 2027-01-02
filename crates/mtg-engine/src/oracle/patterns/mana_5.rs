@@ -432,7 +432,10 @@ fn produce_chosen_color_instead(l: &str, _b: &mut Builder) -> Option<Effect> {
     use crate::mana::ManaType;
     Some(Effect::AddReplacement {
         def: ReplacementDef {
-            event: ReplacementEvent::ProduceMana(f),
+            event: ReplacementEvent::ProduceMana {
+                who: PlayerRel::Any,
+                filter: f,
+            },
             action: ReplacementAction::ManaChange(ManaChange {
                 min_amount: 0,
                 only: Some(vec![

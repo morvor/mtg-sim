@@ -10,6 +10,7 @@ use mtg_engine::keywords::KeywordKind;
 use mtg_engine::object::CastMethod;
 use mtg_engine::testing::*;
 use mtg_engine::turn::Step;
+use mtg_engine::types::Supertype;
 use mtg_engine::*;
 
 /// The card `name`, on the battlefield with its back face up.
@@ -288,6 +289,38 @@ fn token_copies_of_a_melded_permanent_and_of_a_sieges_back_face() {
     cast_resolve(&mut t, P0, "Cackling Counterpart", &[siege.into()]);
     let skyclave = new_token(&t, &[token]);
     assert_eq!(of(&t, skyclave), is("Awakened Skyclave", 4));
+}
+
+/// "Copy target creature spell you control, except it isn't legendary if the spell is legendary."
+/// (Double Major): an exception to both faces of the copy, not a copy of the back face alone.
+#[test]
+fn a_copied_disturb_spell_that_isnt_legendary_has_its_front_faces_mana_value() {
+    cr!("707.10g", "707.9b", "712.6b", "202.3b");
+    interp!("token-copy-with-its-back-face-up-has-its-front-faces-mana-value");
+    let mut t = TestGame::new(2);
+    for land in ["Plains", "Island", "Forest"] {
+        t.lands(P0, land, 4);
+    }
+    let dennick = t.graveyard(P0, "Dennick, Pious Apprentice // Dennick, Pious Apparition");
+    let disturb = CastMethod::Keyword(KeywordKind::Disturb);
+    let spell = t.cast(P0, dennick).method(disturb).go();
+    assert_eq!(of(&t, spell), is("Dennick, Pious Apparition", 2));
+    let major = t.hand(P0, "Double Major");
+    t.cast(P0, major).target(spell).go();
+    t.resolve();
+    let copy = *t.g.stack.last().expect("the copy");
+    assert_ne!(copy, spell);
+    let legendary = |t: &TestGame, id| t.obj(id).chars.supertypes.contains(Supertype::Legendary);
+    assert_eq!(of(&t, copy), is("Dennick, Pious Apparition", 2));
+    assert!(legendary(&t, spell) && !legendary(&t, copy));
+    t.resolve_all();
+    let token = new_token(&t, &[]);
+    assert_eq!(of(&t, token), is("Dennick, Pious Apparition", 2));
+    assert_eq!(t.named_on_battlefield("Dennick, Pious Apparition").len(), 2);
+    assert!(mtg_engine::dfc::transform(&mut t.g, token));
+    t.g.recompute();
+    assert_eq!(of(&t, token), is("Dennick, Pious Apprentice", 2));
+    assert!(!legendary(&t, token));
 }
 
 /// "... the player puts it onto the stack as a copy of the original spell." (Ertai's Meddling):

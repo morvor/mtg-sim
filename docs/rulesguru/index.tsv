@@ -620,7 +620,7 @@ id	status	ref	note
 1016	agrees	tests/rulings/rulesguru_rg07_zone_triggers.rs::dread_dying_face_down_is_shuffled_away_but_the_locust_god_isnt_returned	No: leaving the battlefield face down it had no abilities
 1018	agrees	tests/rulings/rulesguru_entering.rs::dearly_departed_is_human_enough_only_if_it_is_one_on_the_battlefield	Yes: the graveyard card's effect exists, and it would be a Human on the battlefield
 1019	agrees	tests/rulings/rulesguru_rg11b_replacements.rs::biogenic_upgrade_puts_nine_counters_on_winding_constrictor	Four counters, doubled with one more: nine
-1022	covered	tests/cr/r705_flipping_a_coin.rs::the_flipper_calls_the_flip_and_only_they_win_or_lose	No: only the player who flips wins or loses
+1022	covered	tests/cr/r705_flipping_a_coin.rs::the_flipper_calls_the_flip_and_only_they_win_or_lose	The win or the loss is the flipping player's alone (705.2), so nothing happens for the other one
 1024	agrees	tests/rulings/rulesguru_rg13a_copies.rs::a_spark_double_copied_on_gets_only_the_last_copy_effects_counter	One: each copy effect takes away the counter of the one before (707.9e)
 1025	agrees	tests/rulings/rulesguru_open_effects.rs::altered_egos_x_isnt_the_x_of_an_ability_it_copies; interp:x-of-a-copiers-spell-isnt-a-copied-abilitys-x	RulesGuru: unclear. The copied ability's X is 0 (107.3j before 107.3m). The engine drew cards until now
 1029	open		

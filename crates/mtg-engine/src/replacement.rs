@@ -3335,13 +3335,24 @@ impl Game {
                 c.entering = Some(crate::eval::EntryMods::default());
                 let linked_before = self.obj(m.obj).linked.clone();
                 // CR 614.12: when it's entering as a copy (a copy effect applied earlier,
-                // CR 616.1c), the effect sees it as it would exist on the battlefield
-                // ("if its mana value is 4 or less", Thunderous Velocipede with Essence
-                // of the Wild).
-                let saved_chars = m.etb.copy_of.map(|_| {
-                    let hyp = self.with_hypothetical_entry(&m, |g| g.obj(m.obj).chars.clone());
-                    std::mem::replace(&mut self.objects[m.obj.0 as usize].chars, hyp)
+                // CR 616.1c) or face down, the effect sees it as it would exist on the
+                // battlefield ("if its mana value is 4 or less", Thunderous Velocipede with
+                // Essence of the Wild or a manifested card).
+                let differs = m.etb.copy_of.is_some() || m.etb.face_down.is_some();
+                let mut seen = differs.then(|| {
+                    self.with_hypothetical_entry(&m, |g| {
+                        let o = g.obj(m.obj);
+                        (o.chars.clone(), o.copiable_changes.clone())
+                    })
                 });
+                let mut swap = |g: &mut Game| {
+                    if let Some((chars, changes)) = &mut seen {
+                        let o = &mut g.objects[m.obj.0 as usize];
+                        std::mem::swap(&mut o.chars, chars);
+                        std::mem::swap(&mut o.copiable_changes, changes);
+                    }
+                };
+                swap(self);
                 let effects_before: Vec<u32> = self.effects.iter().map(|x| x.id).collect();
                 // CR 614.13a restricts only choices of objects that will also change
                 // zones: an effect that moves nothing it chooses ("put a counter on an
@@ -3378,9 +3389,7 @@ impl Game {
                     m.etb.undo_what_goes_with_the_copy();
                 }
                 m.etb.as_enters_effects.extend(mine);
-                if let Some(chars) = saved_chars {
-                    self.objects[m.obj.0 as usize].chars = chars;
-                }
+                swap(self);
                 for (link, objs) in self.obj(m.obj).linked.clone() {
                     for o in objs {
                         if !linked_before.get(&link).is_some_and(|v| v.contains(&o)) {
