@@ -48,7 +48,8 @@ and nothing of the permanents a player cast in the other player's turn but their
   that `abilities.csv` has without a text may be of a triggered or an activated ability.
   Files of games up to about the middle of 2024 have no mana abilities and leave out triggers that went on the stack together; in
   the later ones a mana ability is listed now and then.
-- *Taken back.* An ability announced and taken back is listed, with no mana spent; so is a spell, and the card cast in its place then isn't.
+- *Taken back.* An ability announced and taken back is listed, mostly with no mana spent; so is a spell, and the card cast in its
+  place then isn't.
 - *Combat.* The lists of attackers and blockers sometimes hold one declaration several times. The combat damage a player has taken is
   the life they lost in combat, net.
 - *What died*: tokens and Vehicles aren't listed, and what is destroyed as a spell ends the turn (Ultima) is still on the board at its
@@ -62,7 +63,7 @@ and nothing of the permanents a player cast in the other player's turn but their
 
 Each disagreement that was looked into, so that nobody does it twice: `check` (costs, triggers, attacks, blocks, outcomes, ids), `card`
 (as in Oracle), `what` was seen, `seen` (how often, of how many), `class` and `why`. A new run's report is compared with it by check
-and card.
+and card. The 317 kinds of outcomes that `--min 1` lists besides, seen once or twice, were read as well (Jan 2, 2027) and have no rows.
 
 | Class | Means |
 |---|---|

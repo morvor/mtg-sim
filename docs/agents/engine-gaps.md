@@ -3634,11 +3634,14 @@ These came up beside answers of Wizards' rules people (`docs/wizards-answers/ind
   by a scratch program (report, section 8).
 - **Turns with a combat, or with two things done, are never played whole** (M, the tool): the outcomes check takes quiet half-turns only. The review compared what single combats came to once, by a scratch program (report, section 8); counters, which aren't told,
   would have to be guessed for it to say more.
-- **What the outcomes check takes for a difference that is none** (XS each, the tool; the cases have class `tool` or `board` in the index). All Auras of a player hang on one stand-in: it counts as a creature with toughness 20, a nonbasic land and an
-  artifact, what an Aura does to its creature happens to it, it isn't modified (so Lion Umbra falls off), and an Aura that enchants a player is put on the other one. A card played from exile, by warp, as the land of an adventure or from the top of the
-  library is taken to have been in hand; a card that left a graveyard unseen is still believed there; a land found by the ability it was played after isn't put where it was. Not guessed: control until end of turn, permanents there from the opening hand
-  (the Leylines), which permanent made the mana (Bat Colony, Barracks of the Thousand), what was chosen as something entered, what happened "last turn", effects that last from the turn before, token copies of a legendary card, cards outside the game. All but
-  the first guess get 40 runs, too few for three choices at once.
+- **What the outcomes check takes for a difference that is none** (XS each, the tool; the cases have class `tool` or `board` in the index). All Auras and Equipment of a player hang on one stand-in: it counts as a creature with toughness 20, a
+  nonbasic land with a name of its own and an artifact, what an Aura does to its creature happens to it, it isn't modified (so Lion Umbra falls off), and an Aura that enchants a player is put on the other one. A card played from exile, by warp, as
+  the land of an adventure or from the top of the library is taken to have been in hand; a card that left a graveyard unseen is still believed there; a land found or drawn by what it was played after isn't put where it was (a card more in hand here,
+  or no way at all where ours draws none). A delayed trigger and a Siege's "defeated", whose texts have no "when", are taken for abilities activated. Not guessed: control until end of turn, permanents there from the opening hand (the Leylines), which
+  permanent made the mana (Bat Colony, Barracks of the Thousand) or was sacrificed for it in the turn (Spymaster's Vault), what was chosen as something entered, what happened "last turn", effects that last from the turn before, token copies of a
+  legendary card, cards outside the game or in the other player's library (Bribery), what is random (Outlaws' Merriment) or drawn after a shuffle, a card named, what is cast in the end step, and a loyalty other than the printed one, 1 and 12 (one
+  that was just what the ability costs). All but the first guess get 40 runs, too few for three choices at once, and a guess is about one thing (a speed, or the graveyards). The search ends when the first run has no way to do what was done, though an
+  earlier choice could have made one (what Taskmaster, Mercenary Mimic becomes a copy of).
 
 ## Left by the review of rulings-notes-4 (Jan 1), older than the item, found by reading
 
