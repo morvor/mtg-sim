@@ -1961,6 +1961,16 @@ fn against_the_choice(
         .filter(|(_, s)| damage_at(s).is_some())
         .collect();
     let applied = |s: &StepSnap| s.cands.get(s.picked).and_then(effect);
+    // What the effect applied has the damage dealt to instead.
+    let instead = |s: &StepSnap| {
+        let id = s.cands.get(s.picked).and_then(|c| t.effect_of(c))?;
+        match t.input.effects.iter().find(|e| e.id == id)?.action {
+            r::Action::Redirect { to }
+            | r::Action::MayRedirect { to }
+            | r::Action::RedirectNext { to } => Some(to),
+            _ => None,
+        }
+    };
     // What `who` chose by then, each time they were asked about both.
     let chosen = |by_then: &[(u64, &StepSnap)], who: u8, both: [r::EffectId; 2]| {
         let asked = by_then.iter().map(|(_, s)| *s);
@@ -1985,11 +1995,22 @@ fn against_the_choice(
             continue;
         }
         let before = &steps[..i];
-        let already: Vec<r::EffectId> = (before.iter())
-            .filter(|(r, x)| r == rec && !x.declined && damage_at(x) == Some(at))
-            .filter_map(|(_, x)| applied(x))
+        // What has had its opportunity: applied to this damage, also before it was dealt to this
+        // recipient instead of another, and not offered again, as an effect that prevents is.
+        let again: Vec<r::EffectId> = s.cands.iter().filter_map(effect).collect();
+        let of_it: Vec<&StepSnap> = (before.iter())
+            .filter(|(r, x)| r == rec && !x.declined)
+            .map(|(_, x)| *x)
             .collect();
-        // The others that it came before, not those that had been applied to this damage already.
+        let came = of_it
+            .iter()
+            .rposition(|x| damage_at(x).is_some_and(|d| d != at) && instead(x) == Some(at.1));
+        let already: Vec<r::EffectId> = (of_it.iter().enumerate())
+            .filter(|(k, x)| damage_at(x) == Some(at) || came.is_some_and(|c| *k <= c))
+            .filter_map(|(_, x)| applied(x))
+            .filter(|e| !again.contains(e))
+            .collect();
+        // The others that it came before.
         let choices = out.decisions.iter().filter(|d| {
             d.kind == DecisionKind::ApplyEffect
                 && d.chooser == s.chooser as u32
@@ -2406,12 +2427,12 @@ pub fn compare(g: &Group, after: Option<&Record>) -> Comparison {
     if at_once {
         let same =
             |o: &r::Outcome| multiset_diff(&ours_v, &events_of(o, &t.input)) == (vec![], vec![]);
+        let left_alike = |o: &r::Outcome| end_state(&t.input, after, o).is_empty();
         let near = |o: &r::Outcome| {
             let (ours, theirs, _) = choices_among_effects(o);
-            let left_alike = end_state(&t.input, after, o).is_empty();
-            (left_alike, among_the_same(&ours, &theirs))
+            (left_alike(o), among_the_same(&ours, &theirs))
         };
-        if let Some(found) = (!same(&out))
+        if let Some(found) = (!same(&out) || !left_alike(&out))
             .then(|| another_outcome(&t.input, same, near))
             .flatten()
         {

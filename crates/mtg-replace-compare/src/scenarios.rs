@@ -3251,6 +3251,44 @@ pub fn all() -> Vec<Scenario> {
             },
         },
         Scenario {
+            name: "shield_counter_before_what_warrior_en_kor_has_dealt_there",
+            mirrors: "reading 32: a counter removed for the damage that was there before more came",
+            run: |t| {
+                t.battlefield(P0, "Inner Sanctum");
+                let [bears, warrior] =
+                    ["Grizzly Bears", "Warrior en-Kor"].map(|c| t.battlefield(P0, c));
+                put(t, bears, "shield", 1);
+                t.activate(P0, warrior, 0, &[o(bears)]).expect("it's activated");
+                t.resolve();
+                let [a, b] = ["Hill Giant", "Goblin Piker"].map(|c| t.battlefield(P1, c));
+                // The Warrior's effect, not the Sanctum's, for the Giant's damage; the counter's for
+                // the Piker's before the rest comes; then the Sanctum's for that.
+                for i in [1, 0, 0] {
+                    pick(t, P0, i);
+                }
+                t.g.deal_damage_batch(vec![(a, o(warrior), 4), (b, o(bears), 2)], false);
+                assert_eq!(t.counters(bears, "shield"), 0);
+            },
+        },
+        Scenario {
+            name: "marauders_then_pariah_then_chant_of_vitu_ghazi",
+            mirrors: "CR 614.5: what was doubled before it was redirected isn't doubled again",
+            run: |t| {
+                t.battlefield(P1, "Angrath's Marauders");
+                let [elf, memnite] = ["Glistener Elf", "Memnite"].map(|c| t.battlefield(P1, c));
+                let pariah = t.battlefield(P1, "Pariah");
+                assert!(t.g.attach(pariah, o(elf)));
+                cast(t, P1, "Chant of Vitu-Ghazi", "Plains", 8, &[]);
+                // The Marauders' effect, then Pariah's, for the damage to P1. What the Elf is dealt
+                // itself waits for Pariah's; the Chant's comes before the Marauders' there.
+                for i in [0, 0, 1, 1] {
+                    pick(t, P1, i);
+                }
+                t.g.deal_damage_batch(vec![(memnite, pl(P1), 1), (memnite, o(elf), 3)], false);
+                assert_eq!(t.g.players[1].life, 20 + 2 + 3);
+            },
+        },
+        Scenario {
             name: "palisade_giant_then_torbran_for_a_blocked_trampler",
             mirrors: "reading 32: one source's damage redirected from two recipients to one",
             run: |t| {

@@ -929,6 +929,11 @@ fn the_sides_agree_on_damage_from_several_sources() {
             vec![],
         ),
         ("blessed_sanctuary_before_a_shield_counter", vec![]),
+        (
+            "shield_counter_before_what_warrior_en_kor_has_dealt_there",
+            vec![],
+        ),
+        ("marauders_then_pariah_then_chant_of_vitu_ghazi", vec![]),
     ] {
         let s = scenarios::all().into_iter().find(|s| s.name == name);
         let mut found = Vec::new();
