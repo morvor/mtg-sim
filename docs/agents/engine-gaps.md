@@ -3617,6 +3617,7 @@ These came up beside answers of Wizards' rules people (`docs/wizards-answers/ind
 
 ## Left by seventeen-lands-1 (Jan 1)
 
-- **`lands17` leaves out three things** (XS each; the tool, not the engine): the spell of a prepared creature isn't played in the trigger check, a Siege's chosen word isn't tried both ways, and a cost paid for a mana ability
-  that costs mana (Terrarion) isn't told apart from the spell's. The cases are in `docs/17lands/index.tsv` with class `board`.
-- **Two conditions for "you've committed a crime this turn"** (XS, a tidying): `kw/committed_crime.rs` reads the turn's events and `kw/grant_conditions.rs` the history. They agree in a game; one of them would do.
+- **What `lands17` leaves out** (XS each; the tool, not the engine): the spell of a prepared creature isn't played in the trigger check, a Siege's chosen word isn't tried both ways, a cost paid for a mana ability
+  that costs mana (Terrarion) isn't told apart from the spell's (the cases are in `docs/17lands/index.tsv` with class `board`), and a game that is in the data from both players' sides counts twice (3,728 games).
+- **Triggers of kinds `lands17` never plays** (S, the tool): a quarter of those listed, among them another creature that enters, combat damage to a player, becoming tapped, a door unlocked, turned face up, a crime. The review staged each card's once
+  by a scratch program (report, section 8).
