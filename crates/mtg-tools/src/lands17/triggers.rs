@@ -33,6 +33,7 @@ use std::sync::Arc;
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum When {
     Upkeep,
+    FirstMain,
     Land,
     Cast,
     BeginCombat,
@@ -62,7 +63,7 @@ pub struct Ours {
     pub at: BTreeSet<When>,
 }
 
-/// What is counted for a listed ability that only one card there has.
+/// What is counted for a listed ability that a card there has.
 #[derive(Clone, Debug, Default)]
 pub struct Theirs {
     pub listed: usize,
@@ -78,8 +79,11 @@ pub struct Triggers {
     /// Triggered abilities of ours for which Arena's list has no id: how often due.
     pub no_id: BTreeMap<Which, usize>,
     pub half_turns: usize,
+    /// What this check says nothing about, by why: abilities listed, and how many of them
+    /// triggered here too; abilities due, and how many of them were listed.
+    pub not_judged: BTreeMap<&'static str, (usize, usize)>,
     /// By file: how often an ability of a permanent that only says it enters was due, and
-    /// not listed. What the data leaves out by itself.
+    /// not listed (no ability without a text being listed). What the data leaves out by itself.
     pub plain: BTreeMap<String, (usize, usize)>,
     /// By file: how often an ability was due alone and missing then, and how often with
     /// others and missing then.
@@ -126,6 +130,10 @@ impl Triggers {
             let e = self.company.entry(k).or_default();
             (0..4).for_each(|i| e[i] += v[i]);
         }
+        for (k, (n, here)) in o.not_judged {
+            let e = self.not_judged.entry(k).or_default();
+            (e.0, e.1) = (e.0 + n, e.1 + here);
+        }
         for (k, (due, not)) in o.plain {
             let e = self.plain.entry(k).or_default();
             (e.0, e.1) = (e.0 + due, e.1 + not);
@@ -151,6 +159,7 @@ fn played(key: &str) -> bool {
     [
         "when ~ enters",
         "when you cast ~",
+        "when you cast this spell",
         "whenever you cast a",
         "whenever ~ attacks",
         "when ~ dies",
@@ -159,6 +168,7 @@ fn played(key: &str) -> bool {
         "whenever you attack",
         "at the beginning of your upkeep",
         "at the beginning of each upkeep",
+        "at the beginning of your first main phase",
         "at the beginning of your end step",
         "at the beginning of each end step",
         "at the beginning of combat on your turn",
@@ -432,6 +442,13 @@ pub fn untold(key: &str) -> bool {
         || key.starts_with("to solve")
 }
 
+/// Whether an ability asks for what happened in the turn ("if you attacked this turn"). One
+/// that only does something for it ("target creature can't block this turn") doesn't.
+fn of_the_turn(key: &str) -> bool {
+    let before = key.split_once(" this turn").map(|(before, _)| before);
+    before.is_some_and(|b| b.contains(" if ")) || key.starts_with("to solve")
+}
+
 /// Whether nothing played here can trigger an ability, whatever our engine does: one about
 /// a spell on the stack, a battle attacked, the turn before, or a choice as it entered.
 pub fn unplayed(key: &str) -> bool {
@@ -627,6 +644,13 @@ fn play(world: &World, s: &Spot, looked_at: &BTreeSet<u32>) -> Findings {
     if waits(&["upkeep"]) {
         let early = on(&earlier, Step::Untap);
         f.add(vec![step_to(world, &early, Step::Upkeep)], When::Upkeep);
+    }
+    if waits(&["first main phase"]) {
+        let early = on(&earlier, Step::Draw);
+        f.add(
+            vec![step_to(world, &early, Step::PrecombatMain)],
+            When::FirstMain,
+        );
     }
 
     // A board without one of a card.
@@ -921,8 +945,15 @@ pub fn check(world: &World, s: &Spot, out: &mut Triggers, enough: usize) {
                 m
             });
         for (which, at) in firm {
+            let ids = world.ability_ids(&which.1);
+            let mut not_judged = |why| {
+                let e = out.not_judged.entry(why).or_default();
+                let found = ids.iter().any(|x| listed.contains(x));
+                (e.0, e.1) = (e.0 + 1, e.1 + usize::from(found));
+            };
             // (One about how things are, not how they came to be, still counts.)
-            if which.1.contains(" this turn") || which.1.starts_with("to solve") {
+            if of_the_turn(&which.1) {
+                not_judged("due for what happened in the turn");
                 continue;
             }
             // Whom or what an Aura enchants isn't told, nor whether a creature is prepared
@@ -930,14 +961,19 @@ pub fn check(world: &World, s: &Spot, out: &mut Triggers, enough: usize) {
             // not have been there as others attacked.
             let steady =
                 |c: &u32| s.before.board(p).any(|x| x == *c) && t.board(p).any(|x| x == *c);
-            if ["enchanted", " if ~ isn't ", " if ~ is "]
-                .iter()
-                .any(|w| which.1.contains(w))
-                || at.contains(&When::Attack) && !which.1.contains("~ attacks") && !steady(&which.0)
+            let enters = which.1.starts_with("when ~ enters");
+            if (which.1.contains("enchanted") && !enters)
+                || [" if ~ isn't ", " if ~ is "]
+                    .iter()
+                    .any(|w| which.1.contains(w))
             {
+                not_judged("due for what is enchanted, prepared or an artifact");
                 continue;
             }
-            let ids = world.ability_ids(&which.1);
+            if at.contains(&When::Attack) && !which.1.contains("~ attacks") && !steady(&which.0) {
+                not_judged("due for the attack of others, its permanent not there all the turn");
+                continue;
+            }
             if ids.is_empty() {
                 *out.no_id.entry(which.clone()).or_default() += 1;
                 continue;
@@ -969,7 +1005,7 @@ pub fn check(world: &World, s: &Spot, out: &mut Triggers, enough: usize) {
                 c[i] += 1;
                 c[i + 1] += usize::from(!found);
             }
-            if which.1.starts_with("when ~ enters") && !untold(&which.1) {
+            if which.1.starts_with("when ~ enters") && !no_text && !untold(&which.1) {
                 let e = out.plain.entry(file.to_string()).or_default();
                 (e.0, e.1) = (e.0 + 1, e.1 + usize::from(!found));
             }
@@ -988,14 +1024,27 @@ pub fn check(world: &World, s: &Spot, out: &mut Triggers, enough: usize) {
                 .flat_map(|c| triggered(&world.card(*c)).into_iter().map(|k| (*c, k)))
                 .filter(|(_, k)| world.ability_ids(k).contains(&id))
                 .collect();
-            let [(card, key)] = &have[..] else { continue };
-            if !played(key) || unplayed(key) || untold(key) && !f.eventful {
+            let here = |w: &Which| f.may.contains(&(p, w.clone()));
+            // Any of several cards with it may be the one.
+            let one = have.iter().find(|w| here(w)).or(have.first());
+            let why = match one {
+                None => Some("listed that no card there has printed"),
+                Some((_, key)) if !played(key) => Some("listed about events that aren't played"),
+                Some((_, key)) if unplayed(key) => Some("listed about what can't be played"),
+                Some((_, key)) if untold(key) && !f.eventful => {
+                    Some("listed with a condition, in a half-turn played for other cards")
+                }
+                _ => None,
+            };
+            if let Some(why) = why {
+                let e = out.not_judged.entry(why).or_default();
+                (e.0, e.1) = (e.0 + 1, e.1 + usize::from(one.is_some_and(here)));
                 continue;
             }
+            let Some((card, key)) = one else { continue };
             let e = out.theirs.entry((*card, key.clone(), id)).or_default();
             e.listed += 1;
-            let fired: Fired = (p, (*card, key.clone()));
-            if !f.may.contains(&fired) {
+            if !here(&(*card, key.clone())) {
                 e.unexplained.add(s);
             }
         }

@@ -209,6 +209,8 @@ mod tests {
         assert_eq!(pairs.len(), 1);
         assert_eq!((a, b), (vec!["flying".into()], vec!["haste".into()]));
         assert!(likeness("when ~ enters draw a card", "{t} add {g}") < 0.5);
+        let once = |each| fold(&format!("This ability triggers only once {each} turn."));
+        assert_eq!(once("each"), once("per"));
     }
 
     #[test]

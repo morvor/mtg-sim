@@ -579,15 +579,26 @@ pub fn amounts_there(world: &World, s: &Spot, p: usize, c: &Card, wanted: &[u32]
             }
             if step == Step::DeclareBlockers {
                 let t = s.now;
+                let attacking = PlayerId(t.active as u8);
+                let token = |g: &mut Game| {
+                    let token = bear("an attacker", &[CardType::Creature], Some((1, 1)), &[]);
+                    place(g, attacking, token, Zone::Battlefield)
+                };
                 // (A token made this turn, or one whose card isn't known, is a creature.)
-                for id in t.blocked.iter().chain(&t.unblocked) {
-                    let attacking = PlayerId(t.active as u8);
-                    if !b.placed.iter().any(|(q, x, _)| *q == t.active && x == id) {
-                        let token = bear("an attacker", &[CardType::Creature], Some((1, 1)), &[]);
-                        let o = place(&mut b.t.g, attacking, token, Zone::Battlefield);
-                        b.placed.push((t.active, *id, o));
+                for (id, n) in board::counts(t.blocked.iter().chain(&t.unblocked).copied()) {
+                    let those = b
+                        .placed
+                        .iter()
+                        .filter(|(q, x, _)| *q == t.active && *x == id);
+                    for _ in those.count()..n {
+                        let o = token(&mut b.t.g);
+                        b.placed.push((t.active, id, o));
                     }
                 }
+                let more: usize = (t.abilities[t.active].iter())
+                    .filter_map(|a| mobilized(world.map.abilities.get(a)?))
+                    .sum();
+                let more: Vec<ObjectId> = (0..more).map(|_| token(&mut b.t.g)).collect();
                 b.t.g.recompute();
                 let find = |p: usize, ids: &[u32]| -> Vec<ObjectId> {
                     (combat::find(&b, p, ids).into_iter().flatten()).collect()
@@ -595,7 +606,7 @@ pub fn amounts_there(world: &World, s: &Spot, p: usize, c: &Card, wanted: &[u32]
                 let (free, blocked) = (find(t.active, &t.unblocked), find(t.active, &t.blocked));
                 let blocking = find(1 - t.active, &t.blocking);
                 let g = &mut b.t.g;
-                combat::set_attack(g, &[free, blocked.clone()].concat());
+                combat::set_attack(g, &[free, more, blocked.clone()].concat());
                 // Who blocked whom isn't told.
                 let with = (0..blocking.len()).filter_map(|i| blocked.get(i).or(blocked.first()));
                 let pairs: Vec<_> = blocking.iter().copied().zip(with.copied()).collect();
@@ -626,6 +637,12 @@ pub fn amounts_there(world: &World, s: &Spot, p: usize, c: &Card, wanted: &[u32]
         }
     }
     out
+}
+
+/// The tokens that "Mobilize N" puts onto the battlefield attacking (CR 702.181a): the
+/// attackers told are those declared.
+fn mobilized(text: &str) -> Option<usize> {
+    text.strip_prefix("Mobilize ")?.parse().ok()
 }
 
 /// The sets whose face-down cards have ward {2} (disguise, CR 702.168a, and cloak, 701.58a).

@@ -23,6 +23,9 @@ const WAYS: usize = 400;
 /// Why an attacker isn't judged: it may have been face down.
 pub const HIDDEN: &str = "maybe face down";
 
+/// Why a creature isn't judged: our data has no such card, or several such tokens.
+pub const UNKNOWN: &str = "unknown here";
+
 /// The active player's board before combat: what they had, and what they cast.
 pub fn before_combat(world: &World, s: &Spot, step: Step) -> Board {
     let a = s.now.active;
@@ -71,6 +74,19 @@ pub struct Tallies {
     /// The permanents with a requirement or restriction on attacks: how often each was there
     /// for an attack, and how often the attack wasn't one it allows.
     pub rules: Tally,
+    /// Creatures that blocked or were blocked in blocks this check can't judge, by why.
+    pub not_judged: BTreeMap<&'static str, usize>,
+}
+
+impl Tallies {
+    pub fn merge(&mut self, o: Tallies) {
+        self.attacks.merge(o.attacks);
+        self.blocks.merge(o.blocks);
+        self.rules.merge(o.rules);
+        for (why, n) in o.not_judged {
+            *self.not_judged.entry(why).or_default() += n;
+        }
+    }
 }
 
 /// Marks what something else there may have made possible.
@@ -112,6 +128,7 @@ pub fn check(world: &World, s: &Spot, out: &mut Tallies) {
         attacks,
         blocks,
         rules,
+        not_judged,
     } = out;
     let t = s.now;
     if t.attacked.is_empty() {
@@ -127,7 +144,7 @@ pub fn check(world: &World, s: &Spot, out: &mut Tallies) {
     for (id, o) in t.attacked.iter().zip(&found) {
         let card = world.card(*id);
         let why = match o {
-            None if card.def.is_none() => "unknown here",
+            None if card.def.is_none() => UNKNOWN,
             None if face_down => HIDDEN,
             None => "wasn't there before combat",
             Some(o) => {
@@ -174,12 +191,18 @@ pub fn check(world: &World, s: &Spot, out: &mut Tallies) {
             rules.add(&world.card(*id), &mark(world, s, *id, why), s);
         }
     }
-    check_blocks(world, s, &mut b, blocks);
+    let (why, n) = match check_blocks(world, s, &mut b, blocks) {
+        Ok(n) => ("with one unknown here", n),
+        Err(why) => (why, t.blocked.len() + t.blocking.len()),
+    };
+    if n > 0 {
+        *not_judged.entry(why).or_default() += n;
+    }
 }
 
 /// Why, marked when something else there may be the reason.
 fn mark(world: &World, s: &Spot, id: u32, why: &str) -> String {
-    let judged = !["", HIDDEN, ANIMATED, "unknown here"].contains(&why);
+    let judged = !["", HIDDEN, ANIMATED, UNKNOWN].contains(&why);
     match judged && another_may(world, s, id) {
         true => format!("{PERHAPS}: {why}"),
         false => why.to_string(),
@@ -253,34 +276,44 @@ pub fn set_blocks(g: &mut Game, blocks: &[(ObjectId, ObjectId)]) {
     g.recompute();
 }
 
-fn check_blocks(world: &World, s: &Spot, b: &mut Board, blocks: &mut Tally) {
+/// Checks the blocks of a half-turn. How many of the creatures in them it couldn't judge, for
+/// what was with them; or why it could judge none.
+fn check_blocks(
+    world: &World,
+    s: &Spot,
+    b: &mut Board,
+    blocks: &mut Tally,
+) -> Result<usize, &'static str> {
     let t: &HalfTurn = s.now;
     if t.blocking.is_empty() || t.blocked.is_empty() {
-        return;
+        return Ok(0);
+    }
+    if t.repeated {
+        return Err("of several combats or declarations");
     }
     let (a, d) = (t.active, 1 - t.active);
     // Any of them may have been a face-down creature.
     if super::face_down(s, a) || super::face_down(s, d) {
-        return;
+        return Err(HIDDEN);
     }
-    let everyone: Vec<u32> = t.blocked.iter().chain(&t.unblocked).copied().collect();
+    // Whether one we don't know can be blocked, or block, isn't known. They are left out.
+    let known = |ids: &[u32]| -> Vec<u32> {
+        let known = |x: &u32| world.card(*x).def.is_some();
+        ids.iter().copied().filter(known).collect()
+    };
+    let (blocked, blocking) = (known(&t.blocked), known(&t.blocking));
+    let attacking = [blocked.clone(), known(&t.unblocked)].concat();
     // A creature that came otherwise (a token made this turn, one with flash) is put there.
-    for (p, ids) in [(a, &everyone), (d, &t.blocking)] {
+    for (p, ids) in [(a, &attacking), (d, &blocking)] {
         let found = find(b, p, ids);
-        for (id, o) in ids.iter().zip(found) {
-            if o.is_none() && b.put(p, &world.card(*id)).is_none() {
-                // One we don't know: whether it can be blocked, or block, isn't known.
-                return;
-            }
+        for (id, _) in ids.iter().zip(found).filter(|(_, o)| o.is_none()) {
+            b.put(p, &world.card(*id));
         }
     }
-    let attackers = find(b, a, &everyone);
-    let blockers = find(b, d, &t.blocking);
-    let (Some(attackers), Some(blockers)) = (
-        attackers.into_iter().collect::<Option<Vec<_>>>(),
-        blockers.into_iter().collect::<Option<Vec<_>>>(),
-    ) else {
-        return;
+    let there =
+        |p: usize, ids: &[u32]| -> Option<Vec<ObjectId>> { find(b, p, ids).into_iter().collect() };
+    let (Some(attackers), Some(blockers)) = (there(a, &attacking), there(d, &blocking)) else {
+        return Err(UNKNOWN);
     };
     for x in attackers.iter().chain(&blockers) {
         fights(&mut b.t.g, *x);
@@ -288,65 +321,73 @@ fn check_blocks(world: &World, s: &Spot, b: &mut Board, blocks: &mut Tally) {
     b.to_step(a, Step::DeclareBlockers);
     set_attack(&mut b.t.g, &attackers);
     let g = &b.t.g;
-    let blocked = &attackers[..t.blocked.len()];
+    let those = &attackers[..blocked.len()];
     let can: Vec<Vec<ObjectId>> = (blockers.iter())
-        .map(|x| {
-            blocked
-                .iter()
-                .copied()
-                .filter(|a| g.can_block(*x, *a))
-                .collect()
-        })
+        .map(|x| (those.iter().copied().filter(|a| g.can_block(*x, *a))).collect())
         .collect();
+    let all_blocked = blocked.len() == t.blocked.len();
+    let all_blocking = blocking.len() == t.blocking.len();
     let mut fine = true;
-    for (i, id) in t.blocking.iter().enumerate() {
-        let why = match can[i].is_empty() {
+    // One that can block none of those we know may have blocked one we don't.
+    for (id, can) in blocking.iter().zip(&can).filter(|_| all_blocked) {
+        let why = match can.is_empty() {
             true => "blocked what it can't block",
             false => "",
         };
         fine &= why.is_empty();
         blocks.add(&world.card(*id), &mark(world, s, *id, why), s);
     }
-    for (i, id) in t.blocked.iter().enumerate() {
-        let why = match can.iter().any(|v| v.contains(&blocked[i])) {
+    for (id, x) in blocked.iter().zip(those).filter(|_| all_blocking) {
+        let why = match can.iter().any(|v| v.contains(x)) {
             true => "",
             false => "was blocked by what can't block it",
         };
         fine &= why.is_empty();
         blocks.add(&world.card(*id), &mark(world, s, *id, why), s);
     }
-    if fine && !some_way(g, PlayerId(d as u8), &blockers, blocked, &can) {
-        let ids = t.blocked.iter().chain(&t.blocking).copied();
-        blocks.add_all(world, ids, "no way to block so is legal", s);
+    if !(all_blocked && all_blocking) {
+        let judged = [(all_blocked, &blocking), (all_blocking, &blocked)];
+        let judged = judged.iter().filter(|(all, _)| *all).map(|(_, v)| v.len());
+        return Ok(t.blocked.len() + t.blocking.len() - judged.sum::<usize>());
     }
+    if fine {
+        let some = some_way(g, PlayerId(d as u8), &blockers, those, &can);
+        if !some.ok_or("more ways than are tried, each creature by itself fine")? {
+            let ids = blocked.iter().chain(&blocking).copied();
+            blocks.add_all(world, ids, "no way to block so is legal", s);
+        }
+    }
+    Ok(0)
 }
 
-/// Whether some declaration in which each blocker blocks one of the attackers it can (two,
-/// where there are more attackers than blockers) and each attacker is blocked is legal.
+/// Whether some declaration in which each blocker blocks one of the attackers it can (or two,
+/// or all of them, where there are more attackers than blockers) and each attacker is blocked
+/// is legal; `None` when there are too many to try.
 fn some_way(
     g: &Game,
     defender: PlayerId,
     blockers: &[ObjectId],
     blocked: &[ObjectId],
     can: &[Vec<ObjectId>],
-) -> bool {
+) -> Option<bool> {
     let options = block_options(g, &[defender]);
-    // Each blocker's choices: one attacker, or all it can block.
+    let more = blocked.len() > blockers.len();
     let choices: Vec<Vec<Vec<ObjectId>>> = (can.iter())
         .map(|v| {
             let mut c: Vec<Vec<ObjectId>> = v.iter().map(|a| vec![*a]).collect();
-            if blocked.len() > blockers.len() && v.len() > 1 {
-                c.push(v.clone());
+            if more {
+                let two = |i: usize| v[i + 1..].iter().map(move |b| vec![v[i], *b]);
+                c.extend((0..v.len()).flat_map(two));
+                c.extend((v.len() > 2).then(|| v.clone()));
             }
             c
         })
         .collect();
-    let ways: usize = choices.iter().map(Vec::len).product();
-    // Too many to try: not judged.
+    let ways = (choices.iter()).try_fold(1usize, |n, c| n.checked_mul(c.len()))?;
     if ways > WAYS {
-        return true;
+        return None;
     }
-    (0..ways).any(|mut n| {
+    Some((0..ways).any(|mut n| {
         let mut decl = Vec::new();
         let mut got: BTreeMap<ObjectId, usize> = BTreeMap::new();
         for (x, c) in blockers.iter().zip(&choices) {
@@ -357,5 +398,5 @@ fn some_way(
             n /= c.len();
         }
         blocked.iter().all(|a| got.contains_key(a)) && block_declaration_legal(g, &options, &decl)
-    })
+    }))
 }

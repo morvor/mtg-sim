@@ -16,7 +16,8 @@ fn places(world: &World, s: &Seen, n: usize, out: &mut String) {
     }
 }
 
-/// An amount paid for less than this part of a card's spells isn't looked for.
+/// An amount paid for less than this part of a card's spells isn't looked for, unless every
+/// amount is (`--min 1`).
 const RARE: f64 = 0.02;
 /// On how many of the boards an amount was seen on our engine is asked for it.
 const PLACES: usize = 3;
@@ -34,6 +35,13 @@ pub struct Unreached {
     pub there: usize,
     pub kept: usize,
     pub ours: Vec<u32>,
+}
+
+impl Unreached {
+    /// Whether the boards it was seen on explain it: most of those asked.
+    pub fn explained(&self) -> bool {
+        self.there * 2 >= self.kept
+    }
 }
 
 /// Compares what was paid with what our engine can charge.
@@ -60,7 +68,8 @@ pub fn judge_costs(
                     out.lock().unwrap().3 += of;
                     continue;
                 }
-                let common = |s: &Seen| s.n >= min && s.n as f64 >= RARE * of as f64;
+                let rare = if min == 1 { 0.0 } else { RARE * of as f64 };
+                let common = |s: &Seen| s.n >= min && s.n as f64 >= rare;
                 let often = paid.iter().filter(|(_, s)| common(s)).map(|(n, _)| *n);
                 let often: Vec<u32> = often.collect();
                 let mut ours = costs::standard_amounts(&c, &often);
@@ -120,26 +129,31 @@ fn costs_report(world: &World, a: &Args, r: &Results, shown: usize, out: &mut St
     let (unreached, samples, reached, unknown) = judge_costs(world, r, a.jobs, a.min);
     let _ = writeln!(
         out,
-        "== costs: {samples} spells of {} cards whose cost the half-turn tells; {reached} \
-         ({:.2}%) an amount our engine charges on the standard boards; {unknown} of cards not \
-         known here",
+        "== costs: {samples} of {} spells, those whose cost the half-turn tells, of {} cards; \
+         {reached} ({:.2}%) an amount our engine charges on the standard boards; {unknown} of \
+         cards not known here",
+        r.spells,
         r.paid.len(),
         percent(reached, samples)
     );
     let few: usize = unreached.iter().filter(|u| !u.common).map(|u| u.n).sum();
-    let there = |u: &&Unreached| u.there * 2 >= u.kept;
     let (explained, open): (Vec<_>, Vec<_>) =
-        (unreached.iter().filter(|u| u.common)).partition(there);
+        (unreached.iter().filter(|u| u.common)).partition(|u| u.explained());
     // The data has no mana for some spells that were paid for, above all expensive ones of the
     // user's: those apart, at the end.
     let (none, open): (Vec<_>, Vec<_>) = open.into_iter().partition(|u| u.mana == 0);
+    let rare = match a.min {
+        1 => String::new(),
+        n => format!(
+            "{few} spells of amounts too rare to look for (fewer than {n} times, or less than \
+             2% of the card's); "
+        ),
+    };
     let _ = writeln!(
         out,
-        "  other amounts: {few} spells of amounts too rare to look for (fewer than {} times, \
-         or less than 2% of the card's); {} amounts ({} \
-         spells) charged on the board they were seen on; {} cards ({} spells) with no mana \
-         told, which our engine can't cast for nothing; {} amounts ({} spells) not reached:",
-        a.min,
+        "  other amounts: {rare}{} amounts ({} spells) charged on the board they were seen on; \
+         {} cards ({} spells) with no mana told, which our engine can't cast for nothing; {} \
+         amounts ({} spells) not reached:",
         explained.len(),
         explained.iter().map(|u| u.n).sum::<usize>(),
         none.len(),
@@ -188,7 +202,7 @@ fn triggers_report(world: &World, a: &Args, r: &Results, shown: usize, out: &mut
     );
     let _ = writeln!(
         out,
-        "  not listed of what triggers as a permanent enters, which the data leaves out: {}",
+        "  not listed of what triggers as a permanent enters, by file: {}",
         (t.plain.iter())
             .map(|(f, (due, not))| format!("{f} {:.0}%", percent(*not, *due)))
             .collect::<Vec<_>>()
@@ -206,6 +220,17 @@ fn triggers_report(world: &World, a: &Args, r: &Results, shown: usize, out: &mut
             ))
             .collect::<Vec<_>>()
             .join(", ")
+    );
+    let _ = writeln!(
+        out,
+        "  not judged: {}",
+        (t.not_judged.iter())
+            .map(|(why, (n, here))| match why.starts_with("listed") {
+                true => format!("{n} {why} ({here} of them triggered here too)"),
+                false => format!("{n} {why} ({here} of them listed)"),
+            })
+            .collect::<Vec<_>>()
+            .join("; ")
     );
     let mut missing: Vec<_> = t
         .ours
@@ -260,7 +285,7 @@ fn triggers_report(world: &World, a: &Args, r: &Results, shown: usize, out: &mut
     });
     let _ = writeln!(
         out,
-        "  listed {} times with one card there that has it, {} times not triggered by what was \
+        "  listed {} times with a card there that has it, {} times not triggered by what was \
          played here ({} abilities):",
         t.theirs.values().map(|o| o.listed).sum::<usize>(),
         t.theirs.values().map(|o| o.unexplained.n).sum::<usize>(),
@@ -310,7 +335,7 @@ fn tally_report(world: &World, a: &Args, t: &Tally, what: &str, shown: usize, ou
     let mut all: Vec<_> = (t.of.iter())
         .flat_map(|(id, (n, why))| why.iter().map(move |(w, s)| (*id, *n, w, s)))
         .filter(|(id, _, w, s)| {
-            let apart = ["unknown here", combat::HIDDEN, combat::ANIMATED];
+            let apart = [combat::UNKNOWN, combat::HIDDEN, combat::ANIMATED];
             // What another card may explain is only worth a look when it is often so.
             let often = !w.starts_with(combat::PERHAPS);
             let n = t.of[id].0;
@@ -381,7 +406,10 @@ fn card_report(world: &World, name: &str, r: &Results, out: &mut String) {
 }
 
 pub fn print(world: &World, a: &Args, r: &Results) {
-    println!("== {} games, {} half-turns", r.games, r.half_turns);
+    println!(
+        "== {} games, {} half-turns; {} attackers and blockers listed again, and dropped",
+        r.games, r.half_turns, r.repeated
+    );
     let mut out = String::new();
     if let Some(name) = &a.card {
         card_report(world, name, r, &mut out);
@@ -414,6 +442,9 @@ pub fn print(world: &World, a: &Args, r: &Results) {
         tally_report(world, a, &t.attacks, "attacks", shown, &mut o);
         tally_report(world, a, &t.rules, "rules for attacks", shown, &mut o);
         tally_report(world, a, &t.blocks, "blocks", shown, &mut o);
+        for (why, n) in &t.not_judged {
+            let _ = writeln!(o, "== creatures in blocks not judged, {why}: {n}");
+        }
         write("combat", o);
     }
     if a.costs {

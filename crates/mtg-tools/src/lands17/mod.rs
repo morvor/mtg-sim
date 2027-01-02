@@ -9,14 +9,18 @@
 //! half-turn: the cards cast, what attacked, blocked and died, the abilities that were on the
 //! stack, the mana spent, and both boards at its end (<https://www.17lands.com/public_datasets>,
 //! CC BY 4.0; `docs/17lands/README.md`). The order within a turn, targets, counters,
-//! attachments and tapped permanents aren't told, so a game can't be replayed and no single
-//! half-turn shows a mistake. Each check counts per card over many games:
+//! attachments, tapped permanents, choices and the permanents cast in the other player's turn
+//! aren't told, so a game can't be replayed and no single half-turn shows a mistake. Each
+//! check counts per card over many games (a few of them twice, as each player's record):
 //!
 //! * **costs** ([`costs`]): the mana paid for a spell, where the half-turn tells it, against
 //!   every amount our engine can charge for the card.
 //! * **triggers** ([`triggers`]): what happened, played in our engine, against the abilities
 //!   listed.
 //! * **combat** ([`combat`]): attacks and blocks our engine would refuse.
+//!
+//! Each check also prints how much it couldn't judge, and why. `--min N` leaves out what was
+//! seen fewer times than N (3); `--min 1` also looks for every amount paid, however rare.
 //!
 //! Nothing read is about a person: the draft's id, its time and the player's rank and win rate
 //! columns aren't looked at.
@@ -153,6 +157,10 @@ pub fn names(world: &World, ids: impl IntoIterator<Item = u32>) -> String {
 pub struct Results {
     pub games: usize,
     pub half_turns: usize,
+    /// Attackers and blockers listed more often than they were there, and dropped.
+    pub repeated: usize,
+    /// All the spells cast that the columns tell of.
+    pub spells: usize,
     pub paid: costs::Paid,
     pub triggers: triggers::Triggers,
     pub combat: combat::Tallies,
@@ -164,6 +172,8 @@ impl Results {
     fn merge(&mut self, o: Results) {
         self.games += o.games;
         self.half_turns += o.half_turns;
+        self.repeated += o.repeated;
+        self.spells += o.spells;
         for (id, by) in o.paid {
             let e = self.paid.entry(id).or_default();
             for (n, s) in by {
@@ -171,9 +181,7 @@ impl Results {
             }
         }
         self.triggers.merge(o.triggers);
-        self.combat.attacks.merge(o.combat.attacks);
-        self.combat.rules.merge(o.combat.rules);
-        self.combat.blocks.merge(o.combat.blocks);
+        self.combat.merge(o.combat);
         for (m, n) in o.panics {
             *self.panics.entry(m).or_default() += n;
         }
@@ -192,7 +200,8 @@ pub struct Args {
     /// Half-turns played for each card with a triggered ability, in each file.
     enough: usize,
     jobs: usize,
-    /// The fewest times something has to be seen to be reported.
+    /// The fewest times something has to be seen to be reported. (1: also every amount paid,
+    /// however small its part of the card's spells.)
     min: usize,
     ids: PathBuf,
     maps: Vec<PathBuf>,
@@ -286,6 +295,7 @@ pub fn check_game(world: &World, a: &Args, at: &str, g: &rows::Game, out: &mut R
         let part = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
             if a.costs {
                 for p in 0..2 {
+                    out.spells += now.cast(p).len();
                     if let Some((id, n)) = costs::sample(world, &s, p) {
                         let e = out.paid.entry(id).or_default();
                         e.entry(n).or_default().add(&s);
@@ -336,6 +346,7 @@ fn read_file(world: &World, a: &Args, path: &Path) -> Result<Results, String> {
         n += 1;
         if n % a.every == 0 {
             let mut g = columns.game(&row);
+            let mut before = HalfTurn::default();
             for t in &mut g.turns {
                 t.map_cards(|id| world.one(id));
                 // A card that's no creature among the creatures is face down.
@@ -344,6 +355,8 @@ fn read_file(world: &World, a: &Args, path: &Path) -> Result<Results, String> {
                         *x = board::FACE_DOWN;
                     }
                 }
+                out.repeated += t.drop_repeated(&before);
+                before = t.clone();
             }
             check_game(world, a, &format!("{name} #{n}"), &g, &mut out);
         }

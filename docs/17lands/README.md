@@ -32,7 +32,15 @@ cargo run --release -p mtg-tools -- lands17 $L/replay/<file> --check triggers --
 ```
 
 `crates/mtg-tools/src/lands17/mod.rs` says what each check does, `--every N` reads one game of N, `--enough N` is for how many
-half-turns per file each card's triggers are played (10), `--min N` the fewest times something is seen before it is reported.
+half-turns per file each card's triggers are played (10), `--min N` the fewest times something is seen before it is reported
+(3; with `--min 1` every amount paid is looked for, however rare).
+
+**What to know about the replay data.** A half-turn is a summary: no order, targets, choices, counters, attachments or graveyards,
+and nothing of the permanents a player cast in the other player's turn but their mana. The mana is one sum, for whatever it was
+spent on (wards, doors, plotting, mana abilities that cost mana), and now and then it is missing or doubled. Tokens that died
+aren't listed. A player's own face-down permanents are listed as the cards they are. The lists of attackers and blockers sometimes
+hold one declaration several times. Files of games up to about the middle of 2024 leave out triggers that went on the stack
+together. About 2% of the games are there twice, once from each player's side. The report's sections 3 and 4 have the figures.
 
 ## index.tsv
 

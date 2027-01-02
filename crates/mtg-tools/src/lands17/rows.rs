@@ -6,7 +6,9 @@
 //! player 0 here, the opponent player 1. Lists of cards and abilities are Arena's ids with
 //! `|` between them. The row also has the draft's id and time: they aren't read.
 
+use super::board::counts;
 use super::csv::Record;
+use std::collections::BTreeMap;
 
 /// The turns of a player that have columns.
 pub const TURNS: usize = 30;
@@ -29,6 +31,8 @@ pub struct HalfTurn {
     pub blocked: Vec<u32>,
     pub unblocked: Vec<u32>,
     pub blocking: Vec<u32>,
+    /// Whether those four lists repeated something ([`HalfTurn::drop_repeated`]).
+    pub repeated: bool,
     pub killed_combat: [Vec<u32>; 2],
     pub killed_other: [Vec<u32>; 2],
     pub discarded: Vec<u32>,
@@ -68,6 +72,42 @@ impl HalfTurn {
         for v in lists.into_iter().chain(of_each.into_iter().flatten()) {
             v.iter_mut().for_each(|x| *x = f(*x));
         }
+    }
+    /// Drops what the lists of attackers and blockers repeat: they are of every combat of the
+    /// turn, and sometimes of one combat twice or more. No more of a card are kept than were
+    /// there at some time in the half-turn. (Of one that never was, as far as the columns
+    /// tell, all are.) How many were dropped.
+    pub fn drop_repeated(&mut self, before: &HalfTurn) -> usize {
+        let (a, d) = (self.active, 1 - self.active);
+        let most = [a, d].map(|p| {
+            let came = self.cast(p).into_iter();
+            let came = came.chain(self.lands_played.iter().copied().filter(|_| p == a));
+            let died = (self.killed_combat[p].iter()).chain(&self.killed_other[p]);
+            let mut most = counts(before.board(p).chain(came));
+            for (x, n) in counts(self.board(p).chain(died.copied())) {
+                let m = most.entry(x).or_default();
+                *m = n.max(*m);
+            }
+            most
+        });
+        let mut dropped = 0;
+        for (list, most) in [
+            (&mut self.attacked, &most[0]),
+            (&mut self.blocked, &most[0]),
+            (&mut self.unblocked, &most[0]),
+            (&mut self.blocking, &most[1]),
+        ] {
+            let mut seen: BTreeMap<u32, usize> = BTreeMap::new();
+            let n = list.len();
+            list.retain(|x| {
+                let k = seen.entry(*x).or_default();
+                *k += 1;
+                most.get(x).is_none_or(|m| *k <= *m)
+            });
+            dropped += n - list.len();
+        }
+        self.repeated = dropped > 0;
+        dropped
     }
     /// The permanents a player has at the end of the turn.
     pub fn board(&self, player: usize) -> impl Iterator<Item = u32> + '_ {
@@ -252,6 +292,17 @@ impl Columns {
             };
             list.extend(cell.split('|').filter_map(|x| x.parse::<u32>().ok()));
         }
+        // The game may have ended in the first player's turn.
+        if let Some(t) = turns.last() {
+            let nothing = HalfTurn {
+                active: t.active,
+                number: t.number,
+                ..Default::default()
+            };
+            if *t == nothing {
+                turns.pop();
+            }
+        }
         Game { turns }
     }
 }
@@ -291,9 +342,33 @@ mod tests {
         assert_eq!(mine.board(0).collect::<Vec<_>>(), [8, 9, 8]);
         assert_eq!(mine.opponent_hand, 6.0);
         let g = cols.game(&r.read().unwrap().unwrap());
+        // Nothing is told of the last half-turn: the game ended before it.
         let order: Vec<_> = g.turns.iter().map(|t| (t.active, t.number)).collect();
-        assert_eq!(order, [(0, 1), (1, 1), (0, 2), (1, 2)]);
+        assert_eq!(order, [(0, 1), (1, 1), (0, 2)]);
         assert_eq!(g.turns[2].lands_played, [99]);
+    }
+
+    #[test]
+    fn an_attack_listed_twice_is_one() {
+        let mut before = HalfTurn::default();
+        before.creatures = [vec![1, 1, 2], vec![3]];
+        // Two of card 1 and one of 2 attack; 4 was cast this turn; 5 is never on a board.
+        let mut now = HalfTurn {
+            creatures_cast: vec![4],
+            attacked: vec![1, 1, 2, 4, 5, 5, 1, 1, 2, 4, 5, 5],
+            blocked: vec![2, 2],
+            unblocked: vec![1, 1, 4, 1, 1, 4],
+            blocking: vec![3, 3],
+            ..Default::default()
+        };
+        assert_eq!(now.drop_repeated(&before), 4 + 1 + 3 + 1);
+        assert_eq!(now.attacked, [1, 1, 2, 4, 5, 5, 5, 5]);
+        assert_eq!(now.blocked, [2]);
+        assert_eq!(now.unblocked, [1, 1, 4]);
+        assert_eq!(now.blocking, [3]);
+        assert!(now.repeated);
+        assert_eq!(now.drop_repeated(&before), 0);
+        assert!(!now.repeated);
     }
 
     #[test]
