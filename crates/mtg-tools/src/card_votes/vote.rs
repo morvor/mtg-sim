@@ -8,9 +8,11 @@ use super::facet::{Ab, Face};
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::OnceLock;
 
-/// The mapping rules `--without` can turn off: what each leaves alone is a difference between
-/// the sources' formats, by its comment where it's applied, not a reading.
-pub const RULES: [&str; 21] = [
+/// What `--without` can turn off: the mapping rules (what each leaves alone is a difference
+/// between the sources' formats, by its comment where it's applied, not a reading), and the
+/// two abstentions: `open`, where a reader met something it doesn't know, and `unaligned`, an
+/// ability that nothing of a source's is compared with.
+pub const RULES: [&str; 23] = [
     "absent",
     "dur-words",
     "if-words",
@@ -32,9 +34,11 @@ pub const RULES: [&str; 21] = [
     "loop-player",
     "ctrl-own",
     "one-phrase",
+    "open",
+    "unaligned",
 ];
 
-/// The mapping rules turned off for this run (`--without NAME`).
+/// What is turned off for this run (`--without NAME`).
 static OFF: OnceLock<BTreeSet<String>> = OnceLock::new();
 
 /// Turns rules off, once, before anything is compared.
@@ -123,12 +127,11 @@ const SOFT: &[&str] = &[
     "cantsacrifice",
 ];
 
+/// Whether a reader met something it doesn't know there.
 fn open(a: &Ab, key: &str) -> bool {
-    a.open.contains(key)
-        || a.open.contains("*") && !matches!(key, "ev" | "tw" | "ts" | "to" | "cost" | "cflt")
-        || key
-            .split_once(':')
-            .is_some_and(|(k, _)| k == "may" && a.open.contains("may"))
+    let all = a.open.contains("*") && !matches!(key, "ev" | "tw" | "ts" | "to" | "cost" | "cflt");
+    let may = key.starts_with("may:") && a.open.contains("may");
+    (a.open.contains(key) || all || may) && on("open")
 }
 
 /// Whether an optional instruction or a condition we read is left alone: the ability has words
@@ -285,7 +288,7 @@ pub fn compare(ours: &Ab, theirs: &Ab, key: &str) -> Option<Diff> {
         extra: BTreeSet::new(),
     };
     let soft = |x: &String| key == "eff" && SOFT.contains(&x.as_str()) && on("soft");
-    let kind_open = |ab: &Ab, x: &String| key == "eff" && ab.open.contains(&format!("eff:{x}"));
+    let kind_open = |ab: &Ab, x: &String| key == "eff" && open(ab, &format!("eff:{x}"));
     if !open(ours, key) {
         d.missing = b
             .difference(a)
@@ -676,6 +679,33 @@ pub fn leads(ours: &Face, theirs: &BTreeMap<&'static str, &Face>, st: &mut Stats
                     pair.insert(s, b);
                 }
                 None => *st.unaligned.entry(s).or_default() += 1,
+            }
+        }
+        // An ability of ours that a source has nothing like: not compared, but it can be told.
+        if !on("unaligned") {
+            let says = (theirs.keys())
+                .map(|s| {
+                    let mut d = Diff {
+                        missing: BTreeSet::new(),
+                        extra: BTreeSet::new(),
+                    };
+                    if !pair.contains_key(s) {
+                        d.extra.insert(a.kind.to_string());
+                    }
+                    (*s, (String::new(), Some(d)))
+                })
+                .collect();
+            if let Some((rank, shared)) = judge(&says) {
+                out.push(Lead {
+                    rank,
+                    face: ours.name.clone(),
+                    idx: Some(i),
+                    text: a.text.clone(),
+                    facet: "ability".into(),
+                    ours: a.kind.into(),
+                    says,
+                    shared,
+                });
             }
         }
         for key in keys {
