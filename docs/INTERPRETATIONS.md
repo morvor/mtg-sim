@@ -8,7 +8,7 @@ Every rules judgment call the engine makes has an entry: an **interpretation** (
 
 | Kind | Decided | Provisional |
 |---|---:|---:|
-| interpretation | 359 | 67 |
+| interpretation | 358 | 68 |
 | deviation | 18 | 1 |
 | policy | 55 | 5 |
 
@@ -218,6 +218,9 @@ Every rules judgment call the engine makes has an entry: an **interpretation** (
 - **additional-phase-after-this-phase-is-after-any-phase** (interpretation, [turn-structure](interpretations/turn-structure.md)): "After this phase, there is an additional combat phase" adds one after whatever phase it is, also outside combat
   - Question: Savage Beating, cast in combat, is delayed by Ertai's Meddling and resolves in its controller's next upkeep. Is there an additional combat phase?
   - Decision: Provisional (work item wizards-answers-1, Jan 1; about 75%). Yes, after the beginning phase: the draw step comes first, then the combat phase, then the precombat main phase.
+- **the-card-an-ability-exiled-this-time** (interpretation, [zones-objects](interpretations/zones-objects.md)): "The exiled card" of an ability that exiles a card itself is the one it has exiled as it resolves, not also those its earlier resolutions exiled
+  - Question: Venom, Deadly Devourer: "{3}: Exile target creature card from a graveyard. When you do, put X +1/+1 counters on target Symbiote, where X is the exiled card's toughness." On the second activation the card exiled by the first is still in exile. Is the ability linked to itself (607.1c), so that X is the sum of both cards' toughness (607.3)?
+  - Decision: Chosen in the review of item card-votes-1 (Jan 2), by analogy with what the user decided for a card the ability's own cost exiled (`token-copy-of-a-card-the-cost-exiled`, Dec 24). No: "the exiled card" is the card this resolution has exiled, also in the reflexive and delayed triggered abilities it creates; if it has left exile by then, a value of it is as it last existed (608.2h), and an instruction to do something to it does nothing.
 - **madness-card-found-only-where-its-ability-put-it** (interpretation, [zones-objects](interpretations/zones-objects.md)): Effects that refer to a discarded card find it after madness only where the madness ability put it, not where another effect moved it before
   - Question: Fiery Temper is discarded into exile, and with its madness ability on the stack another effect puts it from exile into its owner's graveyard (Wasteland Strangler). The madness ability then resolves and does nothing. Does Pitchstone Wall's "return the discarded card from your graveyard to your hand", still on the stack, find the card? May a card with mayhem ("as long as you discarded this card this turn") be cast from there?
   - Decision: Provisional (work item xmage-tests-1, Dec 24). No to both. The exception is for the move the madness ability makes as it resolves; a card another effect moved is a new object, as 400.7 has it.
@@ -756,7 +759,7 @@ Entries whose question no current rule, ruling or official answer settles (their
 | `self-shuffle-gone-library-still-shuffled` | "Its owner shuffles it into their library" shuffles that library even when it has left | interpretation | decided | [zones-objects](interpretations/zones-objects.md) |
 | `shuffle-instead-shuffled-by-the-owner` | A replacement effect's "reveal ~ and shuffle it into its owner's library instead" is performed by the player "you" refers to in it, the controller of the object it's on | interpretation | decided | [zones-objects](interpretations/zones-objects.md) |
 | `shuffle-into-owners-library-by-the-instructions-player` | "Shuffle [object] into its owner's library" is performed by the instruction's player, who may shuffle another player's library | interpretation | decided | [zones-objects](interpretations/zones-objects.md) |
-| `the-card-an-ability-exiled-this-time` | "The exiled card" of an ability that exiles a card itself is the one it has exiled as it resolves, not also those its earlier resolutions exiled | interpretation | decided | [zones-objects](interpretations/zones-objects.md) |
+| `the-card-an-ability-exiled-this-time` | "The exiled card" of an ability that exiles a card itself is the one it has exiled as it resolves, not also those its earlier resolutions exiled | interpretation | provisional | [zones-objects](interpretations/zones-objects.md) |
 | `the-token-another-ability-created` | "The token" in another ability is the one token the card's token-making ability created | interpretation | decided | [zones-objects](interpretations/zones-objects.md) |
 | `top-card-conditions-read-an-unrevealed-card` | A condition on the top card of a library doesn't see a new top card until it's revealed | interpretation | decided | [zones-objects](interpretations/zones-objects.md) |
 | `unenterable-aura-not-chosen` | A choice of cards to put onto the battlefield doesn't offer a card that can't enter: an Aura with nothing it could enchant, or a land with Worms of the Earth out | interpretation | decided | [zones-objects](interpretations/zones-objects.md) |
