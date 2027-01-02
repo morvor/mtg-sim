@@ -280,15 +280,19 @@ fn token_names_that_are_creature_types_can_change() {
     assert!(t.named_on_battlefield("Squirrel").is_empty());
 }
 
-fn aura_granting(name: &str, mods: Vec<Modification>) -> CardDef {
+fn aura_granting(name: &str, text: &str, mods: Vec<Modification>) -> CardDef {
     let mut enchant = Keyword::new(KeywordKind::Enchant);
     enchant.filter = Some(Filter::creature());
+    let grant = StaticEffect::Continuous {
+        affected: Filter::AttachedToSource,
+        mods,
+    };
     let mut d = permanent(
         name,
         &[CardType::Enchantment],
         vec![
             AbilityDef::new(AbilityKind::Keyword(enchant), "Enchant creature"),
-            continuous(Filter::AttachedToSource, mods),
+            AbilityDef::new(AbilityKind::Static(StaticAbility::new(grant)), text),
         ],
     );
     d.faces[0].chars.subtypes.push("Aura".into());
@@ -310,7 +314,11 @@ fn granted_abilities_are_not_changed() {
     prot.filter = Some(Filter::Color(Color::Black));
     let aura = t.custom(
         P0,
-        aura_granting("Ward of Night", vec![Modification::AddKeyword(prot)]),
+        aura_granting(
+            "Ward of Night",
+            "Enchanted creature has protection from black.",
+            vec![Modification::AddKeyword(prot)],
+        ),
         Zone::Battlefield,
     );
     assert!(t.g.attach(aura, Entity::Object(c)));

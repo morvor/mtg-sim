@@ -55,7 +55,7 @@ fn cast_only_during(l: &str, text: &str, _ctx: &CompileContext) -> Option<Vec<Ab
     let allowed = match l.strip_prefix("cast ~ only ")? {
         "during combat" => Condition::Phase(PhaseCond::Combat),
         "during your turn" => Condition::YourTurn,
-        "during an opponent's turn" => Condition::NotYourTurn,
+        "during an opponent's turn" => Condition::opponents_turn(),
         "during your upkeep" => Condition::And(vec![
             Condition::YourTurn,
             Condition::Phase(PhaseCond::Upkeep),

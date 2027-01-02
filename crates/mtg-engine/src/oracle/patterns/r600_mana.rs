@@ -50,9 +50,9 @@ fn tapped_for_mana_condition(l: &str) -> Option<TriggerCond> {
             filter: Filter::And(vec![Filter::AttachedToSource, f]),
         });
     }
-    for (prefix, yours) in [
-        ("whenever a player taps ", false),
-        ("whenever you tap ", true),
+    for (prefix, who) in [
+        ("whenever a player taps ", PlayerRel::Any),
+        ("whenever you tap ", PlayerRel::You),
     ] {
         if let Some(r) = l.strip_prefix(prefix) {
             let what = r.strip_suffix(" for mana")?;
@@ -64,11 +64,7 @@ fn tapped_for_mana_condition(l: &str) -> Option<TriggerCond> {
             if !end(tail).is_empty() {
                 return None;
             }
-            let f = if yours { f.you_control() } else { f };
-            return Some(TriggerCond::TappedForMana {
-                who: PlayerRel::Any,
-                filter: f,
-            });
+            return Some(TriggerCond::TappedForMana { who, filter: f });
         }
     }
     None

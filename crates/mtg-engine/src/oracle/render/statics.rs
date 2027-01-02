@@ -167,6 +167,15 @@ pub(crate) fn grants_to_equipment(s: &StaticAbility) -> bool {
         })
 }
 
+/// Whose turn a condition says it is: "your" or "an opponent's".
+pub(super) fn named_turn(c: &Condition) -> Option<&'static str> {
+    match c {
+        Condition::YourTurn => Some("your"),
+        c if c.is_opponents_turn() => Some("an opponent's"),
+        _ => None,
+    }
+}
+
 impl Renderer<'_> {
     pub(crate) fn static_ability(&mut self, s: &StaticAbility) -> String {
         if let Some(l) = self.infinity_static(s) {
@@ -260,6 +269,7 @@ impl Renderer<'_> {
             let m = self.me();
             let when = match c.as_ref() {
                 Condition::YourTurn => "during your turn".to_string(),
+                c if c.is_opponents_turn() => "during an opponent's turn".to_string(),
                 Condition::Phase(PhaseCond::Combat) => "during combat".to_string(),
                 // "You can't cast ~ unless there are seven or more cards in your graveyard."
                 // (the player who would cast it, CR 601.3).
@@ -411,6 +421,14 @@ impl Renderer<'_> {
             Some(Condition::NotYourTurn) => {
                 let e = self.static_effect(&s.effect);
                 format!("during turns other than yours, {}", lower_first(&e))
+            }
+            // "During each opponent's end step, you may cast spells as though they had flash."
+            Some(Condition::And(v))
+                if matches!(v.as_slice(), [whose, Condition::Phase(PhaseCond::EndStep)]
+                    if whose.is_opponents_turn()) =>
+            {
+                let e = self.static_effect(&s.effect);
+                format!("during each opponent's end step, {}", lower_first(&e))
             }
             // "Players can't cast spells during combat."
             Some(Condition::Phase(PhaseCond::Combat)) => {
@@ -966,14 +984,12 @@ impl Renderer<'_> {
         match c {
             Condition::CombatTiming(ct) => self.combat_timing(ct),
             Condition::YourTurn => "during your turn".into(),
-            Condition::NotYourTurn => "during an opponent's turn".into(),
+            c if c.is_opponents_turn() => "during an opponent's turn".into(),
             Condition::Phase(PhaseCond::Combat) => "during combat".into(),
             Condition::Phase(PhaseCond::Upkeep) => "during any upkeep step".into(),
             Condition::And(v)
-                if matches!(
-                    v.as_slice(),
-                    [Condition::NotYourTurn, Condition::Phase(PhaseCond::Upkeep)]
-                ) =>
+                if matches!(v.as_slice(), [whose, Condition::Phase(PhaseCond::Upkeep)]
+                    if whose.is_opponents_turn()) =>
             {
                 "during an opponent's upkeep".into()
             }
@@ -1008,8 +1024,9 @@ impl Renderer<'_> {
             // CR 503.2: after the first upkeep step of the turn, on an opponent's turn or
             // on yours.
             Condition::And(v)
-                if matches!(v.as_slice(), [Condition::NotYourTurn | Condition::YourTurn, Condition::Custom(n)]
-                    if n == crate::turn_structure::AFTER_UPKEEP) =>
+                if matches!(v.as_slice(), [whose, Condition::Custom(n)]
+                    if named_turn(whose).is_some()
+                        && n == crate::turn_structure::AFTER_UPKEEP) =>
             {
                 if matches!(v[0], Condition::YourTurn) {
                     "during your turn after your upkeep step".into()
@@ -1023,19 +1040,15 @@ impl Renderer<'_> {
                 if matches!(
                     v.as_slice(),
                     [
-                        Condition::YourTurn | Condition::NotYourTurn,
+                        whose,
                         Condition::Phase(PhaseCond::Combat) | Condition::CombatTiming(_)
-                    ]
+                    ] if named_turn(whose).is_some()
                 ) =>
             {
-                let whose = if matches!(v[0], Condition::YourTurn) {
-                    "your turn"
-                } else {
-                    "an opponent's turn"
-                };
+                let whose = named_turn(&v[0]).unwrap_or_default();
                 let b = self.cast_only_condition(&v[1]);
                 match b.strip_prefix("during combat") {
-                    Some(rest) => format!("during combat on {whose}{rest}"),
+                    Some(rest) => format!("during combat on {whose} turn{rest}"),
                     None => {
                         let a = self.cast_only_condition(&v[0]);
                         format!("{a} and only {b}")
@@ -4180,14 +4193,11 @@ impl Renderer<'_> {
                     format!("skip {p} {s}")
                 }
             }
-            (E::ProduceMana(f), action) => {
-                // "If you tap a permanent for mana": only its controller can (CR 602.2).
-                let n = match self.yours_tapped(f) {
-                    Some(y) => {
-                        let a = self.noun_det(f, Det::A);
-                        format!("{{alt:{a} is tapped|you tap {y}}}")
-                    }
-                    None => format!("{} is tapped", self.noun_det(f, Det::A)),
+            (E::ProduceMana { who, filter }, action) => {
+                let n = self.noun_det(filter, Det::A);
+                let n = match who {
+                    PlayerRel::Any => format!("{n} is tapped"),
+                    who => format!("{} tap {n}", self.rel_subject(*who)),
                 };
                 // "If a land is tapped for two or more mana, it produces {C} instead of
                 // any other type and amount."

@@ -3629,3 +3629,11 @@ These came up beside answers of Wizards' rules people (`docs/wizards-answers/ind
 - `crates/mtg-layers-ref`, found by reading, not by a run: an object has static abilities from a "full text" effect (612.6) and another granted to it later. When the
   object gets a new timestamp, the second sentence of 613.7a keeps their order, but the reference seems to put the granted one first. No real card known to show it. For a
   clean-room agent (rule numbers and the crate only).
+
+## Left by the review of rulings-notes-4 (Jan 1), older than the item, found by reading
+
+- **"End this effect" ends every such effect of its permanent** (XS; 116.2c, 611.2; `kw/end_this_effect.rs`). A creature that has the abilities of two Licids (Experiment Kraj with +1/+1
+  counters on both) and used both pays for one and ends both: the marked effects are found by their source, not by the ability whose action is taken. No printed card has two.
+- **A text change doesn't reach what was found out as a spell was cast** (XS; 612.2; `text_change.rs`). Whether "you controlled a Faerie as you cast this spell" (Faerie Fencing; a Mount, Steer Clear) and
+  "the number of Mountains you control as you cast this spell" (Jaws of Stone) are found out as the spell is cast and kept. Should the word be changed while the spell is on the stack, the new one
+  would have to be asked about that moment.

@@ -97,6 +97,9 @@ pub fn reading(
     if text_shared_by_abilities(state, o, m) {
         return Some("harness: text shared by abilities compiled from one sentence");
     }
+    if words_the_reference_keeps(state, computed, m) {
+        return Some("harness: an irregular plural or a word within a word in a changed text");
+    }
     let every_type = observed[&m.object]["all_creature_types"] == J::Bool(true);
     subtype_given_before_the_card_type(state, computed, o, every_type, m)
 }
@@ -129,6 +132,66 @@ fn text_shared_by_abilities(state: &J, o: &J, m: &Mismatch) -> bool {
         && reference_only
             .iter()
             .all(|n| count(&printed, n) == 0 && engine.contains(n))
+}
+
+/// Harness limitation, not a reading: the reference changes an ability's text word by word,
+/// knowing plurals in "-s" and "[type]walk"; the engine also changes an irregular plural
+/// ("Elves") and a word within a word ("nonblack", "islandcycling"; CR 612.2). The text is only
+/// for show: what the changed ability does is compared as well. Recognized when the engine's
+/// texts are the reference's with those words changed too, by the text changes that the
+/// reference itself applied to the object, in their order.
+fn words_the_reference_keeps(state: &J, computed: &ComputedState, m: &Mismatch) -> bool {
+    use mtg_engine::{oracle::render::plural, text_change::replace_words};
+    if m.field != "abilities" {
+        return false;
+    }
+    let changes = text_changes_applied(state, computed, &m.object);
+    let (mut engine_only, reference_only) = differences(&list(&m.engine), &list(&m.reference));
+    let mut changed: Vec<String> = reference_only
+        .into_iter()
+        .map(|text| {
+            changes.iter().fold(text, |text, (from, to)| {
+                let text = replace_words(&text, from, to);
+                text.replace(&format!("{to}s").to_lowercase(), &plural(to).to_lowercase())
+            })
+        })
+        .collect();
+    engine_only.sort();
+    changed.sort();
+    !changes.is_empty() && !engine_only.is_empty() && engine_only == changed
+}
+
+/// The words (from, to) of the text changes the reference applied to the object, in order.
+fn text_changes_applied(state: &J, computed: &ComputedState, id: &str) -> Vec<(String, String)> {
+    let word = |w: &J| {
+        let w = w.get("color").or_else(|| w.get("subtype"));
+        w.and_then(J::as_str).unwrap_or_default().to_string()
+    };
+    let mut out = Vec::new();
+    for step in &computed.trace {
+        if step.layer != "3" || !step.objects.iter().any(|o| o == id) {
+            continue;
+        }
+        // A listed effect, or a static ability's ("object:ability name").
+        let listed = state["effects"].as_array().into_iter().flatten();
+        let mut effects: Vec<&J> = listed.filter(|e| e["id"] == step.effect.as_str()).collect();
+        if let Some((source, name)) = step.effect.split_once(':') {
+            let abilities = object(state, source).map(|o| &o["printed"]["abilities"]);
+            for a in abilities.and_then(J::as_array).into_iter().flatten() {
+                if a["name"] == name {
+                    effects.extend(a["effects"].as_array().into_iter().flatten());
+                }
+            }
+        }
+        for e in effects {
+            for x in e["mods"].as_array().into_iter().flatten() {
+                if let Some(swap) = x.get("text_swap") {
+                    out.push((word(&swap["from"]), word(&swap["to"])));
+                }
+            }
+        }
+    }
+    out
 }
 
 /// Whether a resolved text-changing effect affects the object.
@@ -365,6 +428,67 @@ mod tests {
             .mismatches
             .iter()
             .any(|m| m.object == bear && m.field == "abilities"));
+    }
+
+    /// Boards on which the engine's text of an ability has a changed irregular plural or a changed
+    /// word within a word, which the reference's text keeps.
+    fn reworded(card: &str, spell: &str, words: [usize; 2]) -> (J, J) {
+        use mtg_engine::decision::Answer;
+        use mtg_engine::testing::*;
+        let mut t = TestGame::new(2);
+        let c = t.battlefield(P0, card);
+        t.lands(P0, "Island", 1);
+        for i in words {
+            t.answer(P0, DecisionKind::Option, Answer::Index(i));
+        }
+        let spell = t.hand(P0, spell);
+        t.cast(P0, spell).target(c).go();
+        t.resolve_all();
+        t.g.recompute();
+        let x = mtg_engine::layers_export::export(&t.g).expect("exported");
+        (x.state, x.observed)
+    }
+
+    #[test]
+    fn changed_words_the_reference_keeps_in_a_text_are_explained() {
+        use mtg_engine::text_change::color_words;
+        use mtg_engine::types::subtype_lists;
+        let harness = "harness: an irregular plural or a word within a word in a changed text";
+        // Goblin King's own type is offered first; the word changed isn't offered again.
+        let types = subtype_lists().creature.iter();
+        let elf = types.filter(|s| *s != "Goblin").position(|s| s == "Elf");
+        let colors = color_words();
+        let black = colors.iter().position(|x| x == "black").unwrap();
+        let mut others = colors.iter().filter(|x| *x != "black");
+        let green = others.position(|x| x == "green");
+        for (card, spell, words, text) in [
+            (
+                "Goblin King",
+                "Artificial Evolution",
+                [0, elf.unwrap()],
+                "Other Elves get +1/+1 and have mountainwalk.",
+            ),
+            (
+                "Ascendant Evincar",
+                "Sleight of Mind",
+                [black, green.unwrap()],
+                "Nongreen creatures get -1/-1.",
+            ),
+        ] {
+            let (state, mut observed) = reworded(card, spell, words);
+            let id = id_named(&observed, card);
+            let out = compare(&state, &observed).unwrap();
+            assert!(out.mismatches.is_empty(), "{card}: {:?}", out.mismatches);
+            assert!(out.known.iter().all(|(_, r)| *r == harness), "{card}");
+            assert!(!out.known.is_empty(), "{card}");
+            // Another text than the changed one isn't explained.
+            let abilities = observed[&id]["abilities"].as_array_mut().unwrap();
+            let own = abilities.iter_mut().find(|a| **a == text).unwrap();
+            *own = json!(text.replace("+1/+1", "+2/+2").replace("-1/-1", "-2/-2"));
+            let out = compare(&state, &observed).unwrap();
+            assert!(out.known.is_empty(), "{card}: {:?}", out.known);
+            assert_eq!(out.mismatches.len(), 1, "{card}");
+        }
     }
 
     /// Heliod with every creature type is explained; an extra noncreature subtype isn't.

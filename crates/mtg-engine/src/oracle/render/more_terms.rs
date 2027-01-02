@@ -307,28 +307,6 @@ impl Renderer<'_> {
         Some((format!("{one}. {two}"), 2))
     }
 
-    /// A permanent you control tapped for mana, as "you tap [noun]" (only a permanent's
-    /// controller can activate its mana abilities, CR 602.2): the noun without "you
-    /// control".
-    pub(crate) fn yours_tapped(&mut self, filter: &Filter) -> Option<String> {
-        let Filter::And(v) = filter else {
-            return None;
-        };
-        if !v
-            .iter()
-            .any(|x| matches!(x, Filter::ControlledBy(PlayerRel::You)))
-        {
-            return None;
-        }
-        let rest = Filter::and(
-            v.iter()
-                .filter(|x| !matches!(x, Filter::ControlledBy(PlayerRel::You)))
-                .cloned()
-                .collect(),
-        );
-        Some(self.noun_det(&rest, super::nouns::Det::A))
-    }
-
     /// A condition worded as a whole, before the general wording.
     pub(crate) fn condition_more(&mut self, c: &Condition) -> Option<String> {
         // "if you chose a creature other than ~ as your Ring-bearer": the creature chosen
