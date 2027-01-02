@@ -1963,7 +1963,11 @@ fn referent_effect(
             let whole = limit.is_none() && quality.is_none();
             // The cards are remembered (for "put the rest ...", once some are cast).
             let among = if whole { it.clone() } else { Sel::Var(AMONG) };
-            let mut parts = vec![Filter::In(Box::new(among)), Filter::InZone(zone)];
+            // Cards milled or discarded are found wherever they went instead, if that's a
+            // public zone (CR 400.7j, 701.17c).
+            let there = (zone != ZoneKind::Graveyard).then_some(Filter::InZone(zone));
+            let mut parts = vec![Filter::In(Box::new(among))];
+            parts.extend(there.clone());
             if cast_only {
                 parts.push(Filter::Not(Box::new(Filter::Type(CardType::Land))));
             }
@@ -1974,11 +1978,13 @@ fn referent_effect(
             // if it's an instant spell": each of them that would be such a spell.
             let what = if whole {
                 match &spell_quality {
-                    Some(q) => Sel::All(Filter::and(vec![
-                        Filter::In(Box::new(it.clone())),
-                        Filter::InZone(zone),
-                        q.clone(),
-                    ])),
+                    Some(q) => Sel::All(Filter::and(
+                        [Filter::In(Box::new(it.clone()))]
+                            .into_iter()
+                            .chain(there)
+                            .chain([q.clone()])
+                            .collect(),
+                    )),
                     None => it.clone(),
                 }
             } else {

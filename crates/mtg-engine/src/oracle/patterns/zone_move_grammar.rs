@@ -432,28 +432,41 @@ fn history<'a>(s: &'a str, b: &Builder) -> Option<(Filter, &'a str)> {
         }
     }
     for (p, var) in [
-        ("milled this way", vars::IT),
         ("put into a graveyard this way", vars::IT),
         ("put into graveyards this way", vars::IT),
-        ("discarded this way", crate::discard_rules::DISCARDED),
         ("destroyed this way", vars::IT),
-    ] {
+    ]
+    .into_iter()
+    .chain(FOUND_WHERE_THEY_WENT)
+    {
         if let Some(r) = strip_word(t, p) {
             // Only right after the instruction that milled or discarded them.
             if !super::hand_graveyard_grammar::acted(b) && var == vars::IT && !milled_before(b) {
                 return None;
             }
+            let among = Filter::In(Box::new(Sel::Var(var)));
             return Some((
-                Filter::and(vec![
-                    Filter::InZone(ZoneKind::Graveyard),
-                    Filter::In(Box::new(Sel::Var(var))),
-                ]),
+                if FOUND_WHERE_THEY_WENT.contains(&(p, var)) {
+                    among
+                } else {
+                    Filter::and(vec![Filter::InZone(ZoneKind::Graveyard), among])
+                },
                 r,
             ));
         }
     }
     None
 }
+
+/// The cards an earlier instruction milled or discarded, as a text names them: in the
+/// graveyard, or wherever else they went instead if that's a public zone (CR 400.7j, 701.17c;
+/// Wasteful Harvest's ruling: "If a replacement effect causes the milled cards to be exiled
+/// instead of going to the graveyard, this effect can still apply to the cards "milled this
+/// way" in exile"). One "put into a graveyard this way" is only one that got there.
+pub(super) const FOUND_WHERE_THEY_WENT: [(&str, Var); 2] = [
+    ("milled this way", vars::IT),
+    ("discarded this way", crate::discard_rules::DISCARDED),
+];
 
 /// Whether an earlier instruction of the text milled cards (whose new objects are "it").
 fn milled_before(b: &Builder) -> bool {

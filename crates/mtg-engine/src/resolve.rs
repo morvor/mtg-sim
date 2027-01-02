@@ -599,10 +599,15 @@ impl Game {
                 // became.
                 let objs = self.resolve_objects(&what, ctx);
                 let objs = self.all_present(objs);
-                let res = self.destroy_all_by(
+                let barred: Vec<ObjectId> = match ctx.vars.remove(&vars::NOT_REGENERATED) {
+                    Some(some) => some.iter().filter_map(|e| e.object()).collect(),
+                    None if *no_regen => objs.clone(),
+                    None => vec![],
+                };
+                let res = self.destroy_all_barring(
                     objs.clone(),
                     crate::event_causes::Cause::of(ctx),
-                    *no_regen,
+                    &barred,
                 );
                 ctx.prev_affected = res.iter().map(|o| Entity::Object(*o)).collect();
                 // "The creatures you controlled that were destroyed this way": the

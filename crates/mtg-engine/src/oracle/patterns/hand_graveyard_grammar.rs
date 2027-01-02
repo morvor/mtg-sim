@@ -19,6 +19,7 @@
 //! afterwards is the number of cards the action affected, and "[cards] discarded / exiled
 //! / revealed this way" are those cards.
 
+use super::zone_move_grammar::FOUND_WHERE_THEY_WENT;
 use super::EffectPattern;
 use crate::ability::*;
 use crate::oracle::effects::{parse_clause, player_ref, Builder};
@@ -54,6 +55,8 @@ pub enum Qty {
 pub struct Cards {
     pub qty: Qty,
     pub filter: Filter,
+    /// (For cards [found where they went](FOUND_WHERE_THEY_WENT), the graveyard, though the
+    /// filter doesn't require it.)
     pub zone: Option<ZoneKind>,
     /// The owner the zone phrase named ("your graveyard", "target player's hand").
     pub owner: Option<PlayerRef>,
@@ -335,7 +338,12 @@ pub fn cards<'a>(
         return None;
     }
     let (f, rest) = card_qualifiers(f, rest)?;
+    let moved = found_where_they_went(&f);
     let (mut filter, mut zone, mut owner_f) = split_zone(f);
+    let wherever = moved && zone.is_none();
+    if wherever {
+        zone = Some(ZoneKind::Graveyard);
+    }
     let mut owner = owner_f.as_ref().map(|o| match o {
         Filter::OwnedBy(PlayerRel::You) => Some(PlayerRef::You),
         _ => None,
@@ -384,7 +392,7 @@ pub fn cards<'a>(
         rest = r2.to_string();
     }
     let mut parts = vec![filter];
-    if let Some(z) = zone {
+    if let Some(z) = zone.filter(|_| !wherever) {
         parts.push(Filter::InZone(z));
     }
     if let Some(zs) = zones_or {
@@ -2032,26 +2040,35 @@ fn card_qualifiers(f: Filter, rest: &str) -> Option<(Filter, &str)> {
         return Some((Filter::and(vec![f, g]), tail));
     }
     for (p, var) in [
-        ("milled this way", vars::IT),
         ("put into graveyards this way", vars::IT),
         ("put into a graveyard this way", vars::IT),
-        ("discarded this way", crate::discard_rules::DISCARDED),
-    ] {
+    ]
+    .into_iter()
+    .chain(FOUND_WHERE_THEY_WENT)
+    {
         if let Some(r) = t.strip_prefix(p) {
             if !word_end(r) {
                 return None;
             }
-            return Some((
-                Filter::and(vec![
-                    f,
-                    Filter::InZone(ZoneKind::Graveyard),
-                    Filter::In(Box::new(Sel::Var(var))),
-                ]),
-                r,
-            ));
+            let mut parts = vec![f];
+            if !FOUND_WHERE_THEY_WENT.contains(&(p, var)) {
+                parts.push(Filter::InZone(ZoneKind::Graveyard));
+            }
+            parts.push(Filter::In(Box::new(Sel::Var(var))));
+            return Some((Filter::and(parts), r));
         }
     }
     Some((f, rest))
+}
+
+/// Whether the filter is one of cards [found where they went](FOUND_WHERE_THEY_WENT).
+fn found_where_they_went(f: &Filter) -> bool {
+    match f {
+        Filter::In(s) => (FOUND_WHERE_THEY_WENT.iter())
+            .any(|(_, var)| matches!(s.as_ref(), Sel::Var(v) if v == var)),
+        Filter::And(v) => v.iter().any(found_where_they_went),
+        _ => false,
+    }
 }
 
 /// The cards one of the distribution's steps picked, and all the steps so far.

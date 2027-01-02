@@ -1873,6 +1873,18 @@ impl Game {
         cause: crate::event_causes::Cause,
         no_regen: bool,
     ) -> Vec<ObjectId> {
+        let barred = if no_regen { objs.clone() } else { vec![] };
+        self.destroy_all_barring(objs, cause, &barred)
+    }
+
+    /// As [`Game::destroy_all_by`]; those of the permanents that are among `barred` can't be
+    /// regenerated.
+    pub fn destroy_all_barring(
+        &mut self,
+        objs: Vec<ObjectId>,
+        cause: crate::event_causes::Cause,
+        barred: &[ObjectId],
+    ) -> Vec<ObjectId> {
         if self.dirty {
             self.recompute();
         }
@@ -1909,7 +1921,7 @@ impl Game {
             if self.obj(obj).has_keyword(KeywordKind::Indestructible) {
                 continue;
             }
-            let evs = if no_regen {
+            let evs = if barred.contains(&obj) {
                 // CR 701.19c: "can't be regenerated" makes regeneration shields not
                 // apply; other replacement effects still do.
                 let mut skip = self.repl_context.last().cloned().unwrap_or_default();
