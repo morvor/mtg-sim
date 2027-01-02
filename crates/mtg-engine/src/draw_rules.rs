@@ -411,6 +411,16 @@ pub(crate) fn could_untap(g: &Game, o: ObjectId) -> bool {
     x.tapped && !x.phased_out && !crate::prohibitions::object_cant(g, o, ObjectAction::Untapped)
 }
 
+/// Whether the permanent can be tapped (`tap`; only an untapped one can, CR 701.26a), or can
+/// become untapped ([`could_untap`]).
+pub(crate) fn could_turn(g: &Game, o: ObjectId, tap: bool) -> bool {
+    let x = g.obj(o);
+    match tap {
+        true => x.zone == Zone::Battlefield && !x.tapped && !x.phased_out,
+        false => could_untap(g, o),
+    }
+}
+
 /// Whether which objects or players `what` is is settled before an instruction about them is
 /// carried out ([`settled`]).
 pub(crate) fn settled_objects(what: &Sel, ctx: &Ctx) -> bool {
@@ -744,15 +754,9 @@ pub(crate) fn can_tap_or_untap(g: &Game, e: &Effect, ctx: &Ctx) -> Option<bool> 
         Effect::Untap { what } => (what, false),
         _ => return None,
     };
-    let able = |o: ObjectId| match tap {
-        true => {
-            let x = g.obj(o);
-            x.zone == Zone::Battlefield && !x.tapped && !x.phased_out
-        }
-        false => could_untap(g, o),
-    };
     let there = settled(g, what, ctx)?;
-    Some(there.into_iter().filter_map(|x| x.object()).any(able))
+    let mut there = there.into_iter().filter_map(|x| x.object());
+    Some(there.any(|o| could_turn(g, o, tap)))
 }
 
 /// Whether the instruction `e` to put or move counters onto certain objects or players can put

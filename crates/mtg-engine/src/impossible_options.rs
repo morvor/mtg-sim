@@ -239,3 +239,36 @@ pub fn destroyable_choice(what: &Sel) -> std::borrow::Cow<'_, Sel> {
         _ => std::borrow::Cow::Borrowed(what),
     }
 }
+
+/// "That player untaps a land they control" (Hokori, Dust Drinker; Rising Waters), "untap a
+/// creature you control" (White Plume Adventurer): a permanent a player chooses as it's
+/// untapped must be one that can be: a tapped one (CR 701.26b: "Only tapped permanents can be
+/// untapped."), and not one that "can't become untapped". One chosen as it's tapped (`tap`)
+/// must be untapped (CR 701.26a). With none, nothing happens. Any other selection is returned
+/// unchanged.
+pub(crate) fn turnable_choice<'a>(
+    g: &Game,
+    what: &'a Sel,
+    tap: bool,
+    ctx: &Ctx,
+) -> std::borrow::Cow<'a, Sel> {
+    let Sel::Choose {
+        chooser,
+        filter,
+        count,
+        up_to,
+        store,
+    } = what
+    else {
+        return std::borrow::Cow::Borrowed(what);
+    };
+    let mut able = g.objects_matching(filter, ctx);
+    able.retain(|&o| crate::draw_rules::could_turn(g, o, tap));
+    std::borrow::Cow::Owned(Sel::Choose {
+        chooser: chooser.clone(),
+        filter: Filter::and(vec![filter.clone(), Filter::Objects(able)]),
+        count: count.clone(),
+        up_to: *up_to,
+        store: *store,
+    })
+}

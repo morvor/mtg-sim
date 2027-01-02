@@ -601,3 +601,40 @@ fn a_card_with_the_same_name_is_one_named_like_the_permanent_chosen() {
     assert!(t.on_battlefield(bears), "{}", t.dump_log());
     assert_eq!(t.obj_now(bears).controller, P0);
 }
+
+/// "Return a creature card exiled with ~ to the battlefield under your control. Return each
+/// other card exiled with ~ to its owner's hand.": the card chosen isn't one of the others, nor
+/// when Containment Priest exiles it instead (a new object, not exiled with the land).
+#[test]
+fn each_other_card_exiled_with_it_leaves_out_the_one_chosen_before() {
+    use crate::r_p151_common::{act, obj};
+    cr!("406.7", "607.2a", "608.2c");
+    supported("Northampton Farm");
+    supported("Containment Priest");
+    for priest in [false, true] {
+        let mut t = TestGame::new(2);
+        let farm = t.battlefield(P0, "Northampton Farm");
+        let cards = ["Grizzly Bears", "Hill Giant", "Balduvian Bears"];
+        let cards = cards.map(|c| t.battlefield(P0, c));
+        t.lands(P0, "Wastes", 5);
+        for c in cards {
+            act(&mut t, P0, farm, "Exile target creature you own", &[obj(c)]).expect("exile");
+            t.resolve_all();
+            t.g.untap(farm);
+        }
+        if priest {
+            t.battlefield(P1, "Containment Priest");
+        }
+        let chosen = t.g.current(cards[1]);
+        t.answer_choose_moved(P0, &[Entity::Object(chosen)]);
+        act(&mut t, P0, farm, "Return a creature card", &[]).expect("return");
+        t.resolve_all();
+        let chosen = t.g.current(chosen);
+        assert_eq!(t.on_battlefield(chosen), !priest, "{}", t.dump_log());
+        assert_eq!(t.g.obj(chosen).zone == Zone::Exile, priest);
+        for other in [cards[0], cards[2]] {
+            assert_eq!(t.zone(other), Zone::Hand(P0), "priest: {priest}");
+        }
+        assert_eq!(t.hand_size(P0), 2, "priest: {priest}");
+    }
+}
