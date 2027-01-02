@@ -2053,6 +2053,30 @@ impl Filter {
     pub fn other(self) -> Filter {
         Filter::and(vec![self, Filter::Other])
     }
+    /// This description of a source of damage, saying of each part that names a card type or
+    /// subtype that it's a permanent ("a creature", "a red creature or spell"), which it means
+    /// unless it says "card", "spell" or a zone, or is about objects already chosen (CR 109.2).
+    /// (A description that says "source", CR 109.2c, is to be used as it is.)
+    pub fn said_of_permanents(&self) -> Filter {
+        let says_which = |f: &Filter| {
+            f.zone().is_some()
+                || matches!(
+                    f,
+                    Filter::Card | Filter::PermanentCard | Filter::In(_) | Filter::Objects(_)
+                )
+        };
+        match self {
+            Filter::Type(t) if t.is_permanent_type() => {
+                Filter::and(vec![Filter::Permanent, self.clone()])
+            }
+            Filter::Subtype(_) => Filter::and(vec![Filter::Permanent, self.clone()]),
+            Filter::And(v) if !v.iter().any(says_which) => {
+                Filter::and(v.iter().map(Filter::said_of_permanents).collect())
+            }
+            Filter::Or(v) => Filter::Or(v.iter().map(Filter::said_of_permanents).collect()),
+            _ => self.clone(),
+        }
+    }
     /// The zone this filter restricts to, if any.
     pub fn zone(&self) -> Option<ZoneKind> {
         match self {
@@ -2390,6 +2414,22 @@ impl From<i32> for Value {
     }
 }
 
+impl Condition {
+    /// "It's an opponent's turn", "during an opponent's turn". Where teammates take turns of
+    /// their own, a teammate's turn is neither the controller's nor an opponent's (CR 102.3).
+    pub fn opponents_turn() -> Condition {
+        Condition::PlayerMatches(PlayerRef::ActivePlayer, PlayerFilter::Opponent)
+    }
+
+    /// Whether this is [`Condition::opponents_turn`].
+    pub fn is_opponents_turn(&self) -> bool {
+        matches!(
+            self,
+            Condition::PlayerMatches(PlayerRef::ActivePlayer, PlayerFilter::Opponent)
+        )
+    }
+}
+
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub enum Condition {
     Always,
@@ -2409,7 +2449,8 @@ pub enum Condition {
     PlayerMatches(PlayerRef, PlayerFilter),
     /// It's the controller's turn.
     YourTurn,
-    /// It's not the controller's turn.
+    /// It's not the controller's turn. (Not "an opponent's turn", see
+    /// [`Condition::opponents_turn`].)
     NotYourTurn,
     /// The spell was kicked / a particular additional or alternative cost was paid.
     CostPaid(SmolStr),
@@ -3108,8 +3149,11 @@ pub enum ReplacementEvent {
     LoseGame(PlayerFilter),
     /// A step/phase would begin for a player ("skip your draw step").
     SkipStep { step: StepKind, whose: PlayerRel },
-    /// Adding mana ("if a land you control would produce mana, it produces twice as much").
-    ProduceMana(Filter),
+    /// A permanent is tapped for mana: a mana ability of it with {T} in its cost is resolving
+    /// and produces mana (CR 106.12b). `who` is the player who activated it ("if you tap a
+    /// permanent for mana, it produces twice as much of that mana instead"), who doesn't have
+    /// to be its controller (Piracy).
+    ProduceMana { who: PlayerRel, filter: Filter },
     /// A permanent would untap during its controller's untap step.
     UntapDuringUntapStep(Filter),
     /// A spell matching `what` would be countered by a spell or ability whose controller
@@ -5045,8 +5089,10 @@ pub enum TriggerCond {
     BecomesTapped(Filter),
     BecomesUntapped(Filter),
     /// "Whenever [filter] is tapped for mana of a specified type" / "Whenever you tap a
-    /// permanent for {C}" (CR 106.12a): only if that type of mana was produced.
+    /// permanent for {C}" (CR 106.12a): only if that type of mana was produced. `who` as in
+    /// [`TriggerCond::TappedForMana`].
     TappedForManaOfType {
+        who: PlayerRel,
         filter: Filter,
         mana: ManaType,
     },
@@ -5213,7 +5259,8 @@ pub enum TriggerCond {
     Noncombat(Box<TriggerCond>),
     /// "Whenever [filter] is tapped for mana", "whenever [player] taps [filter] for mana"
     /// (CR 106.12a): a mana ability with {T} in its cost resolved and produced mana. `who`
-    /// is the player who activated it. Event object = the permanent, player = `who`.
+    /// is the player who activated it, who doesn't have to be the permanent's controller
+    /// (Piracy). Event object = the permanent, player = `who`.
     TappedForMana {
         who: PlayerRel,
         filter: Filter,

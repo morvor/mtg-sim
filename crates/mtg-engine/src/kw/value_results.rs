@@ -132,7 +132,8 @@ fn matches_at(
                 chars: &seen.chars,
                 controller: seen.controller,
             };
-            if !g.matches_view(&view, *s, source, ctx) {
+            let source = crate::triggers::said_of_source(g, *s, source);
+            if !g.matches_view(&view, *s, &source, ctx) {
                 return vec![];
             }
             let any = TriggerCond::DealsDamage {

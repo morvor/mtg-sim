@@ -417,29 +417,37 @@ it can't translate.
 ## 11. A copy of an ability or spell does what the original does
 
 **Rules basis.** CR 707.10 (a copy of a spell or ability has its characteristics and every choice made for
-it; it isn't cast or activated), 707.10b (a copy of an ability has the same source).
+it; it isn't cast or activated), 707.10b (a copy of an ability has the same source), 707.10f (a copy of a permanent
+spell becomes a token).
 
 **The check** (`properties::copies_resolved::check_card`), for every card of the pool. In a small fixture,
 each of its activated abilities is activated (from the battlefield, the hand and the graveyard), and its
 triggered abilities trigger as it enters, as spells are cast, as it attacks, as turns begin and as it goes
-to the graveyard; an instant or sorcery is cast. Each time the ability or spell is on top of the stack, the game
-goes on twice: the original resolves, or a copy of it (`copy::copy_spell`: Strionic Resonator, Lithoform
-Engine, Twincast) resolves in its place. With the same choices, the two boards must be equal.
+to the graveyard; a card that isn't a land is cast from the hand and the graveyard in every way it can be there
+(normally, as another of its faces or halves, for an alternative cost such as dash, escape or flashback). Each time
+the ability or spell is on top of the stack, the game goes on twice: the original resolves, or a copy of it
+(`copy::copy_spell`: Strionic Resonator, Lithoform Engine, Twincast) resolves in its place. With the same choices, the
+two boards must be equal; after a permanent spell they're compared again as the next turn begins.
 
 What's compared is the board (as in property 5), each permanent's types, colors and abilities, the cards in hands
 and libraries, and how many continuous effects, replacement effects, delayed triggered abilities and extra turns
 there are. A spell is cast three times: with the engine's defaults, with random choices, and with random choices
-and every optional cost paid (kicker, buyback, ...).
+and every optional cost paid (kicker, buyback, offspring, ...).
 
 **Allowed differences.** The original spell's card, and with it rebound (702.88a) and cipher (702.99a: only a card is
 encoded; a copy that asks for a creature to encode it on is a violation). Spells whose text asks what mana was
 spent on them, where or when they were cast ("if this spell was cast from your hand") or for other spells aren't
 compared: a copy wasn't cast (CR 707.10), and "another spell you've cast" includes, for a copy, the original (Burrog
 Barrage). Nor are tokens that go on counting the cards in graveyards, where the copy leaves none (Sound the Call).
+A difference after a permanent spell is allowed if the permanent's text (without reminder text) tells the token that
+the copy becomes from the card (`tells_a_token_apart`): it asks whether or from where it was cast (or whether it escaped,
+702.138b), speaks of tokens it doesn't create itself ("creature tokens you control get +1/+1"), or brings it back to the battlefield, which a token
+never comes back to (111.8). Face-down spells aren't cast: a copy of one is face up (register
+`a-copy-of-a-face-down-spell-is-face-up`).
 
 Property 5 also copies planeswalkers and battles with a Clone-like card now, not only as tokens.
 
-**Scope.** Every 200th card in `cargo test`; `mtg-sim` checks the whole pool.
+**Scope.** Every 200th card in `cargo test`; `mtg-sim` checks the whole pool (about a quarter of an hour).
 
 ## 12. The multiplayer variants
 
@@ -521,6 +529,8 @@ Each was fixed, with a regression test citing the rules:
 | copies (dynamic) | Cards exiled by instructions other than "exile" (a search, a dig) were exiled with link 0: a copy of Parallel Thoughts couldn't draw from its pile, a copy of The Creation of Avacyn couldn't turn its card face up | 607.2a | every instruction sets the link its moves use (`Game::exec`) | same file |
 | copies (dynamic) | The abilities a keyword stands for had link 0 even when the keyword had another: a copy of Smuggler's Buggy couldn't cast the card hideaway exiled | 707.7, 607.2a, 702.75a | derived abilities take the keyword's link (`keyword_impls::derived_by_keyword`) | same file |
 | copies (dynamic) | Only the ante card itself, not a copy of it, could add a card to the ante zone | 407.3, 707.2 | the object's characteristics count, not only its card | same file |
+| copies (resolved, 11) | The token that a copy of a creature spell with offspring became made no 1/1 token of its own, though the offspring cost had been paid for the original: a copy isn't cast, and the keyword asked for a spell that was | 707.10, 707.10f, 702.175a | the keyword asks only whether the cost was paid (`kw/offspring.rs`) | `tests/cr/r707_010_what_a_copy_of_a_spell_is.rs` |
+| copies (resolved, 11) | A copy of a compleated planeswalker's spell became a token with all its loyalty, though life had been paid for a Phyrexian mana symbol of the original | 707.10, 702.150a; register `a-copy-of-a-compleated-spell-has-the-choice-to-pay-life` (provisional) | the choice to pay life is copied (`kw/compleated.rs`) | `tests/keywords/k702_150_compleated.rs` |
 | payment | The payer didn't count the damage pain lands deal before Phyrexian life is paid, so it missed payments that needed a pain land's painless mana | 601.2g–h, 107.4f, 119.4 | `ManaSource::damage`, counted against the life left for symbols; damage sources are used last | `tests/cr/r601_002h_pain_damage_before_phyrexian_life.rs` |
 | damage | A trampler's lethal damage counted only the damage of creatures assigning before it: two tramplers in a band blocked by one creature couldn't share the lethal damage; nor could two attackers with trample over planeswalkers share the planeswalker's loyalty | 702.19b–c, 510.1e | each assignment is checked counting what the later attackers could assign, then the total; an illegal total is assigned again | `tests/keywords/k702_019_trample_counts_damage_assigned_after_it.rs` |
 | hidden | The cards of Attraction, planar and scheme decks kept the ids they were made with, in the deck's order, after the decks were shuffled: the order of the ids in the command zone told which card was where | 400.2, 406.3, 103.3a, 718.2 | the cards become new objects in their shuffled order (`zones::renumber_shuffled_deck`) | `crates/mtg-api/tests/hidden_information.rs` |
@@ -776,6 +786,7 @@ those after it was merged in again, with engine-fixes-dec24-2 (Dec 26).
 | 9, 10 | the review of that merge: 60 games (seed 1200): 8,361 decisions, 453,940 things tried, 36,394 listed, of which the default choices completed 36,293; 657,390 objects recomputed | Timely Ward offered at instant speed with no commander to target (in the table, fixed); no layer difference |
 | 14 | the review of that merge, on boards of its own with what the others leave out (mana abilities that cost mana, energy, counters, permanents or cards; convoke, improvise, delve, harmonize and assist; costs with other parts), each spell judged by trying every payment: 55,000 boards of the final code, 29,351 payable | the default X one too small on two of them, with more than five permanents to tap for it (a limit in the register, `default-numbers`). What such boards had found before is in the table |
 | 9, 10 | the review of deep-review-dec25-2 (Dec 31), decks drawn from the 677 cards that permit casting, change what cards elsewhere are, or are cast in ways of their own (`--random-pool`): 80 games (seed 4): 11,407 decisions, 637,528 things tried, 50,537 listed, of which the default choices completed 50,511; 1,584,112 objects recomputed. Before that about 79 games (seed 3), stopped | with seed 4 two faults of the check, with seed 3 two (one of them the same) and the known gap about web-slinging with convoke (docs/agents/engine-gaps.md); no layer difference |
+| 11 | the review of rulings-notes-4 (Jan 1), permanent spells and every way to cast a card now included: every card, 60,726 abilities and 189,563 spells copied and resolved (1,844 left out), 13 minutes | the offspring and compleated bugs (in the table above), and nothing with them fixed |
 
 The reasons why things weren't listed in the every-card run, most frequent first: another
 player's ability (904,936), not at sorcery speed (670,277), its permanent is tapped (363,414),

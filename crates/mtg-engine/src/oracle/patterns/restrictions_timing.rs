@@ -87,18 +87,19 @@ fn cast_timing(r: &str) -> Option<Condition> {
             ])
         }
         "during the declare blockers step" => custom(DECLARE_BLOCKERS_STEP),
-        "during the declare blockers step on an opponent's turn" => {
-            Condition::And(vec![Condition::NotYourTurn, custom(DECLARE_BLOCKERS_STEP)])
-        }
+        "during the declare blockers step on an opponent's turn" => Condition::And(vec![
+            Condition::opponents_turn(),
+            custom(DECLARE_BLOCKERS_STEP),
+        ]),
         "during your end step" => {
             Condition::And(vec![Condition::YourTurn, step(PhaseCond::EndStep)])
         }
         "during an opponent's upkeep" => {
-            Condition::And(vec![Condition::NotYourTurn, step(PhaseCond::Upkeep)])
+            Condition::And(vec![Condition::opponents_turn(), step(PhaseCond::Upkeep)])
         }
         // CR 506.8a, 506.8d: before the declare attackers step of the turn's first combat.
         "during an opponent's turn, before attackers are declared" => Condition::And(vec![
-            Condition::NotYourTurn,
+            Condition::opponents_turn(),
             Condition::CombatTiming(CombatTiming {
                 point: CombatPoint::AttackersDeclared,
                 after: false,

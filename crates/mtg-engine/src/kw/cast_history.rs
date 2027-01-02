@@ -32,7 +32,7 @@ pub const CAST_THIS_TURN: &str = "cast history:cast this turn";
 /// `Filter::Custom` prefix: the object was cast with this keyword's alternative cost or
 /// permission (`cast for:Warp`: "if that creature was cast for its warp cost"). So was a copy
 /// of a spell cast for it, and the token the copy becomes (CR 707.10; register
-/// `a-copy-of-a-spell-was-cast-for-the-costs-paid`).
+/// `copied-spell-counts-as-cast-for-the-originals-costs`).
 pub const CAST_FOR: &str = "cast history:cast for:";
 /// `Filter::Custom`: the object was kicked (CR 702.33), or is a copy of a kicked spell (CR
 /// 707.10), or the token such a copy became.
@@ -303,20 +303,21 @@ impl KeywordRules for CastHistory {
             let spent = colors_spent_on_this_ability(g, ctx);
             return Some(g.obj(id).chars.colors.intersects(spent));
         }
-        // The costs paid for a spell count as paid for a copy of it, which wasn't cast.
-        let paid_for = object_cast(g, id);
+        let cast = object_cast(g, id);
         if name == KICKED {
+            // A copy of a kicked spell wasn't cast, but it's kicked too (CR 702.33d, 707.10).
             return Some(
-                paid_for
-                    .is_some_and(|c| c.times_kicked > 0 || c.paid.iter().any(|p| p == "kicker")),
+                cast.is_some_and(|c| c.times_kicked > 0 || c.paid.iter().any(|p| p == "kicker")),
             );
         }
+        // Nor was a copy of a spell cast for its warp cost, which counts as cast for it (register
+        // `copied-spell-counts-as-cast-for-the-originals-costs`).
         if let Some(k) = name.strip_prefix(CAST_FOR) {
-            return Some(paid_for.is_some_and(|c| {
+            return Some(cast.is_some_and(|c| {
                 matches!(&c.method, crate::object::CastMethod::Keyword(kind) if format!("{kind:?}") == k)
             }));
         }
-        let cast = paid_for.filter(|c| c.was_cast);
+        let cast = cast.filter(|c| c.was_cast);
         if let Some(what) = name.strip_prefix(SPENT_SOME) {
             let colors = g.try_obj(id).map(|o| o.chars.colors);
             return Some(cast.is_some_and(|c| amount(g, c, what, colors).unwrap_or(0) > 0));

@@ -158,6 +158,7 @@ fn sacrifice_it_unless_it_escaped() {
 #[test]
 fn a_copy_of_an_escaped_spell_didnt_escape() {
     cr!("702.138b", "702.138c", "707.10", "608.3f");
+    interp!("a-copy-of-an-escaped-spell-didnt-escape");
     ruling!(
         "Phlage, Titan of Fire's Fury",
         "Phlage's first ability causes you to sacrifice it if you didn't cast it"

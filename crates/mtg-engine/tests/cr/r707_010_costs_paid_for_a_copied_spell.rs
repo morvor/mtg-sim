@@ -1,9 +1,9 @@
-//! CR 707.2, 707.10: a copy of a spell copies the alternative and additional costs chosen for
-//! it, so whatever asks what was paid for a spell, or for the permanent it became, counts the
-//! copy, or the token it became, as paid for in the same way: also an ability of another object
-//! (Ertai's Trickery, Full Bore, Chorus of the Conclave). Of how the original was cast a copy
-//! has nothing else, as it isn't cast: no mana was spent on it, it didn't escape
-//! (`k702_138_escape.rs`), ... (`copy::not_cast`).
+//! CR 707.10: a copy of a spell copies the alternative and additional costs chosen for it, so
+//! whatever asks what was paid for a spell, or for the permanent it became, counts the copy, or the
+//! token it became, as paid for in the same way: also an ability of another object (Full Bore,
+//! Chorus of the Conclave), whoever made the copy. What a token copy of the permanent is, which no
+//! spell became, is another matter. More of this: `r707_010_what_a_copy_of_a_spell_is.rs`; what a
+//! copy doesn't have, as it isn't cast: `copy::not_cast`.
 
 use mtg_engine::card::card;
 use mtg_engine::decision::{Answer, Decision};
@@ -56,48 +56,12 @@ fn token_and_card(t: &TestGame, name: &str) -> (ObjectId, ObjectId) {
     (token, card)
 }
 
-/// "Counter target spell if it was kicked." The copy of a kicked spell was; that of a spell
-/// that wasn't kicked wasn't.
-#[test]
-fn ertais_trickery_counters_a_copy_of_a_kicked_spell() {
-    cr!("707.2", "707.10", "702.33d");
-    ruling!(
-        "Ertai's Trickery",
-        "You can target any spell, but that spell will be countered only if it was kicked."
-    );
-    ruling!(
-        "Lithoform Engine",
-        "if the original spell was kicked, the copy is kicked."
-    );
-    supported(&["Ertai's Trickery", "Aether Figment", "Double Major"]);
-    for kicked in [true, false] {
-        let mut t = TestGame::new(2);
-        rich(&mut t, P0);
-        let figment = t.hand(P0, "Aether Figment");
-        let spell = t.cast(P0, figment).kicked(kicked).go();
-        cast_on(&mut t, P0, "Double Major", spell);
-        let copy = *t.g.stack.last().unwrap();
-        assert_eq!(t.obj(copy).kind, ObjKind::SpellCopy);
-        cast_on(&mut t, P1, "Ertai's Trickery", copy);
-        let left = if kicked {
-            vec![spell]
-        } else {
-            vec![spell, copy]
-        };
-        assert_eq!(t.g.stack, left);
-        t.resolve_all();
-        // The original is as it was paid for.
-        let size = if kicked { (3, 3) } else { (1, 1) };
-        assert_eq!(t.pt(figment), size);
-    }
-}
-
 /// "If [it] was cast using web-slinging, ..." of a permanent's own ability. The effect of the
 /// token's refers to the creature returned for the original (CR 707.10).
 #[test]
 fn a_copy_of_a_spell_cast_using_web_slinging_was_too() {
     cr!("707.10", "702.188a", "608.3f");
-    interp!("a-copy-of-a-spell-was-cast-for-the-costs-paid");
+    interp!("copied-spell-counts-as-cast-for-the-originals-costs");
     let (ben, horde) = ("Scarlet Spider, Ben Reilly", "Spiders-Man, Heroic Horde");
     supported(&[ben, horde, "Double Major"]);
     for (name, web) in [(ben, true), (ben, false), (horde, true), (horde, false)] {
@@ -135,7 +99,7 @@ fn a_copy_of_a_spell_cast_using_web_slinging_was_too() {
 #[test]
 fn full_bore_finds_a_token_cast_for_its_warp_cost() {
     cr!("707.10", "702.185a", "608.3f");
-    interp!("a-copy-of-a-spell-was-cast-for-the-costs-paid");
+    interp!("copied-spell-counts-as-cast-for-the-originals-costs");
     let colossus = "Bygone Colossus";
     supported(&["Full Bore", colossus, "Double Major", "Quasiduplicate"]);
     for warp in [true, false] {
@@ -179,7 +143,7 @@ fn full_bore_finds_a_token_cast_for_its_warp_cost() {
 #[test]
 fn a_copy_of_a_creature_spell_has_the_counters_chorus_was_paid_for() {
     cr!("707.10", "118.8", "608.3f", "614.1c");
-    interp!("a-copy-of-a-spell-was-cast-for-the-costs-paid");
+    interp!("copied-spell-counts-as-cast-for-the-originals-costs");
     supported(&["Chorus of the Conclave", "Double Major", "See Double"]);
     for (copier, by) in [("Double Major", P0), ("See Double", P1)] {
         for paid in [3, 0] {

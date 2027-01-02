@@ -84,10 +84,10 @@ fn mana_instead(l: &str) -> Option<ReplacementDef> {
     let r = end(l.trim()).strip_prefix("if ")?;
     let (cond, action) = r.split_once(", it produces ")?;
     let t = mana_type(action.strip_suffix(" instead of any other type")?)?;
-    let (you, subj) = if let Some(x) = cond.strip_prefix("a player taps ") {
-        (false, x)
+    let (who, subj) = if let Some(x) = cond.strip_prefix("a player taps ") {
+        (PlayerRel::Any, x)
     } else {
-        (true, cond.strip_prefix("you tap ")?)
+        (PlayerRel::You, cond.strip_prefix("you tap ")?)
     };
     let subj = subj.strip_suffix(" for mana")?;
     let s = subj
@@ -97,14 +97,8 @@ fn mana_instead(l: &str) -> Option<ReplacementDef> {
     if plural || !end(rest).is_empty() {
         return None;
     }
-    // Only a permanent's controller can activate its mana abilities (CR 602.2).
-    let f = if you {
-        Filter::and(vec![f, Filter::ControlledBy(PlayerRel::You)])
-    } else {
-        f
-    };
     Some(ReplacementDef {
-        event: ReplacementEvent::ProduceMana(f),
+        event: ReplacementEvent::ProduceMana { who, filter: f },
         action: ReplacementAction::ManaTypeInstead(t),
         self_replacement: false,
         optional: false,

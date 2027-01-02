@@ -115,6 +115,31 @@ fn life_paid_for_other_reasons_doesnt_count() {
     assert_eq!(loyalty(&t, vraska), 6);
 }
 
+/// Lithoform Engine: "{4}, {T}: Copy target permanent spell you control." The copy isn't cast, but
+/// the choice to pay life for {B/P} is one of the decisions made for the spell (601.2b).
+#[test]
+fn a_copy_of_the_spell_keeps_the_choice_to_pay_life() {
+    cr!("702.150a", "707.10", "707.10f");
+    interp!("a-copy-of-a-compleated-spell-has-the-choice-to-pay-life");
+    for (how, want) in [(2, 4), (1, 6)] {
+        let mut t = TestGame::new(2);
+        let engine = t.battlefield(P0, "Lithoform Engine");
+        let vraska = t.hand(P0, "Vraska, Betrayal's Sting");
+        add_mana(&mut t, P0, ManaType::B, 2);
+        add_mana(&mut t, P0, ManaType::C, 4);
+        pay_phyrexian(&mut t, how);
+        let spell = t.cast(P0, vraska).go();
+        add_mana(&mut t, P0, ManaType::C, 4);
+        t.activate(P0, engine, 2, &[Entity::Object(spell)])
+            .expect("activate Lithoform Engine");
+        t.resolve();
+        t.resolve();
+        let token = t.named_on_battlefield("Vraska, Betrayal's Sting")[0];
+        assert_eq!(t.g.obj(token).kind, mtg_engine::object::ObjKind::Token);
+        assert_eq!(loyalty(&t, token), want);
+    }
+}
+
 #[test]
 fn it_isnt_reduced_unless_it_was_cast() {
     cr!("702.150a");
@@ -198,41 +223,4 @@ fn tamiyo_paid_with_life_has_mana_value_five_and_three_loyalty() {
     activate_uid(&mut t, P0, tamiyo, plus).unwrap();
     t.resolve_all();
     assert_eq!(loyalty(&t, tamiyo), 4);
-}
-
-/// "The player who cast it chose to pay life": nobody cast the copy The Sixth Doctor makes of
-/// the spell, so the nonlegendary Ajani enters with his printed loyalty.
-#[test]
-fn a_copy_of_the_spell_has_full_loyalty() {
-    cr!("702.150a", "707.10");
-    interp!("a-copy-of-a-compleated-spell-has-full-loyalty");
-    for name in ["The Sixth Doctor", "Ajani, Sleeper Agent"] {
-        assert!(mtg_engine::card::card(name).is_fully_supported(), "{name}");
-    }
-    for with_life in [true, false] {
-        let mut t = TestGame::new(2);
-        t.battlefield(P0, "The Sixth Doctor");
-        // {1}{G}{G/W/P}{W}, loyalty 4.
-        let ajani = t.hand(P0, "Ajani, Sleeper Agent");
-        for ty in [ManaType::G, ManaType::W, ManaType::C] {
-            add_mana(&mut t, P0, ty, 1);
-        }
-        if !with_life {
-            add_mana(&mut t, P0, ManaType::G, 1);
-        }
-        let spell = t.cast(P0, ajani).go();
-        // "Whenever you cast a historic spell, copy it, except the copy isn't legendary."
-        t.settle();
-        t.resolve();
-        assert_eq!(t.g.stack.len(), 2);
-        assert_eq!(t.g.stack[0], spell);
-        t.resolve_all();
-        assert_eq!(t.life(P0), if with_life { 18 } else { 20 });
-        let there = t.named_on_battlefield("Ajani, Sleeper Agent");
-        assert_eq!(there.len(), 2);
-        for x in there {
-            let full = !with_life || t.obj_now(x).is_token();
-            assert_eq!(loyalty(&t, x), if full { 4 } else { 2 });
-        }
-    }
 }
