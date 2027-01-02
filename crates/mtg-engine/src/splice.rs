@@ -325,6 +325,18 @@ pub fn add_spliced_text(g: &mut Game, spell: ObjectId, controller: PlayerId, car
         abilities.extend(c.abilities.iter().cloned());
         text.push(c.rules_text.to_string());
     }
+    let text = Modification::AddText {
+        abilities,
+        text: SmolStr::new(text.join("\n")),
+    };
+    if let Some(si) = g.objects[spell.0 as usize].stack.as_mut() {
+        si.spliced.push(text.clone());
+    }
+    give_text(g, spell, controller, text);
+}
+
+/// The effect by which `spell` has the text it gained from the cards spliced onto it.
+fn give_text(g: &mut Game, spell: ObjectId, controller: PlayerId, text: Modification) {
     let id = g.new_effect_id();
     let ts = g.new_timestamp();
     g.effects.push(ContinuousEffect {
@@ -334,40 +346,23 @@ pub fn add_spliced_text(g: &mut Game, spell: ObjectId, controller: PlayerId, car
         timestamp: ts,
         duration: Duration::Permanent,
         affected: Affected::Objects(vec![spell]),
-        mods: vec![Modification::AddText {
-            abilities,
-            text: SmolStr::new(text.join("\n")),
-        }],
+        mods: vec![text],
         layer1: None,
         created_turn: g.turn.number,
     });
     g.dirty = true;
 }
 
-/// Whether a continuous effect is the text a spell gained from cards spliced onto it.
-fn is_splice_effect(e: &ContinuousEffect, spell: ObjectId) -> bool {
-    e.source == Some(spell)
-        && e.layer1.is_none()
-        && matches!(&e.affected, Affected::Objects(v) if v.as_slice() == [spell])
-        && e.mods
-            .iter()
-            .all(|m| matches!(m, Modification::AddText { .. }))
-}
-
 /// A copy of a spell copies the choices made while casting it, including the cards
-/// spliced onto it (CR 707.10): the copy gains the same text.
-pub fn copy_splices(g: &mut Game, from: ObjectId, to: ObjectId) {
-    let spliced: Vec<ContinuousEffect> = g
-        .effects
-        .iter()
-        .filter(|e| is_splice_effect(e, from))
-        .cloned()
-        .collect();
-    for mut e in spliced {
-        e.id = g.new_effect_id();
-        e.source = Some(to);
-        e.affected = Affected::Objects(vec![to]);
-        g.effects.push(e);
-        g.dirty = true;
+/// spliced onto it (CR 707.10): the copy `copy`, which has the original's stack information,
+/// gains the same text. So does one of a spell that has left the stack (CR 608.2h), whose
+/// own effect is over: the copies epic makes each upkeep (CR 702.50a), or storm's of a spell
+/// that was countered.
+pub fn copy_splices(g: &mut Game, copy: ObjectId) {
+    let o = g.obj(copy);
+    let controller = o.controller;
+    let spliced = o.stack.as_ref().map(|si| si.spliced.clone());
+    for text in spliced.unwrap_or_default() {
+        give_text(g, copy, controller, text);
     }
 }

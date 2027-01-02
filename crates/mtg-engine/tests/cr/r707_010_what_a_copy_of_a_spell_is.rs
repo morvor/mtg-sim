@@ -130,12 +130,16 @@ fn a_copied_spell_was_cast_for_the_originals_warp_cost() {
     }
 }
 
-/// Uro, Titan of Nature's Wrath: "When Uro enters, sacrifice it unless it escaped." The copy of a
-/// spell cast with its escape ability stays too, which a copy of Uro cast for its mana cost doesn't.
+/// Uro, Titan of Nature's Wrath: "When Uro enters, sacrifice it unless it escaped." The card cast with
+/// its escape ability stays. The token of the copy, which was cast from nowhere, doesn't.
 #[test]
-fn a_copied_spell_was_cast_with_the_originals_escape_ability() {
+fn a_copied_spell_didnt_escape_as_the_original_did() {
     cr!("702.138b", "707.10", "707.10f");
-    interp!("copied-spell-counts-as-cast-for-the-originals-costs");
+    ruling!(
+        "Uro, Titan of Nature's Wrath",
+        "Uro's first ability causes you to sacrifice it if you didn't cast it"
+    );
+    interp!("a-copy-of-an-escaped-spell-didnt-escape");
     supported("Uro, Titan of Nature's Wrath");
     for escaped in [true, false] {
         let mut t = TestGame::new(2);
@@ -159,7 +163,8 @@ fn a_copied_spell_was_cast_with_the_originals_escape_ability() {
         cast(&mut t, P0, "Double Major", false, Some(spell.into()));
         t.resolve_all();
         let uros = t.named_on_battlefield("Uro, Titan of Nature's Wrath");
-        assert_eq!(uros.len(), if escaped { 2 } else { 0 }, "{escaped}");
+        assert_eq!(uros.len(), usize::from(escaped), "{escaped}");
+        assert!(uros.iter().all(|u| !t.obj(*u).is_token()));
     }
 }
 

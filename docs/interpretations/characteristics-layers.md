@@ -99,6 +99,18 @@ Judgment calls about how characteristics are determined (CR 604.3, 613). Format 
 - Code: `crates/mtg-engine/src/rooms.rs` (`has_halves`, `room_in`); `crates/mtg-engine/src/merge.rs` (`apply_merge`); `crates/mtg-engine/src/card_parts.rs` (`take_rest`).
 - Tests: `tests/rulings/wizards_copies_and_rooms.rs` (`the_locked_half_of_a_room_under_a_mutated_creature_can_be_unlocked`, `the_door_of_a_room_in_a_merged_permanent_triggers_as_its_unlocked`, `a_token_copy_of_a_creature_merged_with_a_room_has_two_locked_halves`, `an_effigy_of_an_animated_room_is_a_nameless_artifact_with_two_locked_halves`, `the_doors_of_an_effigy_of_a_room_arent_doors_of_a_room`).
 
+## merged-permanent-with-a-back-face-on-top-has-the-front-faces-mana-value: A merged permanent whose top card is double-faced with its back face up has the mana value of that card's front face
+- Kind: interpretation
+- Status: provisional
+- Rules: 731.2a "A merged permanent has only the characteristics of its topmost component, unless otherwise specified by the effect that caused them to merge. ..." / 731.2i "A merged permanent is not a double-faced permanent even if it contains one or more double-faced components. ..." / 202.3a "The mana value of an object with no mana cost is 0, unless that object is the back face of a nonmodal double-faced permanent or spell, or it is a melded permanent."
+- Question: Gemrazer mutates under a Stonewing Antagonizer, the back face of Thraben Gargoyle ({1}). The merged permanent is a Stonewing Antagonizer without a mana cost. Is its mana value 1 or 0?
+- Decision: Provisional (noticed in the review of work item rulesguru-8, Jan 1; the engine has had it so since mutate was written). 1. The card on top is a double-faced card with its back face up, and its mana value is calculated as before the two merged. A token copy of the merged permanent has one face (731.2i, 707.8a) and mana value 0.
+- Alternatives: 0, by the letter: 202.3a and 202.3b make an exception for the back face of a double-faced permanent, and by 731.2i this isn't one; 701.27h has such a permanent never be a "transformed permanent" either.
+- Why: The sentence that a merged permanent isn't double-faced came with the rules of April 14, 2023, which made token copies of double-faced permanents double-faced (707.8a), and is needed there; no release note or bulletin of that time says that it changed mana values, which were the front face's until then (202.3b spoke only of the back face). A melded permanent with a card merged beneath it likewise keeps its mana value here (731.2a). It's close: the letter speaks for 0. Searched Jan 1: the web, rulings, the release notes and bulletin of April 2023; nothing was found that answers it.
+- Affects: Non-Human creature cards with two faces that something mutates under (the werewolves that aren't Humans on their back faces, Thraben Gargoyle and others), with what looks at mana value.
+- Code: `crates/mtg-engine/src/mana_value.rs` (`mana_value_with`).
+- Tests: `tests/cr/r202_003b_copies_of_back_faces.rs` (`a_merged_permanent_with_a_back_face_on_top_has_that_cards_front_faces_mana_value`).
+
 ## star-without-defining-ability-is-zero: A printed * whose power- or toughness-defining ability is gone counts as 0, so Tarmogoyf's */1+* is 0/1
 - Kind: interpretation
 - Status: decided

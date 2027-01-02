@@ -159,6 +159,7 @@ fn is_new_token(g: &Game, m: &MoveEv) -> bool {
         attacking: _,
         attach_to: _,
         attach_specified: _,
+        attach_options: _,
         face: _,
         // The copy effect's id, and what is noted once its counters are worked out.
         copy_effect: _,
@@ -221,6 +222,7 @@ fn alike(g: &Game, a: &MoveEv, b: &MoveEv) -> bool {
         && a.etb.controller == b.etb.controller
         && a.etb.attach_to == b.etb.attach_to
         && a.etb.attach_specified == b.etb.attach_specified
+        && a.etb.attach_options == b.etb.attach_options
         && a.etb.attacking == b.etb.attacking
         && a.etb.counters == b.etb.counters
         && a.etb.face == b.etb.face
