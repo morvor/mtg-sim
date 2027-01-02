@@ -13,6 +13,7 @@ use super::explore::seek;
 use super::rows::HalfTurn;
 use super::triggers::{steady, STAND_IN};
 use super::{face_down, texts, Seen, Spot};
+use mtg_engine::ability::Ability;
 use mtg_engine::card::{card, CardDef, Layout};
 use mtg_engine::decision::Action;
 use mtg_engine::designations;
@@ -23,6 +24,7 @@ use mtg_engine::object::{Characteristics, GameObject, Zone};
 use mtg_engine::turn::{Stage, Step};
 use mtg_engine::types::counters::{ENERGY, LOYALTY};
 use mtg_engine::types::*;
+use mtg_engine::{cases, classes};
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
@@ -159,7 +161,8 @@ impl Outcome {
         };
         let board = |p: usize| {
             let there = g.battlefield.iter().map(|x| g.obj(*x));
-            let there = there.filter(|o| o.controller.idx() == p && o.chars.name != STAND_IN);
+            // (By the name it has, whatever an Aura on it calls it.)
+            let there = there.filter(|o| o.controller.idx() == p && o.base.name != STAND_IN);
             sorted(there.filter(|o| !mana_from_itself(&o.base)).map(name))
         };
         let [user, opponent] = [0, 1].map(|p| &g.players[p].hand);
@@ -312,7 +315,10 @@ fn quiet(world: &World, s: &Spot) -> Option<Did> {
         ([x], []) => Some(Did::Cast(*x)),
         // (A Saga's chapters have no "when".)
         ([x], [(p, _)]) if *p == a && saga(*x) => Some(Did::Cast(*x)),
-        ([], [(p, x)]) if *p == a => Some(Did::Activated(*x)),
+        // (One without a text may be a triggered one.)
+        ([], [(p, x)]) if *p == a && world.map.abilities.contains_key(x) => {
+            Some(Did::Activated(*x))
+        }
         ([], []) if t.mana[a] == 0.0 => Some(match all().next() {
             Some((_, x)) => Did::Triggered(x),
             None => Did::Nothing,
@@ -336,6 +342,9 @@ struct Guess {
     spent: bool,
     /// Which doors of the Rooms there are unlocked.
     doors: [bool; 2],
+    /// The levels of the Classes (up to 3) and the players' speed; if more than 1, what can be
+    /// solved or harnessed is.
+    stage: u32,
     /// How many times each way of doing it is played.
     runs: usize,
 }
@@ -366,25 +375,28 @@ const MIXED: [&str; 8] = [
     "Plains",
     "Grizzly Bears",
 ];
-/// Cards of many kinds, for what looks for one of them or counts them.
-const KINDS: [&str; 17] = [
+/// Cards of many kinds, for what looks for one of them or counts them: the first ones are in
+/// the opponent's hand, the last ones on top of the libraries.
+const KINDS: [&str; 19] = [
     "Woodland Changeling",
     "Pacifism",
     "Short Sword",
     "Isamaru, Hound of Konda",
     "Forest",
-    "Jace Beleren",
-    "Smuggler's Copter",
-    "Wall of Stone",
-    "Evolving Wilds",
-    "Bottomless Pool // Locker Room",
-    "Divination",
     "Island",
     "Swamp",
     "Mountain",
     "Plains",
+    "Evolving Wilds",
+    "Wall of Stone",
     "Shivan Dragon",
+    "Gingerbrute",
+    "Bottomless Pool // Locker Room",
+    "Introduction to Prophecy",
+    "Jace Beleren",
+    "Smuggler's Copter",
     "Shock",
+    "Universal Automaton",
 ];
 /// Whether it's the name ([`sorted`]) of a card that stands for one not told.
 fn filler(name: &str) -> bool {
@@ -400,11 +412,12 @@ const FIRST: Guess = Guess {
     loyalty: None,
     spent: false,
     doors: [true, true],
+    stage: 1,
     runs: 200,
 };
 const LATER: Guess = Guess { runs: 40, ..FIRST };
 /// What is tried, one after another.
-const GUESSES: [Guess; 10] = [
+const GUESSES: [Guess; 13] = [
     FIRST,
     Guess {
         land_first: false,
@@ -445,6 +458,9 @@ const GUESSES: [Guess; 10] = [
         doors: [false, true],
         ..LATER
     },
+    Guess { stage: 2, ..LATER },
+    Guess { stage: 3, ..LATER },
+    Guess { stage: 4, ..LATER },
 ];
 /// How many ways of doing it are tried: the methods of casting a card, each permanent with an
 /// ability.
@@ -465,6 +481,15 @@ struct Ready {
 /// another has the name and types.
 fn in_place(c: &Card) -> bool {
     c.token && c.types.contains("Creature")
+}
+
+/// Whether it has a stage ([`Guess`]), or asks for one.
+fn has_stages(c: &Characteristics) -> bool {
+    let of_it = |a: &Ability| {
+        let text = a.text.to_lowercase();
+        text.contains("speed") || text.contains("harness")
+    };
+    c.has_subtype("Class") || c.has_subtype("Case") || c.abilities.iter().any(of_it)
 }
 
 /// Where a card played came from.
@@ -554,6 +579,16 @@ fn ready(q: &Asked, guess: &Guess) -> Option<Ready> {
     for p in &mut g.players {
         p.counters.insert(ENERGY.into(), SOME_ENERGY);
     }
+    if guess.stage > 1 {
+        for p in &mut g.players {
+            p.speed = Some(guess.stage);
+        }
+        for x in g.battlefield.clone() {
+            classes::set_level(g, x, guess.stage.min(3));
+            cases::solve(g, x);
+            g.kwa.harnessed.push(x);
+        }
+    }
     let def = |x: u32| world.card(x).def.clone();
     let fill = |of: &'static [&'static str]| of.iter().cycle().map(|n| card(n));
     let (played, hand) = played_from(q);
@@ -590,7 +625,7 @@ fn ready(q: &Asked, guess: &Guess) -> Option<Ready> {
             }
         }
         // The library, from its bottom.
-        for d in fill(guess.hidden).take(32) {
+        for d in fill(guess.hidden).take(32_usize.next_multiple_of(guess.hidden.len())) {
             place(g, pl, d, library);
         }
         for x in found.iter().rev().filter(|_| in_library) {
@@ -771,8 +806,10 @@ fn judge(world: &World, s: &Spot, did: Did) -> Verdict {
     };
     let acts = matches!(did, Did::Cast(_) | Did::Activated(_));
     let room = |x: u32| world.card(x).chars().is_some_and(|c| c.has_subtype("Room"));
-    let rooms = [0, 1].map(|p| s.before.board(p).filter(|x| room(*x)).count());
-    let rooms = rooms.iter().sum::<usize>();
+    let stages = |x: u32| world.card(x).chars().is_some_and(has_stages);
+    let there = || [0, 1].into_iter().flat_map(|p| s.before.board(p));
+    let rooms = there().any(room);
+    let stages = there().chain(q.played()).any(stages);
     let mut runs: Vec<(usize, Outcome)> = Vec::new();
     let mut all_known = true;
     for guess in &GUESSES {
@@ -781,7 +818,7 @@ fn judge(world: &World, s: &Spot, did: Did) -> Verdict {
         if !acts && other_time || !guess.land_first && s.now.lands_played.is_empty() {
             continue;
         }
-        if guess.doors != FIRST.doors && rooms == 0 {
+        if guess.doors != FIRST.doors && !rooms || guess.stage != FIRST.stage && !stages {
             continue;
         }
         let Some(r) = ready(&q, guess) else {
@@ -855,9 +892,9 @@ pub fn check(world: &World, s: &Spot, out: &mut Outcomes, enough: usize) {
 /// What was done, in words.
 pub fn describe(world: &World, did: Did) -> String {
     let text = |x: u32| {
-        let t = world.map.abilities.get(&x);
-        let t = t.map_or("an ability without a text", |t| t.as_str());
-        format!("{:?} ({x})", t.chars().take(90).collect::<String>())
+        let t = world.map.abilities.get(&x).into_iter();
+        let t: String = t.flat_map(|t| t.chars()).take(90).collect();
+        format!("{t:?} ({x})")
     };
     match did {
         Did::Cast(x) => format!("{} ({x})", world.card(x).name),

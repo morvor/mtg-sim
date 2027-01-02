@@ -3621,6 +3621,8 @@ These came up beside answers of Wizards' rules people (`docs/wizards-answers/ind
   that costs mana (Terrarion) isn't told apart from the spell's (the cases are in `docs/17lands/index.tsv` with class `board`), and a game that is in the data from both players' sides counts twice (3,728 games).
 - **Triggers of kinds `lands17` never plays** (S, the tool): a quarter of those listed, among them another creature that enters, combat damage to a player, becoming tapped, a door unlocked, turned face up, a crime. The review staged each card's once
   by a scratch program (report, section 8).
+- **Turns with a combat, or with two things done, are never played whole** (M, the tool): the outcomes check takes quiet half-turns only. The review compared what single combats came to once, by a scratch program (report, section 8); counters, which aren't told,
+  would have to be guessed for it to say more.
 
 ## Left by the review of rulings-notes-4 (Jan 1), older than the item, found by reading
 

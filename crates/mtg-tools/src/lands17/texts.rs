@@ -18,12 +18,13 @@ use std::sync::OnceLock;
 
 /// A text reduced to what the comparison looks at: lowercase words, symbols and numbers,
 /// without the ability word before it, the level that gives it (a Class's or a Station
-/// card's, which each side writes its own way) or a loyalty cost (not in Arena's texts).
+/// card's, which each side writes its own way), a Case's "Solved" or a loyalty cost (not in
+/// Arena's texts).
 pub fn fold(text: &str) -> String {
     static LEVEL: OnceLock<Regex> = OnceLock::new();
     let level = LEVEL.get_or_init(|| {
         Regex::new(
-            r"^((stationlevel|classlevel) \d+\+ |\d+\} |(\{[^}]*\})+ level \d |[+-]?(\d+|x) |triggered )",
+            r"^((stationlevel|classlevel) \d+\+ |\d+\} |(\{[^}]*\})+ level \d |[+-]?(\d+|x) |triggered |solved )",
         )
         .unwrap()
     });
@@ -108,10 +109,17 @@ fn keyword_key(k: &Keyword, text: &str) -> String {
 
 /// The key of one of an object's activated abilities, or of the keyword it comes from.
 pub fn activated_key(abilities: &[Ability], it: &Ability) -> String {
-    let of_keyword = abilities.iter().find_map(|a| {
+    let of_keyword = abilities.iter().enumerate().find_map(|(i, a)| {
         let k = a.keyword()?;
         let derived = derived_abilities(k);
-        (derived.iter().any(|d| d.uid == it.uid)).then(|| keyword_key(k, &a.text))
+        if !derived.iter().any(|d| d.uid == it.uid) {
+            return None;
+        }
+        // (What an Equip ability costs less for is an ability of its own here.)
+        let next = abilities.get(i + 1).map(|a| fold(&a.text));
+        let less = next.filter(|k| k.starts_with("this ability costs "));
+        let key = keyword_key(k, &a.text);
+        Some(less.map_or(key.clone(), |less| format!("{key} {less}")))
     });
     of_keyword.unwrap_or_else(|| fold(&it.text))
 }

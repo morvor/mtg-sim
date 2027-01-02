@@ -76,6 +76,13 @@ const ANNEX: u32 = 164;
 const NURSE: u32 = 165;
 const MONOLITH: u32 = 166;
 const MIND_ROT: u32 = 167;
+const BLADE: u32 = 168;
+const TRAINER: u32 = 169;
+const TALENT: u32 = 170;
+const ENGINES: u32 = 171;
+const SKELETON: u32 = 172;
+const SOUL: u32 = 173;
+const PROTECTION: u32 = 174;
 const DRAWS: u32 = 9001;
 const PUMPS: u32 = 9002;
 const GAINS: u32 = 9003;
@@ -90,6 +97,12 @@ const SURVEILS: u32 = 9019;
 const DRAWS_ONE: u32 = 9020;
 const CHAPTER: u32 = 9021;
 const TAPS: u32 = 9022;
+const EQUIPS_COLORED: u32 = 9023;
+const LOSES_TWO: u32 = 9024;
+const LEVEL_3: u32 = 9025;
+const GAINS_SPEED: u32 = 9026;
+const SOLVED: u32 = 9027;
+const RETURNS: u32 = 9028;
 const BURNS: u32 = 9004;
 /// Not in Arena's list.
 const NO_TEXT: u32 = 123_456;
@@ -161,6 +174,13 @@ fn world() -> World {
         (NURSE, "Night Nurse, Healer of Heroes"),
         (MONOLITH, "Sinister Monolith"),
         (MIND_ROT, "Mind Rot"),
+        (BLADE, "Dragonfire Blade"),
+        (TRAINER, "Thundertrap Trainer"),
+        (TALENT, "Bandit's Talent"),
+        (ENGINES, "Momentum Breaker"),
+        (SKELETON, "Case of the Stashed Skeleton"),
+        (SOUL, "The Soul Stone"),
+        (PROTECTION, "Witness Protection"),
     ] {
         let card = LandsCard {
             name: name.into(),
@@ -241,6 +261,31 @@ fn world() -> World {
         (PINGS, "{T}: CARDNAME deals 1 damage to any target."),
         (CYCLES, "Forestcycling {2}"),
         (EQUIPS, "Equip {3}"),
+        (
+            EQUIPS_COLORED,
+            "Equip {4}. This ability costs {1} less to activate for each color of the creature \
+             it targets.",
+        ),
+        (
+            LOSES_TWO,
+            "At the beginning of each opponent's upkeep, if that player has one or fewer cards in \
+             hand, they lose 2 life.",
+        ),
+        (LEVEL_3, "{3}{B}: Level 3"),
+        (
+            GAINS_SPEED,
+            "{2}, Sacrifice CARDNAME: You gain life equal to your speed.",
+        ),
+        (
+            SOLVED,
+            "Solved — {1}{B}, Sacrifice CARDNAME: Search your library for a card, put it into \
+             your hand, then shuffle. Activate only as a sorcery.",
+        ),
+        (
+            RETURNS,
+            "At the beginning of your upkeep, return target creature card from your graveyard to \
+             the battlefield.",
+        ),
     ] {
         map.abilities.insert(id, text.into());
     }
@@ -802,6 +847,10 @@ fn outcome(did: Did, f: impl Fn(&mut HalfTurn, &mut HalfTurn)) -> Option<String>
     now.drawn = vec![FOREST];
     now.hand.push(FOREST);
     f(&mut before, &mut now);
+    verdict(did, before, now)
+}
+
+fn verdict(did: Did, before: HalfTurn, now: HalfTurn) -> Option<String> {
     let found = play(&world(), vec![before, now]).outcomes.of.remove(&did)?;
     assert_eq!((found.quiet, found.unknown), (1, 0));
     Some(match (found.same, found.impossible.n) {
@@ -859,6 +908,16 @@ fn sorcery(x: u32, mana: f64, f: impl Fn(&mut HalfTurn, &mut HalfTurn)) -> Strin
     .unwrap()
 }
 
+/// The same of a turn of the opponent's, who had three cards in hand.
+fn opponents(did: Did, f: impl Fn(&mut HalfTurn)) -> String {
+    let mut before = turn(0);
+    (before.opponent_hand, before.mana[0]) = (3.0, 1.0);
+    let mut now = before.clone();
+    (now.active, now.mana) = (1, [0.0; 2]);
+    f(&mut now);
+    verdict(did, before, now).unwrap()
+}
+
 #[test]
 fn which_way_a_spell_went_isnt_told() {
     // Damage to the first and the last of three creatures.
@@ -909,17 +968,13 @@ fn what_was_where_isnt_told() {
     assert_eq!(came_to.as_deref(), Some("same"));
     // An adventurer that the opponent cast came from their hand or from exile.
     for (left, what) in [(3.0, "same"), (4.0, "same"), (5.0, "hands")] {
-        let mut before = turn(0);
-        (before.opponent_hand, before.mana[0]) = (3.0, 1.0);
-        let mut now = before.clone();
-        (now.active, now.mana) = (1, [0.0, 3.0]);
-        now.creatures_cast = vec![GIANT];
-        now.creatures[1] = vec![GIANT];
-        now.opponent_hand = left;
-        let mut found = play(&world(), vec![before, now]).outcomes.of;
-        let found = found.remove(&Did::Cast(GIANT)).unwrap();
-        let came_to = found.other.into_keys().next();
-        assert_eq!(came_to.as_deref().unwrap_or("same"), what);
+        let came_to = opponents(Did::Cast(GIANT), |now| {
+            now.creatures_cast = vec![GIANT];
+            now.creatures[1] = vec![GIANT];
+            now.mana[1] = 3.0;
+            now.opponent_hand = left;
+        });
+        assert_eq!(came_to, what);
     }
 }
 
@@ -945,6 +1000,55 @@ fn which_doors_are_unlocked_isnt_told() {
     };
     assert_eq!(nothing(ANNEX, &drew).as_deref(), Some("same"));
     assert_eq!(nothing(ANNEX, &|_| ()).as_deref(), Some("same"));
+}
+
+#[test]
+fn how_far_along_something_is_isnt_told() {
+    let there = |t: [&mut HalfTurn; 2], p: usize, x: u32| t.map(|t| t.noncreatures[p] = vec![x]);
+    // The opponent's Class, from its second level on, at the user's upkeep.
+    for (life, what) in [(18.0, "same"), (17.0, "life")] {
+        let came_to = outcome(Did::Triggered(LOSES_TWO), |before, now| {
+            there([before, now], 1, TALENT);
+            now.abilities[1] = vec![LOSES_TWO];
+            now.life[0] = life;
+        });
+        assert_eq!(came_to.as_deref(), Some(what));
+    }
+    // Its third level is gained from the second.
+    for (mana, what) in [(4.0, "same"), (3.0, "impossible")] {
+        let came_to = outcome(Did::Activated(LEVEL_3), |before, now| {
+            there([before, now], 0, TALENT);
+            now.abilities[0] = vec![LEVEL_3];
+            now.mana[0] = mana;
+        });
+        assert_eq!(came_to.as_deref(), Some(what));
+    }
+    // A speed of 1 to 4.
+    for (life, what) in [(21.0, "same"), (24.0, "same"), (25.0, "life")] {
+        let came_to = outcome(Did::Activated(GAINS_SPEED), |before, now| {
+            before.noncreatures[0] = vec![ENGINES];
+            now.abilities[0] = vec![GAINS_SPEED];
+            now.mana[0] = 2.0;
+            now.life[0] = life;
+        });
+        assert_eq!(came_to.as_deref(), Some(what));
+    }
+    // A Case solved.
+    let came_to = outcome(Did::Activated(SOLVED), |before, now| {
+        before.noncreatures[0] = vec![SKELETON];
+        now.abilities[0] = vec![SOLVED];
+        now.mana[0] = 2.0;
+        now.hand.push(GOBLIN);
+    });
+    assert_eq!(came_to.as_deref(), Some("same"));
+    // A Stone harnessed.
+    let came_to = outcome(Did::Triggered(RETURNS), |before, now| {
+        before.killed_other[0] = vec![BEARS];
+        there([before, &mut *now], 0, SOUL);
+        now.abilities[0] = vec![RETURNS];
+        now.creatures[0] = vec![BEARS];
+    });
+    assert_eq!(came_to.as_deref(), Some("same"));
 }
 
 #[test]
@@ -986,11 +1090,21 @@ fn what_is_in_a_library_isnt_told() {
     // Damage equal to the mana value of the first nonland card in it.
     for (life, what) in [
         (20.0, "same"),
+        (19.0, "same"),
         (18.0, "same"),
-        (17.0, "same"),
         (15.0, "life"),
     ] {
         let came_to = sorcery(EXPLOSION, 3.0, |_, now| now.life[1] = life);
+        assert_eq!(came_to, what);
+    }
+    // Nor whether an opponent found a noncreature, nonland card in the top four.
+    for (left, what) in [(3.0, "same"), (4.0, "same"), (5.0, "hands")] {
+        let came_to = opponents(Did::Cast(TRAINER), |now| {
+            now.creatures_cast = vec![TRAINER];
+            now.creatures[1] = vec![TRAINER];
+            now.mana[1] = 2.0;
+            now.opponent_hand = left;
+        });
         assert_eq!(came_to, what);
     }
 }
@@ -1152,6 +1266,16 @@ fn a_half_cast_is_the_card_in_hand() {
 }
 
 #[test]
+fn the_creature_an_aura_is_on_is_there_for_it_alone() {
+    // (This one gives it another name.)
+    let came_to = outcome(Did::Nothing, |before, now| {
+        before.noncreatures[0] = vec![PROTECTION];
+        now.noncreatures[0] = vec![PROTECTION];
+    });
+    assert_eq!(came_to.as_deref(), Some("same"));
+}
+
+#[test]
 fn a_creature_equipped_with_a_sacrifice_for_mana_stays() {
     let came_to = outcome(Did::Activated(EQUIPS), |before, now| {
         before.creatures[0] = vec![BEARS];
@@ -1162,6 +1286,21 @@ fn a_creature_equipped_with_a_sacrifice_for_mana_stays() {
         now.mana[0] = 3.0;
     });
     assert_eq!(came_to.as_deref(), Some("same"));
+}
+
+#[test]
+fn an_equip_ability_that_costs_less_for_its_target() {
+    for (mana, what) in [(3.0, "same"), (2.0, "impossible")] {
+        let came_to = outcome(Did::Activated(EQUIPS_COLORED), |before, now| {
+            for t in [before, &mut *now] {
+                t.creatures[0] = vec![BEARS];
+                t.noncreatures[0] = vec![BLADE];
+            }
+            now.abilities[0] = vec![EQUIPS_COLORED];
+            now.mana[0] = mana;
+        });
+        assert_eq!(came_to.as_deref(), Some(what));
+    }
 }
 
 #[test]
@@ -1274,4 +1413,8 @@ fn what_isnt_quiet_isnt_asked() {
     for f in more {
         assert_eq!(nothing(f), None);
     }
+    // An ability without a text may be a triggered one.
+    let listed = |x: u32| outcome(Did::Activated(x), |_, now| now.abilities[0] = vec![x]);
+    assert_eq!(listed(PINGS).as_deref(), Some("impossible"));
+    assert_eq!(listed(NO_TEXT), None);
 }

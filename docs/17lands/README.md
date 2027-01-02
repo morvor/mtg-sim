@@ -44,7 +44,8 @@ and nothing of the permanents a player cast in the other player's turn but their
   cards a player drew and searched for are named in the user's own turns only, and the opponent's hand is a number. A player's own
   face-down permanents are listed as the cards they are. A land that an ability put onto the battlefield from the graveyard is among
   the lands played.
-- *Abilities.* A loyalty ability is listed without its cost, and a trigger may be listed by its keyword ("Impending 5—{1}{B}").
+- *Abilities.* A loyalty ability is listed without its cost, and a trigger may be listed by its keyword ("Impending 5—{1}{B}"). An id
+  that `abilities.csv` has without a text may be of a triggered or an activated ability.
   Files of games up to about the middle of 2024 have no mana abilities and leave out triggers that went on the stack together; in
   the later ones a mana ability is listed now and then.
 - *Combat.* The lists of attackers and blockers sometimes hold one declaration several times. The combat damage a player has taken is
