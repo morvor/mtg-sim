@@ -39,7 +39,7 @@ fn triggered_abilities_no_other_test_makes_trigger() {
         // Whenever you cast a black permanent spell, target creature you control gets +1/+1 and
         // gains menace until end of turn."
         ("Defiler of Flesh", |t, n| {
-            cr!("603.2", "601.2i", "110.4", "611.2a", "514.2");
+            cr!("603.2", "601.2i", "110.4b", "611.2a", "514.2");
             let c = t.battlefield(P0, n);
             let b = board(t);
             // A black spell that isn't a permanent's, a green one, and the opponent's black one.
