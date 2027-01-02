@@ -10,6 +10,7 @@ use crate::object::*;
 use crate::once_each_turn::{self, OnceAction};
 use crate::turn::Step;
 use crate::types::*;
+use std::borrow::Cow;
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
@@ -194,24 +195,14 @@ pub fn looks_back(cond: &TriggerCond, ev: &Event) -> bool {
     }
 }
 
-/// Whether a damage source description names objects by a subtype without saying
-/// "spell", "card", or "source" ("an Archer you control", "a Goblin or Orc you control"):
-/// it means a permanent (CR 109.2), so a kindred spell with that subtype dealing damage
-/// doesn't match it (Greatbow Doyen ruling).
-fn describes_permanents(f: &Filter) -> bool {
-    match f {
-        Filter::Subtype(_) => true,
-        Filter::Or(v) => !v.is_empty() && v.iter().all(describes_permanents),
-        Filter::And(v) => {
-            v.iter().any(describes_permanents)
-                && !v.iter().any(|x| {
-                    matches!(
-                        x,
-                        Filter::Spell | Filter::SpellOnStack | Filter::Card | Filter::InZone(_)
-                    )
-                })
-        }
-        _ => false,
+/// What `source` says of `s`, which deals or dealt damage: "an Archer you control" is a
+/// permanent (or was one as it last existed), not a kindred spell (Greatbow Doyen's ruling) or a
+/// creature card that was cycled (CR 109.2).
+pub fn said_of_source<'f>(g: &Game, s: ObjectId, source: &'f Filter) -> Cow<'f, Filter> {
+    if g.obj(s).zone == Zone::Battlefield {
+        Cow::Borrowed(source)
+    } else {
+        Cow::Owned(source.said_of_permanents())
     }
 }
 
@@ -2130,8 +2121,7 @@ impl Game {
                 },
             ) => {
                 if (*combat_only && !combat)
-                    || !self.matches(*s, source, &ctx)
-                    || (self.obj(*s).zone == Zone::Stack && describes_permanents(source))
+                    || !self.matches(*s, &said_of_source(self, *s, source), &ctx)
                 {
                     return none();
                 }
@@ -2576,12 +2566,19 @@ impl Game {
                 }
             }
             (
-                TriggerCond::TappedForManaOfType { filter, mana: ty },
+                TriggerCond::TappedForManaOfType {
+                    who,
+                    filter,
+                    mana: ty,
+                },
                 Event::TappedForMana { obj, player, mana },
             ) => {
                 // CR 106.12a: "tapped for mana of a specified type" triggers only if that
                 // type of mana was produced.
-                if mana.contains(ty) && self.matches(*obj, filter, &ctx) {
+                if mana.contains(ty)
+                    && self.player_rel_matches(*who, *player, &ctx)
+                    && self.matches(*obj, filter, &ctx)
+                {
                     one(EventInfo {
                         object: Some(*obj),
                         player: Some(*player),

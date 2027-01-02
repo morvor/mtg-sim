@@ -90,6 +90,11 @@ impl Game {
                         body.targets.push(spec);
                     }
                 }
+                // What its keywords change (a mutating creature spell's target, CR 702.140a):
+                // it can be changed, and a copy can have another.
+                if !o.face_down {
+                    body = crate::keyword_impls::adjust_spell_body(self, id, body);
+                }
                 body
             }
             None => Body::default(),

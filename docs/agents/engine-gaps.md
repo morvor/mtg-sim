@@ -3085,7 +3085,7 @@ Two errors in Grand Melee, both older than the item, that its review found by re
   **Done (engine-fixes-dec25-1, Dec 31):** one creation makes at most 16,384 (`tokens-made-at-once-capped`, provisional; `token_limit.rs`).
 - **What triggers when a player activates an ability can't see which mana ability it was** (S-M; 602.2, 605.3): `Event::AbilityActivated` has no ability for one, so "or activate an ability with {X} in its
   activation cost" (Magus Lucea Kane), "if that ability's activation cost contains {X}" (Unbound Flourishing) and "if mana from a Treasure was spent to activate it" (Vazi, Keen Negotiator) never hold.
-  XMage's `ManaAbilityActivationTriggersTest` plays the three.
+  XMage's `ManaAbilityActivationTriggersTest` plays the three (still so on Jan 1, xmage-tests-3).
 - **What produced a mana is judged as it is when the mana is spent, not as it was when it made the mana** (M; 106.3; Myr Superion's rulings of 2011-06-01): a mana remembers its source by id only
   (`Mana::source`, read in `mana.rs`, `mana_abilities.rs`, `payment_rules.rs` and `kw/cast_history.rs`), so "Spend only mana produced by creatures" and "if mana from a Treasure was spent" go by the source's
   characteristics then, or its last known information. They differ when a face-down creature taps for mana (Cryptolith Rite) and is then turned face up as a land (Zoetic Cavern). The mana would have to
@@ -3614,3 +3614,18 @@ These came up beside answers of Wizards' rules people (`docs/wizards-answers/ind
 - `crates/mtg-layers-ref`, found by reading, not by a run: an object has static abilities from a "full text" effect (612.6) and another granted to it later. When the
   object gets a new timestamp, the second sentence of 613.7a keeps their order, but the reference seems to put the granted one first. No real card known to show it. For a
   clean-room agent (rule numbers and the crate only).
+
+## Left by the review of rulings-notes-4 (Jan 1), older than the item, found by reading
+
+- **"End this effect" ends every such effect of its permanent** (XS; 116.2c, 611.2; `kw/end_this_effect.rs`). A creature that has the abilities of two Licids (Experiment Kraj with +1/+1
+  counters on both) and used both pays for one and ends both: the marked effects are found by their source, not by the ability whose action is taken. No printed card has two.
+- **A text change doesn't reach what was found out as a spell was cast** (XS; 612.2; `text_change.rs`). Whether "you controlled a Faerie as you cast this spell" (Faerie Fencing; a Mount, Steer Clear) and
+  "the number of Mountains you control as you cast this spell" (Jaws of Stone) are found out as the spell is cast and kept. Should the word be changed while the spell is on the stack, the new one
+  would have to be asked about that moment.
+
+## Left by xmage-tests-3, part 1 (Jan 1)
+
+- **A spell with {X} is never offered with an ability that depends on the mana value its X gives it** (M; 601.2b, 202.3e; `granted_casting_keyword` in `casting.rs`). Henzie "Toolbox" Torre: "Each creature spell you cast with mana value 4 or
+  greater has blitz." The player announces the alternative cost and then X in the same step, so Walking Ballista ({X}{X}) can be cast with blitz for X = 2 or more, and an X of 1 makes the casting illegal (as 601.3a-b let a player consider
+  the choices to come for prohibitions and flash). We look at the card with X as 0, so blitz isn't offered at all. The fix would offer it if some X makes the spell qualify, and keep X from being less. Plays it: XMage's
+  `HenzieToolboxTorreTest#test_XCost_DoubleX_LowManaValue_CantUseBlitz` (its other tests of X need the translator's `getPermanent`).

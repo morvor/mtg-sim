@@ -10,8 +10,8 @@ use super::java;
 use super::java::{Class, Expr, LambdaBody, Method, Stmt};
 use crate::scenario::run::split_how;
 use crate::scenario::{
-    Act, Among, Attack, Check, Filler, Op, Placement, Queue, Say, Scenario, Seat, SeatSetup, Step,
-    Table, Target, When, Where,
+    Act, Among, Attack, Check, Filler, Forbidden, Later, Op, Placement, Queue, Refused, Say,
+    Scenario, Seat, SeatSetup, Step, Table, Target, When, Where,
 };
 use mtg_engine::keywords::KeywordKind;
 use std::collections::{BTreeMap, HashMap};
@@ -31,6 +31,9 @@ const BASES: &[&str] = &[
     "CardTestCommander3PlayersFFA",
     "CardTestCommanderDuelBase",
 ];
+/// Why a test isn't translated that expects an error about how the test is written (an answer
+/// it doesn't give, a command XMage doesn't know).
+const NOT_OF_THE_RULES: &str = "a test expecting an error that isn't of the rules";
 /// Statements a test may run (a loop that doesn't end isn't translated).
 const FUEL: u32 = 200_000;
 
@@ -40,6 +43,8 @@ pub struct TestId {
     pub id: String,
     class: Rc<Class>,
     method: Method,
+    /// It passes only if it ends with an exception.
+    throws: bool,
     /// Why it isn't to be translated at all: it's ignored, abstract...
     pub skip: Option<String>,
 }
@@ -105,8 +110,6 @@ impl Source {
                         || c.annotations.iter().any(|a| a.name.ends_with("Ignore"));
                     let skip = if ignored {
                         Some("ignored by XMage".to_string())
-                    } else if test.args.contains("expected") {
-                        Some("a test expecting an exception".to_string())
                     } else if c.annotations.iter().any(|a| a.name.ends_with("RunWith")) {
                         Some("a parameterized class".to_string())
                     } else {
@@ -122,6 +125,7 @@ impl Source {
                         id: format!("{class}#{}", m.name),
                         class: c.clone(),
                         method: m.clone(),
+                        throws: test.args.contains("expected"),
                         skip,
                     });
                 }
@@ -188,12 +192,12 @@ impl Source {
             life: 20,
             stop: (2, Step::Untap),
             fuel: FUEL,
+            thrown: false,
+            refused: 0,
+            back: None,
+            planar: false,
         };
-        for c in all.iter().rev() {
-            for k in &c.constructors {
-                it.body(k, vec![])?;
-            }
-        }
+        it.construct(0, vec![])?;
         let game = it.call(None, "createNewGameAndPlayers", &[])?;
         let table = it.table(&game)?;
         it.life = table.life;
@@ -206,6 +210,23 @@ impl Source {
             }
         }
         it.body(&t.method, vec![])?;
+        if t.throws {
+            // What went wrong isn't said: something of what the players were to do.
+            let run = it.ops.iter().position(|o| matches!(o, Op::Run { .. }));
+            it.ops.truncate(run.map_or(0, |i| i + 1));
+            it.thrown = true;
+            // (Without an answer, it's the lack of one.)
+            if it.ops.iter().any(|o| matches!(o, Op::Answer { .. })) {
+                it.ops.push(Op::Refused(Refused {
+                    seat: None,
+                    what: Forbidden::Anything,
+                }));
+                it.refused = 1;
+            }
+        }
+        if it.thrown && it.refused == 0 {
+            return Err(NOT_OF_THE_RULES.into());
+        }
         if !it.ops.iter().any(|o| matches!(o, Op::Run { .. })) {
             return Err("a test that doesn't play a game".into());
         }
@@ -223,9 +244,16 @@ impl Source {
                 library,
             });
             commanders.extend(side.into_iter().map(|card| {
+                let companion = mtg_data::cards().by_name(&card).is_some_and(|c| {
+                    let text = c.oracle_text.as_deref().unwrap_or_default();
+                    text.starts_with("Companion ")
+                });
                 Op::Place(Placement {
                     seat: i as Seat,
-                    zone: Where::Command,
+                    zone: match companion {
+                        true => Where::Sideboard,
+                        false => Where::Command,
+                    },
                     card,
                     tapped: false,
                     label: None,
@@ -313,6 +341,9 @@ enum Value {
     /// `new C(args)`, `C.getInstance()`.
     Obj(String, Vec<Value>),
     Lambda(Vec<String>, Rc<LambdaBody>, Vec<HashMap<String, Value>>),
+    /// The exception a game the rules don't allow ends with, and its message.
+    Thrown,
+    Message,
 }
 
 use Value as V;
@@ -341,6 +372,14 @@ struct Interp<'a> {
     life: i32,
     stop: (u32, Step),
     fuel: u32,
+    /// The test expects `execute()` to end with an exception.
+    thrown: bool,
+    /// How many [`Op::Refused`] that exception's message gave.
+    refused: u32,
+    /// What is done after a rollback, as long as the test is adding to it.
+    back: Option<Vec<Later>>,
+    /// The last thing a player was to do is to roll the planar die.
+    planar: bool,
 }
 
 /// The game a test sets up, but for its players' decks.
@@ -424,6 +463,108 @@ impl Interp<'_> {
             Flow::Return(v) => v,
             _ => V::Unit,
         })
+    }
+
+    /// Runs the constructor of a class of the chain, and before it that of the class it
+    /// extends, with what it passes it.
+    fn construct(&mut self, at: usize, args: Vec<Value>) -> R<()> {
+        let Some(c) = self.chain.get(at).cloned() else {
+            return Ok(());
+        };
+        let own = c.constructors.iter().filter(|k| k.name != "{}");
+        let fits = |k: &&Method| k.params.len() == args.len();
+        let own = own.clone().find(fits).or(own.clone().next());
+        let Some(k) = own else {
+            self.construct(at + 1, vec![])?;
+            return self.initialize(&c);
+        };
+        if k.params.len() != args.len() {
+            return Err("a constructor with other arguments".into());
+        }
+        let stmts = java::parse_body(&k.body)?;
+        let names = k.params.iter().map(|(_, n)| n.clone());
+        self.frames.push(vec![names.zip(args).collect()]);
+        let (up, rest) = match stmts.first() {
+            Some(Stmt::Expr(Expr::Call(None, n, a))) if n == "super" => (a.as_slice(), 1),
+            _ => (&[][..], 0),
+        };
+        let r = self
+            .exprs(up)
+            .and_then(|up| self.construct(at + 1, up))
+            .and_then(|()| self.initialize(&c))
+            .and_then(|()| self.block(&stmts[rest..]));
+        self.frames.pop();
+        r.map(|_| ())
+    }
+
+    fn initialize(&mut self, c: &Class) -> R<()> {
+        for k in c.constructors.iter().filter(|k| k.name == "{}") {
+            self.body(k, vec![])?;
+        }
+        Ok(())
+    }
+
+    /// `try { ...; execute(); fail("..."); } catch (Throwable e) { .. }`: a game the test
+    /// expects XMage to refuse something in, which the exception's message names. (What
+    /// follows `execute()` in the block isn't reached.)
+    fn refusal(&mut self, body: &[Stmt], catches: &[(String, String, Vec<Stmt>)]) -> R<Flow> {
+        let runs = |ops: &[Op]| ops.iter().filter(|o| matches!(o, Op::Run { .. })).count();
+        let before = runs(&self.ops);
+        self.scopes().push(HashMap::new());
+        for s in body {
+            self.stmt(s)?;
+            if runs(&self.ops) > before {
+                break;
+            }
+        }
+        self.scopes().pop();
+        let [(_, name, handler)] = catches else {
+            return Err("a try statement with several handlers".into());
+        };
+        if runs(&self.ops) == before {
+            return Err("a try statement without a game".into());
+        }
+        self.thrown = true;
+        self.scopes()
+            .push(HashMap::from([(name.clone(), V::Thrown)]));
+        let r = self.block(handler);
+        self.scopes().pop();
+        // (`if (!e.getMessage().contains("...")) fail(...)`.)
+        r.map_err(|e| match self.refused {
+            0 => NOT_OF_THE_RULES.to_string(),
+            _ => e,
+        })
+    }
+
+    /// Takes it that the exception's message has this in it; false if it's nothing the rules
+    /// have the game refuse.
+    fn said(&mut self, text: &str) -> bool {
+        let Some(r) = refused(text, &self.seats) else {
+            return false;
+        };
+        // (XMage has creatures that must block do it before the blocks a test asks for, and
+        // then refuses those: no rule does.)
+        if let Forbidden::Block(a) = &r.what {
+            let of = |op: &&Op| matches!(op, Op::Do { act: Act::Block { attacker, .. }, .. } if attacker == a);
+            let again = text.contains(" already blocking ");
+            let blocks = |op: &&Op| {
+                matches!(
+                    op,
+                    Op::Do {
+                        act: Act::Block { .. },
+                        ..
+                    }
+                )
+            };
+            if self.ops.iter().find(of).is_none()
+                || again && self.ops.iter().filter(blocks).count() < 2
+            {
+                return false;
+            }
+        }
+        self.ops.push(Op::Refused(r));
+        self.refused += 1;
+        true
     }
 
     fn block(&mut self, s: &[Stmt]) -> R<Flow> {
@@ -525,7 +666,44 @@ impl Interp<'_> {
             Stmt::Break => return Ok(Flow::Break),
             Stmt::Continue => return Ok(Flow::Continue),
             Stmt::Throw(_) => return Err("a throw statement".into()),
-            Stmt::Try(..) => return Err("a try statement (a test that expects to fail)".into()),
+            Stmt::Try(body, catches, _) => return self.refusal(body, catches),
+            Stmt::Assert(e) => match self.expr(e)? {
+                V::Bool(true) => {}
+                V::Bool(false) => return Err("a test that fails itself".into()),
+                V::Now(c) => {
+                    self.check(*c)?;
+                }
+                _ => return Err("a condition that isn't known".into()),
+            },
+            Stmt::Switch(of, cases) => return self.switch(of, cases),
+        }
+        Ok(Flow::Next)
+    }
+
+    fn switch(&mut self, of: &Expr, cases: &[(Option<Expr>, Vec<Stmt>)]) -> R<Flow> {
+        let v = self.expr(of)?;
+        let mut at = cases.iter().position(|(c, _)| c.is_none());
+        for (i, (c, _)) in cases.iter().enumerate() {
+            let is = match (c, &v) {
+                (None, _) => false,
+                // (An enum's constant goes by its own name.)
+                (Some(Expr::Name(n)), V::Const(_, k)) => n == k,
+                (Some(c), _) => {
+                    let c = self.expr(c)?;
+                    matches!(binary("==", v.clone(), c, &self.seats)?, V::Bool(true))
+                }
+            };
+            if is {
+                at = Some(i);
+                break;
+            }
+        }
+        for (_, body) in &cases[at.unwrap_or(cases.len())..] {
+            match self.block(body)? {
+                Flow::Next => {}
+                Flow::Break => break,
+                f => return Ok(f),
+            }
         }
         Ok(Flow::Next)
     }
@@ -584,6 +762,7 @@ impl Interp<'_> {
             "NO_TARGET" | "TARGET_SKIP" | "CHOICE_SKIP" | "MODE_SKIP" => {
                 return self.constant("TestPlayer", n)
             }
+            "ACTIVATE_ABILITY" => return Ok(V::Str("activate:".into())),
             _ => {}
         }
         if let Some(v) = self.fields.get(n) {
@@ -662,7 +841,7 @@ impl Interp<'_> {
         Ok(match e {
             Expr::Int(n) => V::Int(*n),
             Expr::Float(f) => return Err(format!("the number {f}")),
-            Expr::Str(s) => V::Str(s.clone()),
+            Expr::Str(s) => V::Str(spelled(s)),
             Expr::Char(c) => V::Str(c.to_string()),
             Expr::Bool(b) => V::Bool(*b),
             Expr::Null => V::Null,
@@ -830,6 +1009,12 @@ impl Interp<'_> {
                                 self.ops.push(Op::Day { is: *is });
                                 return Ok(V::Unit);
                             }
+                            ("rollbackTurns", [V::Int(turns)]) if ran => {
+                                self.ops.push(Op::Rollback {
+                                    turns: *turns as u32,
+                                });
+                                return Ok(V::Unit);
+                            }
                             _ => {}
                         }
                         return Err(format!("currentGame.{n}"));
@@ -927,6 +1112,9 @@ impl Interp<'_> {
                 let v: R<Vec<String>> = v.iter().map(|x| show(x, &self.seats)).collect();
                 return Ok(V::Str(v?.join(sep)));
             }
+            ("Collections", "emptyList", []) => return Ok(V::List(vec![])),
+            ("Objects", "equals", [V::Str(a), V::Str(b)]) => return Ok(V::Bool(a == b)),
+            ("Objects", "equals", [V::Int(a), V::Int(b)]) => return Ok(V::Bool(a == b)),
             ("Math", "max", [V::Int(a), V::Int(b)]) => return Ok(V::Int(*a.max(b))),
             ("Math", "min", [V::Int(a), V::Int(b)]) => return Ok(V::Int(*a.min(b))),
             ("Integer", "valueOf" | "parseInt", [V::Int(a)]) => return Ok(V::Int(*a)),
@@ -978,6 +1166,11 @@ impl Interp<'_> {
                 a.extend(args);
                 return self.api(f, a);
             }
+            (V::Thrown, "getMessage", []) => V::Message,
+            (V::Message, "contains" | "startsWith" | "equals", [V::Str(x)]) => {
+                V::Bool(self.said(x))
+            }
+            (V::Message, "split", _) => V::List(vec![V::Message]),
             (V::Str(s), "equals", [V::Str(x)]) => V::Bool(s == x),
             (V::Str(s), "contains", [V::Str(x)]) => V::Bool(s.contains(x.as_str())),
             (V::Str(s), "startsWith", [V::Str(x)]) => V::Bool(s.starts_with(x.as_str())),
@@ -1025,12 +1218,21 @@ impl Interp<'_> {
     // ------------------------------------------------------------------
 
     fn act(&mut self, seat: Seat, turn: i64, step: Step, act: Act) -> R<Value> {
-        self.ops.push(Op::Do {
-            seat,
-            turn: turn as u32,
-            step,
-            act,
-        });
+        let turn = turn as u32;
+        match &mut self.back {
+            Some(then) => then.push(Later {
+                seat,
+                turn,
+                step,
+                act,
+            }),
+            None => self.ops.push(Op::Do {
+                seat,
+                turn,
+                step,
+                act,
+            }),
+        }
         Ok(V::Unit)
     }
 
@@ -1051,6 +1253,14 @@ impl Interp<'_> {
                 let step = step(s).ok_or_else(|| format!("PhaseStep.{s}"))?;
                 return self.at_step(n, *turn, step, rest);
             }
+        }
+        if n == "addPlane" {
+            let [V::Player(p), V::Const(_, k)] = args.as_slice() else {
+                return Err("addPlane with other arguments".into());
+            };
+            let card = plane(k).ok_or_else(|| format!("Planes.{k}"))?;
+            self.add_card(*p, Where::Plane, &card, 1, false);
+            return Ok(V::Unit);
         }
         if n.starts_with("check") {
             return self.check_at(n, &args);
@@ -1174,7 +1384,26 @@ impl Interp<'_> {
                 return self.answer(*p, Queue::Choice, Say::Coin(*b))
             }
             ("setDieRollResult", [V::Player(p), V::Int(x)]) => {
-                return self.answer(*p, Queue::Choice, Say::Die(*x as u32))
+                // (XMage's planar die: 1 is chaos. Ours: 2, and 3 and up are blank.)
+                let x = match (self.planar, x) {
+                    (false, x) => *x as u32,
+                    (true, 1) => 2,
+                    (true, _) => 3,
+                };
+                return self.answer(*p, Queue::Choice, Say::Die(x));
+            }
+            ("rollbackAfterActionsStart", []) => self.back = Some(vec![]),
+            ("rollbackAfterActionsEnd", []) => {
+                let acts = self.back.take().unwrap_or_default();
+                let last = self.ops.iter_mut().rev().find_map(|o| match o {
+                    Op::Do {
+                        act: Act::Rollback { then, .. },
+                        ..
+                    } => Some(then),
+                    _ => None,
+                });
+                last.ok_or("rollbackAfterActionsEnd without a rollback")?
+                    .extend(acts);
             }
             ("addTarget", [V::Player(p), what, rest @ ..]) => {
                 let say = match what {
@@ -1240,6 +1469,13 @@ impl Interp<'_> {
     fn at_step(&mut self, n: &str, turn: i64, step: Step, rest: &[Value]) -> R<Value> {
         let other = || Err(format!("{n} with other arguments"));
         match (n, rest) {
+            ("rollbackTurns", [V::Player(p), V::Int(turns)]) => {
+                let act = Act::Rollback {
+                    turns: *turns as u32,
+                    then: vec![],
+                };
+                self.act(*p, turn, step, act)
+            }
             ("setStopAt", []) => {
                 self.stop = (turn as u32, step);
                 Ok(V::Unit)
@@ -1280,8 +1516,18 @@ impl Interp<'_> {
                         when = Some(When::OnTopOfStack(top.clone()));
                         targets(t, &self.seats)?
                     }
+                    // (Nothing to target, but something to wait for.)
+                    [V::Null, V::Str(s)] => {
+                        when = (!s.is_empty()).then(|| When::OnStack(s.clone()));
+                        vec![]
+                    }
+                    [V::Null, V::Str(s), V::Const(_, k)] => {
+                        when = Some(clause(k, s)?);
+                        vec![]
+                    }
                     _ => return other(),
                 };
+                self.planar = false;
                 let c = object(c)?;
                 if c.contains('$') {
                     return Err("a raw command".into());
@@ -1329,10 +1575,8 @@ impl Interp<'_> {
                         when = Some(clause(k, s)?);
                         targets(t, &self.seats)?
                     }
-                    [V::Null, V::Str(s), V::Const(_, k)] => {
-                        when = Some(clause(k, s)?);
-                        vec![]
-                    }
+                    // (XMage reads a condition only after a target.)
+                    [V::Null, V::Str(_)] | [V::Null, V::Str(_), V::Const(..)] => vec![],
                     [V::List(v)] => {
                         let v: R<Vec<String>> = v.iter().map(|x| show(x, &self.seats)).collect();
                         targets(&v?.join("^"), &self.seats)?
@@ -1344,6 +1588,7 @@ impl Interp<'_> {
                     _ => return other(),
                 };
                 let (source, ability) = ability_text(a)?;
+                self.planar = ability.contains(": Roll the planar");
                 let act = Act::Activate {
                     source,
                     ability,
@@ -1611,6 +1856,12 @@ impl Interp<'_> {
                     Err("a test that fails itself".into())
                 }
             }
+            ("assertEquals", [.., V::Str(x), V::Message] | [.., V::Message, V::Str(x)]) => {
+                return match self.said(x) {
+                    true => Ok(V::Unit),
+                    false => Err(NOT_OF_THE_RULES.into()),
+                };
+            }
             ("assertEquals", [.., a, b]) => {
                 return match (show(a, &self.seats), show(b, &self.seats)) {
                     (Ok(a), Ok(b)) if a == b => Ok(V::Unit),
@@ -1668,6 +1919,38 @@ impl Interp<'_> {
                         [V::Int(n)] => u(n),
                         _ => 1,
                     }),
+                }
+            }
+            ("assertAbilityCount", [V::Player(p), V::Str(c), k, V::Int(x)]) => Check::Abilities {
+                seat: *p,
+                name: object(c)?,
+                ability: ability_kind(k)?,
+                n: u(x),
+            },
+            // (One permanent with that name, which has each of them.)
+            ("assertAbilities", [V::Player(p), V::Str(c), all]) => {
+                let all = match all {
+                    V::List(v) => v.clone(),
+                    V::Obj(c, a) if c == "AbilitiesImpl" => match a.as_slice() {
+                        [V::List(v)] => v.clone(),
+                        v => v.to_vec(),
+                    },
+                    _ => return Err("assertAbilities with other arguments".into()),
+                };
+                let name = object(c)?;
+                for k in &all {
+                    self.check(Check::Keyword {
+                        seat: *p,
+                        name: name.clone(),
+                        keyword: keyword(k)?,
+                        has: true,
+                        of: Some(1),
+                    })?;
+                }
+                Check::Permanents {
+                    seat: *p,
+                    name: Some(name),
+                    n: 1,
                 }
             }
             ("assertPermanentCount", [V::Player(p), V::Int(x)]) => Check::Permanents {
@@ -1887,6 +2170,7 @@ fn show(v: &Value, seats: &[String]) -> R<String> {
         V::Bool(b) => b.to_string(),
         V::Str(s) => s.clone(),
         V::Player(p) => seats[*p as usize].to_string(),
+        V::Message => "(what went wrong)".into(),
         v => return Err(format!("the text of {}", kind(v))),
     })
 }
@@ -1910,6 +2194,7 @@ fn binary(op: &str, a: Value, b: Value, seats: &[String]) -> R<Value> {
         ("&&", V::Bool(x), V::Bool(y)) => V::Bool(*x && *y),
         ("||", V::Bool(x), V::Bool(y)) => V::Bool(*x || *y),
         ("==", V::Player(x), V::Player(y)) => V::Bool(x == y),
+        ("==", V::Str(x), V::Str(y)) => V::Bool(x == y),
         ("==", V::Null, V::Null) => V::Bool(true),
         ("!=", V::Null, V::Null) => V::Bool(false),
         ("==", V::Null, _) | ("==", _, V::Null) => V::Bool(false),
@@ -2048,6 +2333,9 @@ fn choice(s: &str) -> R<Say> {
         "Yes" => Say::Yes,
         "No" => Say::No,
         "[choice_skip]" => Say::Stop,
+        // The roll of the planar die to keep.
+        "Chaos Roll" => Say::Pick(vec!["Keep the chaos symbol".into()]),
+        "Blank Roll" => Say::Pick(vec!["Keep a blank face".into()]),
         "[flipcoin_true]" => Say::Coin(true),
         "[flipcoin_false]" => Say::Coin(false),
         "[skip_failed_command]" | "[mana_cancel]" => return Err(format!("the choice {s}")),
@@ -2175,13 +2463,175 @@ fn colors(v: &Value) -> R<String> {
     })
 }
 
-/// The keyword ability an XMage class stands for.
+/// What an exception's message says the game refused, if it's something the rules forbid:
+/// that an action, an attack or a block couldn't be made, or that a choice wasn't offered.
+fn refused(text: &str, seats: &[String]) -> Option<Refused> {
+    let seat = |n: &str| seats.iter().position(|s| s == n).map(|i| i as Seat);
+    let any = |what| Some(Refused { seat: None, what });
+    if let Some((_, r)) = text.split_once("Player ") {
+        if let Some((who, _)) = r.split_once(" must have 0 actions but found 1") {
+            let what = Forbidden::Deed;
+            return Some(Refused {
+                seat: Some(seat(who)?),
+                what,
+            });
+        }
+    }
+    if let Some((_, r)) = text.split_once("Can't find available command - attack:") {
+        let name = r.split('$').next()?;
+        return any(Forbidden::Attack(name.into()));
+    }
+    if let Some((_, r)) = text.split_once("Can't use mode: ") {
+        return any(Forbidden::Choice(Some(format!("mode {r}"))));
+    }
+    if let Some((_, r)) = text.split_once("Found wrong X value = ") {
+        return any(Forbidden::Choice(Some(r.into())));
+    }
+    if let Some((one, _)) = text.split_once("], but not used") {
+        let (_, name) = one.rsplit_once('[')?;
+        let name = name.strip_prefix("targetPlayer=").unwrap_or(name);
+        return any(Forbidden::Choice(Some(name.into())));
+    }
+    if text == "setup good targets" || text.ends_with("Targets list was setup by addTarget") {
+        return any(Forbidden::Choice(None));
+    }
+    if let Some((attacker, r)) = text.split_once(" is blocked by ") {
+        if r.contains(" creature(s). It ") {
+            return any(Forbidden::Block(attacker.into()));
+        }
+    }
+    if let Some((_, r)) = text.split_once(" cannot block ") {
+        let (attacker, _) = r.split_once(" it is already blocking the maximum")?;
+        return any(Forbidden::Block(attacker.into()));
+    }
+    let act = text
+        .strip_prefix("Can't find ability to activate command: ")
+        .unwrap_or(text);
+    let act = act.split('$').next()?.trim();
+    let begins = ["Cast ", "Play ", "{", "-", "+", "Sacrifice"];
+    begins
+        .iter()
+        .any(|b| act.starts_with(b))
+        .then(|| any(Forbidden::Act(act.into())))?
+}
+
+/// `PLANE_FEEDING_GROUNDS`: the plane card "Feeding Grounds".
+fn plane(k: &str) -> Option<String> {
+    let want = plain_name(&k.strip_prefix("PLANE_")?.replace('_', " "));
+    let cards = mtg_data::cards();
+    let is = |c: &&mtg_data::scryfall::ScryfallCard| {
+        c.type_line
+            .as_deref()
+            .is_some_and(|t| t.starts_with("Plane "))
+            && plain_name(&c.name) == want
+    };
+    cards.iter().find(is).map(|c| c.name.to_string())
+}
+
+/// Letters and digits only, in lower case, without accents.
+fn plain_name(n: &str) -> String {
+    let low: String = n.chars().map(unaccented).collect();
+    let keep = |c: &char| c.is_alphanumeric();
+    low.to_lowercase().chars().filter(keep).collect()
+}
+
+fn unaccented(c: char) -> char {
+    match c {
+        'á' | 'à' | 'â' | 'ä' | 'ã' | 'å' => 'a',
+        'é' | 'è' | 'ê' | 'ë' => 'e',
+        'í' | 'ì' | 'î' | 'ï' => 'i',
+        'ó' | 'ò' | 'ô' | 'ö' | 'õ' => 'o',
+        'ú' | 'ù' | 'û' | 'ü' => 'u',
+        'ñ' => 'n',
+        'Á' | 'À' | 'Â' | 'Ä' | 'Å' => 'A',
+        'É' | 'È' | 'Ê' | 'Ë' => 'E',
+        'Í' | 'Î' => 'I',
+        'Ó' | 'Ö' | 'Ô' => 'O',
+        'Ú' | 'Û' | 'Ü' => 'U',
+        c => c,
+    }
+}
+
+/// The text with the accents our data has in cards' names (`Khârn the Betrayer`), which
+/// XMage's names don't.
+fn spelled(s: &str) -> String {
+    use std::sync::OnceLock;
+    static NAMES: OnceLock<Vec<(String, String)>> = OnceLock::new();
+    let names = NAMES.get_or_init(|| {
+        let faces = mtg_data::cards()
+            .iter()
+            .flat_map(|c| c.name.split(" // ").map(str::to_string));
+        let with = faces.filter(|n| n.chars().any(|c| unaccented(c) != c));
+        let mut v: Vec<_> = with
+            .map(|n| (n.chars().map(unaccented).collect::<String>(), n))
+            .collect();
+        // (A longer name first, and none that is a card's own.)
+        v.sort_by_key(|(n, _)| std::cmp::Reverse(n.len()));
+        v.dedup();
+        v
+    });
+    let mut out = s.to_string();
+    for (plain, name) in names {
+        let Some(i) = out.find(plain.as_str()) else {
+            continue;
+        };
+        let word = |c: Option<char>| c.is_some_and(char::is_alphanumeric);
+        let (before, after) = (&out[..i], &out[i + plain.len()..]);
+        let whole = !word(before.chars().last()) && !word(after.chars().next());
+        if whole && mtg_data::cards().by_name(s).is_none() {
+            out = format!("{before}{name}{after}");
+        }
+    }
+    out
+}
+
+/// What `assertAbilityCount` counts.
+fn ability_kind(v: &Value) -> R<String> {
+    let V::Const(class, _) = v else {
+        return Err("an ability".into());
+    };
+    Ok(match class.as_str() {
+        "SagaAbility" => "chapter".into(),
+        "SimpleActivatedAbility" => "activated".into(),
+        "BeginningOfUpkeepTriggeredAbility" => "\"at the beginning of your upkeep".into(),
+        "WerewolfFrontTriggeredAbility" => {
+            "\"at the beginning of each upkeep, if no spells were cast last turn".into()
+        }
+        _ => return keyword(v),
+    })
+}
+
+/// The keyword ability (or the text, after a quotation mark) an XMage class stands for.
 fn keyword(v: &Value) -> R<String> {
     let (class, args) = match v {
         V::Const(c, k) if k == "class" => (c, &[][..]),
         V::Obj(c, a) => (c, a.as_slice()),
         _ => return Err("an ability".into()),
     };
+    let mana = match class.as_str() {
+        "WhiteManaAbility" => "{W}",
+        "BlueManaAbility" => "{U}",
+        "BlackManaAbility" => "{B}",
+        "RedManaAbility" => "{R}",
+        "GreenManaAbility" => "{G}",
+        "ColorlessManaAbility" => "{C}",
+        "AnyColorManaAbility" => "one mana of any color",
+        _ => "",
+    };
+    if !mana.is_empty() && args.is_empty() {
+        return Ok(format!("\"{{T}}: Add {mana}."));
+    }
+    match (class.as_str(), args) {
+        // (Whether the reminder text is shown.)
+        ("MenaceAbility", [V::Bool(_)]) => return Ok("menace".into()),
+        ("TreasureAbility", [V::Bool(token)]) => {
+            let this = if *token { "token" } else { "artifact" };
+            return Ok(format!(
+                "\"{{T}}, Sacrifice this {this}: Add one mana of any color."
+            ));
+        }
+        _ => {}
+    }
     let base = class.strip_suffix("Ability").unwrap_or(class);
     let mut name = String::new();
     for c in base.chars() {
@@ -2239,7 +2689,41 @@ mod tests {
         assert_eq!(subtype("POWER_PLANT"), "Power-Plant");
         let k = V::Obj("FirstStrikeAbility".into(), vec![]);
         assert_eq!(keyword(&k).unwrap(), "first strike");
-        assert!(keyword(&V::Obj("GreenManaAbility".into(), vec![])).is_err());
+        let green = V::Obj("GreenManaAbility".into(), vec![]);
+        assert_eq!(keyword(&green).unwrap(), "\"{T}: Add {G}.");
+        assert!(keyword(&V::Obj("LicidAbility".into(), vec![])).is_err());
+    }
+
+    /// Names our data has with accents, and those of planes.
+    #[test]
+    fn names_our_data_spells_otherwise() {
+        let gilraen = mtg_data::cards()
+            .iter()
+            .find(|c| plain_name(&c.name) == "gilraendunedainprotector")
+            .expect("the card");
+        assert_eq!(spelled("Gilraen, Dunedain Protector"), &*gilraen.name);
+        let cast = format!("Cast {}", gilraen.name);
+        assert_eq!(spelled("Cast Gilraen, Dunedain Protector"), cast);
+        assert_eq!(spelled("Cast Shock"), "Cast Shock");
+        assert_eq!(plane("PLANE_FEEDING_GROUNDS").unwrap(), "Feeding Grounds");
+        assert!(plane("PLANE_SHOCK").is_none());
+    }
+
+    /// Which errors are refusals the rules define; the others are left.
+    #[test]
+    fn what_an_expected_error_refuses() {
+        let seats = ["PlayerA".to_string(), "PlayerB".to_string()];
+        let what = |text: &str| refused(text, &seats).map(|r| (r.seat, r.what));
+        let act = "Can't find ability to activate command: Cast Shock$target=Bear";
+        let cast = Forbidden::Act("Cast Shock".into());
+        assert_eq!(what(act), Some((None, cast)));
+        assert_eq!(
+            what("Player PlayerB must have 0 actions but found 1"),
+            Some((Some(1), Forbidden::Deed))
+        );
+        let mode = Forbidden::Choice(Some("mode 2".into()));
+        assert_eq!(what("Can't use mode: 2"), Some((None, mode)));
+        assert_eq!(what("Missing something of the program's"), None);
     }
 
     #[test]

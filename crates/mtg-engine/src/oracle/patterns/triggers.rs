@@ -518,7 +518,7 @@ fn qualify(cond: TriggerCond, tail: &str) -> Option<TriggerCond> {
         },
         "during an opponent's turn" | "during each opponent's turn" => TriggerCond::Where {
             trigger: Box::new(cond),
-            cond: Condition::NotYourTurn,
+            cond: Condition::opponents_turn(),
         },
         _ => return None,
     })
@@ -932,7 +932,7 @@ fn parse_cast(who: PlayerRel, t: &str) -> Option<Parsed> {
                 // "That player" is the opponent whose turn it is (Blightwing Bandit).
                 let c = TriggerCond::Where {
                     trigger: Box::new(base),
-                    cond: Condition::NotYourTurn,
+                    cond: Condition::opponents_turn(),
                 };
                 return Some((c, spell(), PlayerRef::ActivePlayer));
             }
@@ -1124,7 +1124,7 @@ pub fn parse_spell_phrase(x: &str) -> Option<(Filter, Option<Condition>)> {
             .strip_prefix("during an opponent's turn")
             .or_else(|| t.strip_prefix("during each opponent's turn"))
         {
-            cond = Some(Condition::NotYourTurn);
+            cond = Some(Condition::opponents_turn());
             rest = r;
             continue;
         }

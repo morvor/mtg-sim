@@ -137,7 +137,7 @@ pub(crate) fn during(r: &str) -> Option<Clause> {
     let (c, t) = match r {
         "your turn" | "their turn" => (Condition::YourTurn, Some(ActivationTiming::YourTurn)),
         "an opponent's turn" => (
-            Condition::NotYourTurn,
+            Condition::opponents_turn(),
             Some(ActivationTiming::OpponentsTurn),
         ),
         "your upkeep" | "their upkeep" => (
@@ -145,7 +145,10 @@ pub(crate) fn during(r: &str) -> Option<Clause> {
             Some(ActivationTiming::YourUpkeep),
         ),
         "any upkeep step" | "any upkeep" | "each upkeep" => (phase(PhaseCond::Upkeep), None),
-        "an opponent's upkeep" => (and2(Condition::NotYourTurn, phase(PhaseCond::Upkeep)), None),
+        "an opponent's upkeep" => (
+            and2(Condition::opponents_turn(), phase(PhaseCond::Upkeep)),
+            None,
+        ),
         "your draw step" | "their draw step" => {
             (and2(Condition::YourTurn, custom(DRAW_STEP)), None)
         }

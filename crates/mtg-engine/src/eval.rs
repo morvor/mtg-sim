@@ -912,7 +912,14 @@ impl Game {
         let c = view.chars(self, id);
         match f {
             Filter::Any => true,
-            Filter::And(v) => v.iter().all(|x| self.matches_view(view, id, x, ctx)),
+            Filter::And(v) => v.iter().all(|x| {
+                // "The first [quality] spell you cast each turn": the other parts are the
+                // quality.
+                if crate::kw::first_spell_each_turn::is_marker(x) {
+                    return crate::kw::first_spell_each_turn::is_first(self, id, v, ctx);
+                }
+                self.matches_view(view, id, x, ctx)
+            }),
             Filter::Or(v) => v.iter().any(|x| self.matches_view(view, id, x, ctx)),
             Filter::Not(x) => !self.matches_view(view, id, x, ctx),
             Filter::Type(t) => c.card_types.contains(*t),
@@ -1699,6 +1706,17 @@ impl Game {
                     p => p,
                 });
                 crate::merge::once_each(self, before.collect())
+            }
+            // "If a creature dealt damage by ~ this turn died, put that card onto the
+            // battlefield".
+            Sel::Matching(inner, Filter::InZone(z))
+                if matches!(**inner, Sel::ThisTurn(_)) && *z != ZoneKind::Battlefield =>
+            {
+                let moved = self.eval_sel_objects(inner, ctx);
+                crate::merge::found_where_put(self, moved, *z)
+                    .into_iter()
+                    .map(Entity::Object)
+                    .collect()
             }
             Sel::Matching(inner, f) => self
                 .eval_sel(inner, ctx)

@@ -392,6 +392,7 @@ fn found_card_onto_battlefield_instead(l: &str, prev: &mut Effect, b: &mut Build
         reveal,
         dests: vec![],
         shuffle: SearchShuffle::No,
+        for_each: false,
     }));
     let it = Sel::Var(vars::IT);
     *last = Effect::seq(vec![

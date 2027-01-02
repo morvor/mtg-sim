@@ -323,7 +323,7 @@ fn timing_condition(s: &str) -> Option<Condition> {
         ("during combat on your turn", Some(Condition::YourTurn)),
         (
             "during combat on an opponent's turn",
-            Some(Condition::NotYourTurn),
+            Some(Condition::opponents_turn()),
         ),
         ("during combat", None),
     ] {

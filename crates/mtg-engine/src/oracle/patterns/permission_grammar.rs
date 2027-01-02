@@ -400,7 +400,7 @@ const LEADS: &[Lead] = &[
             return false;
         }
         p.terms.condition = Some(Condition::And(vec![
-            Condition::NotYourTurn,
+            Condition::opponents_turn(),
             Condition::Phase(PhaseCond::EndStep),
         ]));
         true
