@@ -1,5 +1,6 @@
 //! `card-votes [--forge PATH] [--mtgish PATH] [--parun PATH] [--phase FILE] [--summary]
-//! [--card NAME [--dump]] [--examples CLASS[:N]] [--rank N] [--report OUT.tsv] [--all-tokens] [--known]`:
+//! [--card NAME [--dump]] [--examples CLASS[:N]] [--rank N] [--report OUT.tsv]
+//! [--without RULE[,RULE]] [--known]`:
 //! other programs' structured cards beside our compiled ones (item card-votes-1).
 //!
 //! Every source is read at run time from a checkout (or a downloaded file) outside this
@@ -10,9 +11,11 @@
 //!
 //! * `--card NAME`: that card's leads; with `--dump`, every side's facets.
 //! * `--examples CLASS[:N]`: N leads (default 20) of a facet class (`who`, `flt`, ...).
-//! * `--rank N`: leads of rank 1..N only (default 2).
-//! * `--all-tokens`: also what only we read although the ability has words for it (a
-//!   qualifier of the wrong noun): three times as many leads;
+//! * `--rank N`: leads of rank 1..N only (default 2); 3 adds those about which a group's own
+//!   members are divided.
+//! * `--without RULE[,RULE]`: without these mapping rules ([`vote`]), to read what they hide:
+//!   `--without words` also shows what only we read although the ability has words for it (a
+//!   qualifier of the wrong noun), three times as many leads.
 //! * `--known`: the check's power: the old misreadings of docs/ROUNDTRIP.md's table
 //!   (`roundtrip_probe/known_bugs.tsv`) recreated, and how many the vote would have found.
 
@@ -42,6 +45,7 @@ struct Opts {
     dump: bool,
     known: bool,
     examples: Vec<(String, usize)>,
+    without: Vec<String>,
     rank: u8,
 }
 
@@ -64,7 +68,7 @@ fn parse(args: &[String]) -> Opts {
             "--summary" => o.summary = true,
             "--dump" => o.dump = true,
             "--known" => o.known = true,
-            "--all-tokens" => vote::ALL_TOKENS.store(true, std::sync::atomic::Ordering::Relaxed),
+            "--without" => o.without.extend(next().split(',').map(str::to_string)),
             "--examples" => {
                 let v = next();
                 o.examples.push(match v.split_once(':') {
@@ -81,8 +85,21 @@ fn parse(args: &[String]) -> Opts {
     o
 }
 
-/// Every source's faces, by lower-case face name, with their Oracle text if they give one.
-type Cards = HashMap<String, (Face, Option<String>)>;
+/// A source's faces by lower-case name, with their Oracle text if it gives one. Two cards can
+/// have a face of the same name ("Fast" of two split cards): both are kept.
+type Cards = HashMap<String, Vec<(Face, Option<String>)>>;
+
+/// The faces of a source's cards by their names, in the order of the cards' own names, so that
+/// every run reads the same one of several.
+fn by_face(cards: HashMap<String, Vec<(Face, Option<String>)>>) -> Cards {
+    let mut out = Cards::new();
+    for (_, faces) in cards.into_iter().collect::<BTreeMap<_, _>>() {
+        for (f, t) in faces {
+            out.entry(f.name.to_lowercase()).or_default().push((f, t));
+        }
+    }
+    out
+}
 
 struct Sources(BTreeMap<&'static str, Cards>);
 
@@ -90,31 +107,31 @@ impl Sources {
     fn load(o: &Opts) -> Sources {
         let mut m: BTreeMap<&'static str, Cards> = BTreeMap::new();
         let with_text = |v: HashMap<String, Vec<(Face, String)>>| -> Cards {
-            v.into_values()
-                .flatten()
-                .map(|(f, t)| (f.name.to_lowercase(), (f, Some(t))))
-                .collect()
+            by_face(
+                v.into_iter()
+                    .map(|(k, v)| (k, v.into_iter().map(|(f, t)| (f, Some(t))).collect()))
+                    .collect(),
+            )
         };
         if let Some(p) = &o.forge {
             m.insert("forge", with_text(forge::load(p)));
         }
         if let Some(p) = &o.mtgish {
             let v = mtgish::load(p)
-                .into_values()
-                .flatten()
-                .map(|f| (f.name.to_lowercase(), (f, None)))
+                .into_iter()
+                .map(|(k, v)| (k, v.into_iter().map(|f| (f, None)).collect()))
                 .collect();
-            m.insert("mtgish", v);
+            m.insert("mtgish", by_face(v));
         }
         if let Some(p) = &o.parun {
             m.insert("parun", with_text(parun::load(p)));
         }
         if let Some(p) = &o.phase {
             let v = phase::load(p)
-                .into_values()
-                .map(|(f, t)| (f.name.to_lowercase(), (f, Some(t))))
+                .into_iter()
+                .map(|(k, x)| (k, vec![x]))
                 .collect();
-            m.insert("phase", v);
+            m.insert("phase", with_text(v));
         }
         Sources(m)
     }
@@ -129,16 +146,16 @@ impl Sources {
     ) -> BTreeMap<&'static str, &'a Face> {
         let mut out = BTreeMap::new();
         for (s, cards) in &self.0 {
-            let Some((f, t)) = cards.get(&face.to_lowercase()) else {
+            let Some(faces) = cards.get(&face.to_lowercase()) else {
                 continue;
             };
-            if t.as_ref()
-                .is_some_and(|t| norm(t, face) != norm(text, face))
-            {
-                stale.push(s);
-                continue;
+            let same = |t: &String| norm(t, face) == norm(text, face);
+            match faces.iter().find(|(_, t)| t.as_ref().is_none_or(same)) {
+                Some((f, _)) => {
+                    out.insert(*s, f);
+                }
+                None => stale.push(s),
             }
-            out.insert(*s, f);
         }
         out
     }
@@ -232,10 +249,18 @@ struct Row {
 
 pub fn run(args: &[String]) {
     let o = parse(args);
+    if let Some(r) = (o.without.iter()).find(|r| !vote::RULES.contains(&r.as_str())) {
+        eprintln!(
+            "card-votes: no mapping rule {r}; there are: {}",
+            vote::RULES.join(", ")
+        );
+        std::process::exit(2);
+    }
+    vote::without(&o.without);
     let t0 = std::time::Instant::now();
     let src = Sources::load(&o);
     if src.0.is_empty() {
-        eprintln!("usage: mtg-tools card-votes [--forge <checkout>] [--mtgish <data/mtgish.lines.json>] [--parun <checkout>] [--phase <card-data.json>] [--summary] [--card NAME [--dump]] [--examples CLASS[:N]] [--rank N] [--report OUT.tsv] [--all-tokens] [--known]");
+        eprintln!("usage: mtg-tools card-votes [--forge <checkout>] [--mtgish <data/mtgish.lines.json>] [--parun <checkout>] [--phase <card-data.json>] [--summary] [--card NAME [--dump]] [--examples CLASS[:N]] [--rank N] [--report OUT.tsv] [--without RULE[,RULE]] [--known]");
         std::process::exit(2);
     }
     if o.known {
@@ -414,9 +439,9 @@ fn tsv(r: &Row) -> String {
 
 /// The power check: each known old misreading put back, and whether the vote reports it.
 fn known(src: &Sources) {
-    let (mut tried, mut found, mut differs) = (0, 0, 0);
+    let (mut tried, mut found, mut divided, mut differs) = (0, 0, 0, 0);
     let mut why: BTreeMap<(usize, &str), String> = BTreeMap::new();
-    let mut rows: BTreeMap<(usize, &str), (bool, bool, String)> = BTreeMap::new();
+    let mut rows: BTreeMap<(usize, &str), Known> = BTreeMap::new();
     for k in crate::roundtrip_probe::known::all() {
         let bad = match k.misread() {
             None => continue,
@@ -429,42 +454,46 @@ fn known(src: &Sources) {
         let Some(c) = mtg_data::cards().iter().find(|c| c.name == k.card) else {
             continue;
         };
-        let good = CardDef::from_scryfall(c);
+        let good = ours::read(&CardDef::from_scryfall(c));
+        // A misreading recreated by compiling other words keeps the card's real ones: the
+        // sources' abilities are matched, and the words looked up, by them.
+        let mut bad = ours::read(&bad);
+        for (x, y) in good.iter().zip(&mut bad) {
+            if x.abs.len() == y.abs.len() {
+                for (a, b) in x.abs.iter().zip(&mut y.abs) {
+                    b.text = a.text.clone();
+                }
+            }
+        }
         let mut st = Stats::default();
-        let keys = |def: &CardDef, st: &mut Stats| {
-            let mut v: HashSet<(String, String, String)> = HashSet::new();
-            for (face, text) in ours::read(def).iter().zip(&texts(c)) {
+        let keys = |faces: &[Face], st: &mut Stats| {
+            let mut v: HashSet<(bool, String, String, String)> = HashSet::new();
+            for (face, text) in faces.iter().zip(&texts(c)) {
                 let theirs = src.of(&face.name, text, &mut Vec::new());
                 for l in vote::leads(face, &theirs, st) {
-                    if l.rank <= 2 {
-                        v.insert((l.face.clone(), l.facet.clone(), l.ours.clone()));
-                    }
+                    v.insert((l.rank > 2, l.face.clone(), l.facet.clone(), l.ours.clone()));
                 }
             }
             v
         };
         let was = keys(&good, &mut st);
         let now = keys(&bad, &mut st);
-        let new: Vec<String> = now
-            .difference(&was)
-            .map(|(_, f, o)| format!("{f}={o}"))
-            .collect();
-        let changed = ours::read(&good)
-            .iter()
-            .zip(ours::read(&bad).iter())
-            .any(|(a, b)| facet::dump(a) != facet::dump(b));
+        let new = |rank3: bool| -> Vec<String> {
+            let mut v: Vec<String> = (now.difference(&was))
+                .filter(|(r, ..)| *r == rank3)
+                .map(|(_, _, f, o)| format!("{f}={o}"))
+                .collect();
+            v.sort();
+            v
+        };
+        let changed = (good.iter().zip(&bad)).any(|(a, b)| facet::dump(a) != facet::dump(b));
         // What the misreading changed, and what the sources say there.
         let mut w = Vec::new();
-        for ((a, b), text) in ours::read(&good)
-            .iter()
-            .zip(&ours::read(&bad))
-            .zip(&texts(c))
-        {
+        for ((a, b), text) in good.iter().zip(&bad).zip(&texts(c)) {
             let theirs = src.of(&b.name, text, &mut Vec::new());
-            for (x, y) in a.abs.iter().zip(&b.abs) {
+            for (i, (x, y)) in a.abs.iter().zip(&b.abs).enumerate() {
                 let keys: BTreeSet<&String> = x.f.keys().chain(y.f.keys()).collect();
                 for key in keys.into_iter().filter(|k| x.get(k) != y.get(k)) {
-                    let i = b.abs.iter().position(|z| std::ptr::eq(z, y)).unwrap();
                     let say: Vec<String> = theirs
                         .iter()
                         .map(|(s, f)| match vote::align(b, f)[i] {
@@ -481,28 +510,43 @@ fn known(src: &Sources) {
             }
         }
         why.entry((k.row, k.card)).or_insert_with(|| w.join("; "));
-        let e = rows
-            .entry((k.row, k.card))
-            .or_insert((false, false, String::new()));
-        e.0 |= !new.is_empty();
-        e.1 |= changed;
-        if e.2.is_empty() {
-            e.2 = new.join("; ");
+        let e = rows.entry((k.row, k.card)).or_default();
+        e.changed |= changed;
+        if e.found.is_empty() {
+            e.found = new(false).join("; ");
+        }
+        if e.divided.is_empty() {
+            e.divided = new(true).join("; ");
         }
     }
-    for ((row, card), (hit, changed, what)) in &rows {
+    for ((row, card), k) in &rows {
         tried += 1;
-        found += *hit as usize;
-        differs += *changed as usize;
-        let s = match (hit, changed) {
-            (true, _) => "found",
-            (false, true) => "MISSED",
-            _ => "not in the facets",
+        differs += k.changed as usize;
+        let (s, what) = if !k.found.is_empty() {
+            found += 1;
+            ("found", &k.found)
+        } else if !k.divided.is_empty() {
+            divided += 1;
+            ("DIVIDED", &k.divided)
+        } else if k.changed {
+            ("MISSED", &why[&(*row, *card)])
+        } else {
+            ("not in the facets", &why[&(*row, *card)])
         };
-        let what = if *hit { what } else { &why[&(*row, *card)] };
         println!("row {row:3} {card}: {s} {what}");
     }
     println!(
-        "{tried} known misreadings recreated: {found} found by the vote; {differs} change a facet"
+        "{tried} known misreadings recreated: {found} found by the vote, {divided} more only where \
+         a group's own members are divided (rank 3); {differs} change a facet"
     );
+}
+
+/// What the vote makes of one old misreading.
+#[derive(Default)]
+struct Known {
+    /// Its new leads of rank 1 and 2, and those of rank 3.
+    found: String,
+    divided: String,
+    /// Whether it changes any facet of the card.
+    changed: bool,
 }

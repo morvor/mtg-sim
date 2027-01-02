@@ -8,19 +8,17 @@ use super::ours::{owner_of, pt_text, zone_event};
 use serde_json::Value as J;
 use std::collections::HashMap;
 
-/// Cards by lower-case front-face name.
+/// The faces of each card, by the card's line.
 pub fn load(path: &str) -> HashMap<String, Vec<Face>> {
     let text = std::fs::read_to_string(path).unwrap_or_else(|e| panic!("{path}: {e}"));
     let mut out = HashMap::new();
-    for line in text.lines().filter(|l| !l.trim().is_empty()) {
+    for (i, line) in text.lines().enumerate() {
         let Ok(j) = serde_json::from_str::<J>(line) else {
             continue;
         };
         let mut faces = Vec::new();
         faces_of(&j, &mut faces);
-        if let Some(f) = faces.first() {
-            out.insert(f.name.to_lowercase(), faces.clone());
-        }
+        out.insert(format!("{i:06}"), faces);
     }
     out
 }

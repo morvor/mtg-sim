@@ -6,10 +6,45 @@
 
 use super::facet::{Ab, Face};
 use std::collections::{BTreeMap, BTreeSet};
-use std::sync::atomic::{AtomicBool, Ordering::Relaxed};
+use std::sync::OnceLock;
 
-/// `--all-tokens`: also report what only we read although the ability has words for it.
-pub static ALL_TOKENS: AtomicBool = AtomicBool::new(false);
+/// The mapping rules `--without` can turn off: what each leaves alone is a difference between
+/// the sources' formats, by its comment where it's applied, not a reading.
+pub const RULES: [&str; 20] = [
+    "absent",
+    "dur-words",
+    "if-words",
+    "may-words",
+    "tgt-none",
+    "paid-with",
+    "obj-same",
+    "who-each",
+    "open-yes-no",
+    "may-both",
+    "event-part",
+    "soft",
+    "words",
+    "no-words",
+    "two-names",
+    "tgt-other",
+    "flt-told",
+    "subtype-creature",
+    "loop-player",
+    "ctrl-own",
+];
+
+/// The mapping rules turned off for this run (`--without NAME`).
+static OFF: OnceLock<BTreeSet<String>> = OnceLock::new();
+
+/// Turns rules off, once, before anything is compared.
+pub fn without(rules: &[String]) {
+    let _ = OFF.set(rules.iter().cloned().collect());
+}
+
+/// Whether a mapping rule is in force.
+fn on(rule: &str) -> bool {
+    !OFF.get().is_some_and(|off| off.contains(rule))
+}
 
 /// The sources in printing order, each with its voting group. mtgish and Parun share one:
 /// much of Parun's card data was translated from mtgish's (docs/card-votes/README.md).
@@ -95,6 +130,55 @@ fn open(a: &Ab, key: &str) -> bool {
             .is_some_and(|(k, _)| k == "may" && a.open.contains("may"))
 }
 
+/// Whether an optional instruction or a condition we read is left alone: the ability has words
+/// for one ("may", "if", "unless"), and a source reads one there too. Then the ability has
+/// instructions of both kinds, or says one twice, and each source puts it where its format has
+/// it. Where no source reads one, the lead stands.
+fn by_the_words<'a>(ours: &Ab, mut theirs: impl Iterator<Item = &'a Ab>, key: &str) -> bool {
+    const MAY: &[&str] = &[
+        "may ",
+        "if ",
+        "unless",
+        "instead",
+        "otherwise",
+        "who ",
+        "up to",
+        "for each",
+    ];
+    const IF: &[&str] = &[
+        "if ",
+        "as long as",
+        "during ",
+        "once ",
+        "unless",
+        "while ",
+        "first ",
+    ];
+    let words = if key.starts_with("may:") && on("may-words") {
+        MAY
+    } else if matches!(key, "sif" | "iif") && on("if-words") {
+        IF
+    } else {
+        return false;
+    };
+    let text = ours.text.to_lowercase();
+    let yes = |ab: &Ab| ab.get(key).is_some_and(|s| s.contains("yes"));
+    yes(ours) && words.iter().any(|w| text.contains(w)) && theirs.any(yes)
+}
+
+/// Whether one of our instructions is what a source pays ("discard1", "sac1", "counters-1"):
+/// mana never is.
+fn instructed(ours: &Ab, paid: &str) -> bool {
+    [
+        ("discard", "discard"),
+        ("exile", "exile"),
+        ("sac", "sacrifice"),
+        ("counters-", "counters-"),
+    ]
+    .iter()
+    .any(|(p, eff)| paid.starts_with(p) && ours.has("eff", eff))
+}
+
 pub fn compare(ours: &Ab, theirs: &Ab, key: &str) -> Option<Diff> {
     let none = BTreeSet::new();
     if let Some((_, kind)) = key.split_once(':') {
@@ -104,7 +188,7 @@ pub fn compare(ours: &Ab, theirs: &Ab, key: &str) -> Option<Diff> {
         }
     }
     let (a, b) = (ours.get(key), theirs.get(key));
-    if says_nothing(key) && (a.is_none() || b.is_none()) {
+    if says_nothing(key) && (a.is_none() || b.is_none()) && on("absent") {
         return None;
     }
     let (a, b) = (a.unwrap_or(&none), b.unwrap_or(&none));
@@ -115,50 +199,29 @@ pub fn compare(ours: &Ab, theirs: &Ab, key: &str) -> Option<Diff> {
     // source has it somewhere this comparison doesn't look.
     let text = ours.text.to_lowercase();
     let says = |ws: &[&str]| ws.iter().any(|w| text.contains(w));
-    if key == "dur" && b.is_empty() && says(&["until", "turn", "combat"]) {
-        return None;
-    }
-    if matches!(key, "sif" | "iif")
-        && a.contains("yes")
-        && says(&[
-            "if ",
-            "as long as",
-            "during ",
-            "once ",
-            "unless",
-            "while ",
-            "first ",
-        ])
-    {
-        return None;
-    }
-    if key.starts_with("may:")
-        && a.contains("yes")
-        && says(&[
-            "may ",
-            "if ",
-            "unless",
-            "instead",
-            "otherwise",
-            "who ",
-            "up to",
-            "for each",
-        ])
-    {
+    if key == "dur" && b.is_empty() && says(&["until", "turn", "combat"]) && on("dur-words") {
         return None;
     }
     // A target of an instruction the source has as an ability of its own ("when you do").
-    if key == "tgt" && b.is_empty() && says(&["target", "fateseal"]) {
+    if key == "tgt" && b.is_empty() && says(&["target", "fateseal"]) && on("tgt-none") {
         return None;
     }
-    // What a payment is made with: where both say so.
-    if key == "cflt" && (b.is_empty() || a.is_empty() && ours.get("pay").is_none()) {
+    // What a payment is made with: where both say so, or the source says so and nothing we
+    // read is that payment ("you may discard a card. If you do, ..." is an instruction or a
+    // cost).
+    if key == "cflt"
+        && (b.is_empty() || a.is_empty() && ours.get("pay").is_none())
+        && on("paid-with")
+    {
         return None;
     }
-    if key == "pay" && (a.is_empty() || b.is_empty()) {
+    if key == "pay"
+        && (b.is_empty() || a.is_empty() && b.iter().all(|x| instructed(ours, x)))
+        && on("paid-with")
+    {
         return None;
     }
-    if key.starts_with("obj:") {
+    if key.starts_with("obj:") && on("obj-same") {
         // "Target creature and each other creature with that name", "those creatures": each
         // source splits the objects its own way. Only different ones matter.
         let thing = |s: &BTreeSet<String>| -> BTreeSet<String> {
@@ -190,6 +253,7 @@ pub fn compare(ours: &Ab, theirs: &Ab, key: &str) -> Option<Diff> {
     }
     // "You and target opponent each ...": two instructions, or one for both.
     if key.starts_with("who:")
+        && on("who-each")
         && (a.len() > 1 && !b.is_empty() && b.is_subset(a)
             || b.contains("?")
             || b.contains("each") && says(&["you and ", "choose an opponent", "that player"]))
@@ -197,28 +261,27 @@ pub fn compare(ours: &Ab, theirs: &Ab, key: &str) -> Option<Diff> {
         return None;
     }
     if (matches!(key, "sif" | "iif" | "modes" | "rev") || key.starts_with("may:"))
+        && on("open-yes-no")
         && (open(ours, key) || open(theirs, key))
     {
         return None;
     }
     // Done twice, once each way ("instead"): which one is meant isn't told apart.
-    if key.starts_with("may:") {
-        if a.len() > 1 || b.len() > 1 {
-            return None;
-        }
-    }
-    // "Enters or dies" as two triggers: the other one is elsewhere in the source.
-    if matches!(key, "ev" | "ts") && !b.is_empty() && b.is_subset(a) && a.len() > b.len() {
+    if key.starts_with("may:") && (a.len() > 1 || b.len() > 1) && on("may-both") {
         return None;
     }
-    if key == "ev" && !a.is_empty() && a.is_subset(b) && a.len() < b.len() {
+    // "Enters or dies" as two triggers: the other one is elsewhere in the source.
+    let part = |x: &BTreeSet<String>, y: &BTreeSet<String>| {
+        !x.is_empty() && x.is_subset(y) && x.len() < y.len()
+    };
+    if (matches!(key, "ev" | "ts") && part(b, a) || key == "ev" && part(a, b)) && on("event-part") {
         return None;
     }
     let mut d = Diff {
         missing: BTreeSet::new(),
         extra: BTreeSet::new(),
     };
-    let soft = |x: &String| key == "eff" && SOFT.contains(&x.as_str());
+    let soft = |x: &String| key == "eff" && SOFT.contains(&x.as_str()) && on("soft");
     let kind_open = |ab: &Ab, x: &String| key == "eff" && ab.open.contains(&format!("eff:{x}"));
     if !open(ours, key) {
         d.missing = b
@@ -236,10 +299,12 @@ pub fn compare(ours: &Ab, theirs: &Ab, key: &str) -> Option<Diff> {
     }
     // What only one side reads, of an ability whose words say so or don't.
     if matches!(key, "flt" | "eff" | "pay" | "cost" | "act" | "kw" | "lose") && !text.is_empty() {
-        if !ALL_TOKENS.load(Relaxed) {
+        if on("words") {
             d.extra.retain(|x| !evidence(key, x, &text));
         }
-        d.missing.retain(|x| evidence(key, x, &text));
+        if on("no-words") {
+            d.missing.retain(|x| evidence(key, x, &text));
+        }
     }
     if key == "act" && says(&["for the first time each turn"]) {
         d.missing.remove("perturn1");
@@ -250,7 +315,7 @@ pub fn compare(ours: &Ab, theirs: &Ab, key: &str) -> Option<Diff> {
     if key == "kw" && says(&["the same is true"]) {
         d.missing.clear();
     }
-    if key == "eff" {
+    if key == "eff" && on("two-names") {
         // Two names for one instruction.
         for (x, y) in [
             ("grant", "playerkw"),
@@ -265,7 +330,8 @@ pub fn compare(ours: &Ab, theirs: &Ab, key: &str) -> Option<Diff> {
     }
     if key == "tgt" {
         // "Two target players", "another target creature": told by how many there are.
-        if says(&["other", "two target", "second", "for each color", "of each"]) {
+        if says(&["other", "two target", "second", "for each color", "of each"]) && on("tgt-other")
+        {
             d.extra.remove("other");
             d.missing.remove("other");
         }
@@ -273,7 +339,7 @@ pub fn compare(ours: &Ab, theirs: &Ab, key: &str) -> Option<Diff> {
             d.missing.remove("any");
         }
     }
-    if key == "flt" {
+    if key == "flt" && on("flt-told") {
         // Only creatures attack and block, only lands are played.
         let evs = |x: &Ab| {
             x.get("ev").is_some_and(|s| {
@@ -314,19 +380,26 @@ pub fn compare(ours: &Ab, theirs: &Ab, key: &str) -> Option<Diff> {
     }
     // "Zombies you control" are creatures or not ("Zombie creatures"): the same unless a
     // noncreature can have the type.
-    if matches!(key, "flt" | "tgt" | "ts" | "cflt") && (a.iter().chain(b)).any(|x| subtype(x)) {
+    if matches!(key, "flt" | "tgt" | "ts" | "cflt")
+        && (a.iter().chain(b)).any(|x| subtype(x))
+        && on("subtype-creature")
+    {
         d.missing.remove("creature");
         d.extra.remove("creature");
     }
     // "For each opponent, ... target creature that player controls", "each player shuffles
     // their graveyard": which player's is told by the loop.
-    if matches!(key, "flt" | "tgt") && a.iter().any(|x| x.ends_with(":iter")) {
+    if matches!(key, "flt" | "tgt") && a.iter().any(|x| x.ends_with(":iter")) && on("loop-player") {
         for s in [&mut d.missing, &mut d.extra] {
             s.retain(|x| !x.starts_with("ctrl:") && !x.starts_with("own:"));
         }
     }
     // Who controls a card outside the battlefield is who owns it.
+    let elsewhere = says(&["graveyard", "hand", "librar", "exile", "command zone"]);
     for w in ["you", "opp", "target", "iter", "that-player"] {
+        if !elsewhere || !on("ctrl-own") {
+            break;
+        }
         let (c, o) = (format!("ctrl:{w}"), format!("own:{w}"));
         for (x, y) in [(&c, &o), (&o, &c)] {
             if d.missing.contains(x) && a.contains(y) {
@@ -604,8 +677,9 @@ pub fn leads(ours: &Face, theirs: &BTreeMap<&'static str, &Face>, st: &mut Stats
                 continue;
             }
             let mut says = BTreeMap::new();
+            let split = by_the_words(a, pair.values().copied(), key);
             for (s, b) in &pair {
-                let d = compare(a, b, key);
+                let d = if split { None } else { compare(a, b, key) };
                 if let Some(d) = &d {
                     *st.compared.entry(s).or_default() += 1;
                     if !d.is_empty() {

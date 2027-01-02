@@ -499,6 +499,8 @@ fn cond_feats(n: &Node) -> Feat {
             f.join(sel_feats(arg(n, 0)));
             f
         }
+        // "During an opponent's turn" (`Condition::opponents_turn`).
+        "PlayerMatches" if var(arg(n, 0)) == "ActivePlayer" => Feat::one("turn"),
         "PlayerMatches" => {
             let mut f = pfilt(arg(n, 1)).1;
             if f.set.remove("p-hand") {
@@ -1099,7 +1101,8 @@ impl Reader {
                 // "The upkeep of enchanted creature's controller", "enchanted player casts".
                 let mut whose = false;
                 fld(t, "cond").walk(&mut |x| {
-                    whose |= x.is_variant("Condition", "PlayerMatches");
+                    whose |= x.is_variant("Condition", "PlayerMatches")
+                        && var(arg(x, 0)) != "ActivePlayer";
                     !whose
                 });
                 self.trigger(fld(t, "trigger"), ab, pre);

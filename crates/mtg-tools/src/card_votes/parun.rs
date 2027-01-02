@@ -9,7 +9,7 @@ use super::ours::{owner_of, pt_text, step, zone_event};
 use serde_json::Value as J;
 use std::collections::{HashMap, HashSet};
 
-/// Cards by lower-case front-face name, each face with its Oracle text.
+/// The faces of each card with their Oracle texts, by the name of the card's file.
 pub fn load(path: &str) -> HashMap<String, Vec<(Face, String)>> {
     let dir = format!("{path}/data/cards");
     let mut out = HashMap::new();
@@ -26,9 +26,7 @@ pub fn load(path: &str) -> HashMap<String, Vec<(Face, String)>> {
             continue;
         };
         let faces: Vec<(Face, String)> = arr(&j["faces"]).iter().map(face).collect();
-        if let Some(f) = faces.first() {
-            out.insert(f.0.name.to_lowercase(), faces.clone());
-        }
+        out.insert(e.file_name().to_string_lossy().into_owned(), faces);
     }
     out
 }
