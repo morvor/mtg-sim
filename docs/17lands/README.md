@@ -48,10 +48,14 @@ and nothing of the permanents a player cast in the other player's turn but their
   that `abilities.csv` has without a text may be of a triggered or an activated ability.
   Files of games up to about the middle of 2024 have no mana abilities and leave out triggers that went on the stack together; in
   the later ones a mana ability is listed now and then.
+- *Taken back.* An ability announced and taken back is listed, with no mana spent; so is a spell, and the card cast in its place then isn't.
 - *Combat.* The lists of attackers and blockers sometimes hold one declaration several times. The combat damage a player has taken is
   the life they lost in combat, net.
 - *What died*: tokens and Vehicles aren't listed, and what is destroyed as a spell ends the turn (Ultima) is still on the board at its
   end.
+- *The boards and hands at a turn's end* are from before what happens as it ends: a creature controlled until end of turn is still with
+  that player, and what is discarded to the maximum hand size still in hand. The opponent's hand has their next card already now and
+  then (above all in LTR). A token that is a copy of a card has the card's id.
 - About 2% of the games are there twice, once from each player's side.
 
 ## index.tsv
