@@ -3629,3 +3629,12 @@ These came up beside answers of Wizards' rules people (`docs/wizards-answers/ind
   greater has blitz." The player announces the alternative cost and then X in the same step, so Walking Ballista ({X}{X}) can be cast with blitz for X = 2 or more, and an X of 1 makes the casting illegal (as 601.3a-b let a player consider
   the choices to come for prohibitions and flash). We look at the card with X as 0, so blitz isn't offered at all. The fix would offer it if some X makes the spell qualify, and keep X from being less. Plays it: XMage's
   `HenzieToolboxTorreTest#test_XCost_DoubleX_LowManaValue_CantUseBlitz` (its other tests of X need the translator's `getPermanent`).
+
+## Left by wizards-answers-2 (Jan 2)
+
+- **The power and toughness a copy effect's exception gives a copy of a noncreature** (XS, a reading without a register entry; older than the item; 208.3a, 707.9b; `drop_pt_of_noncreature_copy` in `layers.rs`). "Except it's 7/7" does
+  nothing here if the copied permanent is no creature and has no power and toughness of its own, also once the copy becomes a creature. That follows the rulings of Quicksilver Gargantuan (Jan 1, 2011: "If it later becomes a creature ...
+  again, it won't be 7/7") and Mindlink Mech (Feb 18, 2022: "a copy effect can't set the power and toughness of a permanent if being a creature isn't part of that permanent's copiable characteristics"). 208.3a, by which an effect that
+  sets them "is created even though it doesn't do anything unless that permanent becomes a creature", could be read against them. Register the reading, or ask. A copied Vehicle has its own power and toughness, so the exception
+  works there (Saw in Half, https://bsky.app/profile/wotcmatt.bsky.social/post/3llzpclzc4k2z).
+- **Space Beleren with Advanced Tactics** (the post 3lseioymbj222 names both): Advanced Tactics isn't supported, so only Space Beleren with Raging River is played out.
