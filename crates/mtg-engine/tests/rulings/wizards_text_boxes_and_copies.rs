@@ -441,7 +441,7 @@ fn clones_of_creatures_with_exchanged_text_boxes_have_their_own_text_and_spell()
 const KOH: &str = "Koh, the Face Stealer";
 
 /// Koh ("Pay 1 life: Choose a creature card exiled with Koh. Koh has all activated and triggered
-/// abilities of the last chosen card.") with the cards named exiled by him.
+/// abilities of the last chosen card."), and the cards named, which died and are exiled with Koh.
 fn koh_with(exiled: &[&str]) -> (TestGame, ObjectId, Vec<ObjectId>) {
     supported(KOH);
     let mut t = game_of(2);
@@ -471,8 +471,8 @@ fn choose(t: &mut TestGame, koh: ObjectId, card: ObjectId) {
 /// https://bsky.app/profile/wotcmatt.bsky.social/post/3m52mek5tt22z and
 /// https://bsky.app/profile/wotcmatt.bsky.social/post/3m52ott543c2r (Matt Tabak, Nov 7, 2025),
 /// https://bsky.app/profile/wotcmatt.bsky.social/post/3m6klaesics2b (Nov 26, 2025): choosing the
-/// same card again, at once or after another card, gives Koh the same ability he had, so an ability
-/// that "triggers only once each turn" isn't reset. Baron Bertram Graywater: "Whenever one or more
+/// same card again, at once or after another card, gives Koh the same ability as before, so one that
+/// "triggers only once each turn" isn't reset. Baron Bertram Graywater: "Whenever one or more
 /// tokens you control enter, create a 1/1 black Vampire Rogue creature token with lifelink. This
 /// ability triggers only once each turn."
 #[test]
@@ -549,7 +549,7 @@ fn choosing_the_same_card_again_doesnt_reset_an_exhaust_ability() {
 
 /// https://bsky.app/profile/wotcjess.bsky.social/post/3moyl7wr4u22e (Jess Dunks, Jun 23, 2026): Koh
 /// gets the triggered ability that decayed stands for from Rot-Curse Rakshasa. (The other ability
-/// of decayed, "This creature can't block", is static, so he doesn't get that.)
+/// of decayed, "This creature can't block", is static, so Koh doesn't get that.)
 #[test]
 fn koh_has_the_triggered_ability_of_decayed_and_not_the_static_one() {
     cr!("702.147a", "604.1", "603.1");

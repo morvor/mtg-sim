@@ -272,9 +272,9 @@ fn jaws_of_defeat_uses_the_values_as_it_resolves_negative_or_last_known_too() {
 
 /// https://bsky.app/profile/wotcmatt.bsky.social/post/3lq5txl3mxc2s (Matt Tabak, May 27, 2025):
 /// Y'shtola ("Whenever you cast a noncreature spell with mana value 3 or greater, Y'shtola deals 2
-/// damage to each opponent and you gain 2 life.") with lifelink gains her controller life twice, so
+/// damage to each opponent and you gain 2 life.") with lifelink gains P0 life twice, so
 /// Vito ("Whenever you gain life, target opponent loses that much life.") triggers twice. Dealing
-/// damage to two opponents at once, she gains them 4 life in one go.
+/// damage to two opponents at once gains P0 4 life in one go.
 #[test]
 fn yshtola_with_lifelink_gains_life_twice() {
     cr!("702.15b", "119.9", "608.2c");
@@ -575,7 +575,7 @@ fn a_spacecraft_is_a_creature_only_while_it_has_enough_charge_counters() {
 /// https://bsky.app/profile/wotcmatt.bsky.social/post/3lsjvsm3jyk24 (Matt Tabak, Jun 26, 2025):
 /// Pre-War Formalwear ("When this Equipment enters, return target creature card with mana value 3 or
 /// less from your graveyard to the battlefield and attach this Equipment to it.") returns Cloud, who
-/// isn't equipped yet as he enters and so triggers once. ("When Cloud enters, search your library
+/// enters without it and so triggers once. ("When Cloud enters, search your library
 /// for an Equipment card ..." "As long as Cloud is equipped, if a triggered ability of Cloud or an
 /// Equipment attached to it triggers, that ability triggers an additional time.")
 #[test]

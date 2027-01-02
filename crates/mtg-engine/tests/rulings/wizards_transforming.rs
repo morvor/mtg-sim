@@ -146,8 +146,8 @@ fn urzas_saga_keeps_both_abilities_it_gave_itself_under_blood_moon() {
 
 /// https://bsky.app/profile/wotcmatt.bsky.social/post/3mbzc3brscc2q (Matt Tabak, Jan 9, 2026): with
 /// the ability of Ashling, Rekindled on the stack ("At the beginning of your first main phase, you
-/// may pay {U}. If you do, transform Ashling."), Fleeting Reflection makes her a copy of Avatar Aang
-/// until end of turn. She transforms, so Ashling, Rimebound is up, but she still is a copy of Avatar
+/// may pay {U}. If you do, transform Ashling."), Fleeting Reflection makes it a copy of Avatar Aang
+/// until end of turn. It transforms, so Ashling, Rimebound is up, but it still is a copy of Avatar
 /// Aang (not of Aang, Master of Elements) until the turn ends.
 #[test]
 fn ashling_copying_avatar_aang_transforms_and_is_still_avatar_aang_that_turn() {
